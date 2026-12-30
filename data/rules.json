@@ -1,0 +1,20 @@
+{
+	"season_minutes": [5, 6, 4, 5],
+	"start": {"families": 5, "loyalty": 80, "stock": {"wood": 60, "bread": 40}},
+	"eats_per_minute": 1,
+	"burns_per_minute": 1,
+	"groups": {"wood": ["wood"], "food": ["fish", "bread", "rye"], "wares": ["fur", "iron", "spear"]},
+	"room": {"wood": 60, "food": 40, "wares": 20},
+	"want_seconds": 45,
+	"newcomers": {"count": 3, "from_minute": 6.0, "every_seconds": 35},
+	"trader": {"minute": 9.0, "sails_seconds": 24, "stays_seconds": 70, "iron": 12, "seconds_per_swap": 4},
+	"scouts_minute": 13.5,
+	"scouts_minute_cozy": 7.0,
+	"raid": {"earliest": 16.8, "latest": 17.3, "warning_seconds": 40, "riders": 12, "riders_cozy": 8, "patience_seconds": 260},
+	"plunder": {"seconds": 26, "share": 0.25},
+	"relight_seconds": 20,
+	"chop_seconds": 2.0,
+	"wood_per_tree": 3,
+	"trees_for_full_hunt": 45,
+	"fighters_per_family": 2
+}

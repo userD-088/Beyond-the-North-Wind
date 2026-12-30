@@ -1,0 +1,14 @@
+{
+	"spear":  {"hp": 10, "damage": 3, "damage_braced": 6, "chance": 0.5, "seconds": 2.0, "reach": 3.8, "sight": 9, "speed": 3.4, "space": 1.1},
+	"rider":  {"hp": 16, "damage": 4, "chance": 0.45, "seconds": 2.0, "reach": 2.4, "sight": 12, "speed": 6.0, "speed_ice": 3.0, "space": 1.9},
+	"archer": {"hp": 10, "damage": 3, "chance": 0.4, "seconds": 3.0, "reach": 75, "sight": 75, "speed": 0, "space": 0},
+	"flee_when_fallen": 0.5,
+	"shy_seconds": 1.4,
+	"fence_blows": 20,
+	"over_fence": 0.4,
+	"strikes_over_fence": 1.0,
+	"rally_seconds": 35,
+	"gather_metres": 32,
+	"gather_seconds": 12,
+	"troop": 10
+}

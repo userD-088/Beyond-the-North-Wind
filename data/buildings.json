@@ -1,0 +1,13 @@
+{
+	"house":      {"cost": 20, "size": [4, 4], "seconds": 16, "homes": 2},
+	"woodcutter": {"cost": 10, "size": [3, 3], "seconds": 10, "work": true, "makes": "wood", "per_minute": 6, "forest": 26},
+	"pier":       {"cost": 15, "size": [2, 5], "seconds": 12, "work": true, "makes": "fish", "per_minute": 3, "per_minute_winter": 1, "shore": true},
+	"field":      {"cost": 5, "size": [6, 5], "seconds": 6, "work": true, "makes": "rye", "harvest": 80, "sow_seconds": 40, "harvest_seconds": 50, "ripens_minutes": 3.5},
+	"bakery":     {"cost": 20, "size": [3, 4], "seconds": 14, "work": true, "takes": {"rye": 1}, "makes": "bread", "per_minute": 20},
+	"hunter":     {"cost": 10, "size": [3, 3], "seconds": 10, "work": true, "makes": "fur", "per_minute": 1, "forest": 30},
+	"store":      {"cost": 25, "size": [3, 4], "seconds": 18, "room": {"wood": 100, "food": 100, "wares": 40}},
+	"landing":    {"cost": 20, "size": [3, 5], "seconds": 14, "shore": true},
+	"smithy":     {"cost": 25, "size": [4, 3], "seconds": 16, "work": true, "takes": {"iron": 1, "wood": 2}, "makes": "spear", "batch": 2, "batch_seconds": 60},
+	"tower":      {"cost": 20, "size": [2, 2], "seconds": 18, "archers": 2},
+	"fence":      {"cost": 1, "size": [1, 1]}
+}
