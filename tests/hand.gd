@@ -22,6 +22,7 @@ func _ready() -> void:
 	await sizes()
 	await fighting()
 	await ending()
+	await testing()
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -380,3 +381,21 @@ func ending() -> void:
 	await frames(6)
 	play = get_tree().current_scene
 	check(play is Play and play.village.over == "" and play.village.time < 2.0, "a new year can begin")
+
+
+## The two test scenes open from the title and lead back to it.
+func testing() -> void:
+	print("== mood test and stress test")
+	Game.open_title()
+	await frames(5)
+	check(await button(tr("menu.mood")), "the title leads to the mood test")
+	await frames(5)
+	check(await button("mood.winter") and get_tree().current_scene.goal > 17.0, "winter comes at the push of a button")
+	await button("menu.back")
+	await frames(5)
+	check(await button(tr("menu.bench")), "the title leads to the stress test")
+	await frames(5)
+	var bench: Node = get_tree().current_scene
+	check(await button("bench.start"), "there is a button to start it")
+	await frames(20)
+	check(bench._scene == 0, "the measuring begins")
