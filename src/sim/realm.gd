@@ -659,6 +659,8 @@ func why_not_found(plot: String) -> String:
 		return "found.taken"
 	if parties.any(func(p: Dictionary) -> bool: return p.kind == "settlers"):
 		return "found.busy"
+	if home().season() >= Village.AUTUMN:
+		return "found.winter"      # nobody could get a roof up in time
 	if home().families < int(Data.rules.found.families) + 8:
 		return "found.families"
 	return "" if home().can_pay(Data.rules.found.stock) else "found.stock"

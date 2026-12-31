@@ -1069,6 +1069,8 @@ func hearth_spot(id: int) -> Vector2:
 
 ## Riders stamping out a hearth. Several at once are faster.
 func quench(id: int, dt: float) -> void:
+	if not burning(id):
+		return       # somebody else was faster
 	var left := dt / float(Data.rules.plunder.seconds) * (1.0 - power("less_fire"))
 	if id == -1:
 		hearth -= left

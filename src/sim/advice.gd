@@ -1,7 +1,7 @@
 class_name Advice extends RefCounted
 ## What the elders say: always the one thing that matters most right now. New players learn the game from this.
 
-## {"key": text key without "advice.", "type": building to place, "site": workshop to staff or to leave, "page": page to open, "what": name that goes into the text}
+## {"key": text key without "advice.", "type": building to place, "site": workshop to staff or to leave, "page": page to open, "town": town to visit}
 static func of(v: Village) -> Dictionary:
 	if v.quest != "":
 		return {"key": "none"}       # its own panel says what to do
@@ -115,6 +115,13 @@ static func _beyond(v: Village) -> Dictionary:
 		return _wish(v, "thing", "thing")
 	if r.why_no_vote() == "" and r.laws.size() < r.law_slots() and best_law(r) != "":
 		return {"key": "vote", "page": "thing"}
+	if v == r.home() and season < Village.WINTER:
+		for t in r.towns:
+			var roofs: int = t.sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + int(Data.buildings[s.type].get("homes", 0)), 0)
+			if t != v and roofs < t.families and t.can_pay(Village.price("house")):
+				return {"key": "town_roofs", "town": t.plot}
+			if t != v and larder(t) < t.families * 14.0 and t.can_pay(Village.price("pier")):
+				return {"key": "town_food", "town": t.plot}
 	if r.age >= 2 and v == r.home():
 		if r.known.has("rampart") and v.land.ramparts.size() < 20 and v.stock.wood > 60:
 			return {"key": "rampart", "type": "rampart"}

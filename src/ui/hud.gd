@@ -360,6 +360,8 @@ func _follow_advice() -> void:
 		play.eye.go(Vector2(Village.FIRE.x, village.land.river_z(Village.FIRE.x) + 8.0), 75.0)
 	elif _advice_now.has("page"):
 		play.open_page(_advice_now.page)
+	elif _advice_now.has("town"):
+		realm.visit_town(_advice_now.town)
 	elif advice_key == "muster":
 		play.muster()
 	elif village.under_arms():
@@ -632,6 +634,8 @@ func refresh() -> void:
 			if village.stock[good] < cost[good]:
 				lack[good] = cost[good] - village.stock[good]
 		facts = {"type": tr("b." + what), "about": _unwrapped(what), "lack": goods_text(lack), "n": Data.buildings[what].get("crew", 1)}
+	if a.has("town"):
+		facts = {"town": tr("town." + a.town)}
 	_advice_text.text = Game.say("advice." + a.key, facts)
 
 

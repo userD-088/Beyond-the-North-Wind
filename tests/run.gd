@@ -342,6 +342,7 @@ func obey(v: Village, a: Dictionary) -> void:
 		"leave": v.staff(v.site(a.site), false)
 		"wait_wood", "wait_goods", "great_goods": pass
 		"flax": v.site(a.site).crop = "flax"
+		"town_roofs", "town_food": put(r.town(a.town), "house" if a.key == "town_roofs" else "pier")
 		"no_trees":
 			if not v.move(v.site(a.site), Land.cell(wooded(v, "woodcutter")), 0):
 				v.demolish(v.site(a.site))
@@ -685,6 +686,12 @@ func save_test() -> void:
 
 
 func cozy_test() -> void:
+	var w := Village.new(9)
+	var before: int = w.stock.wood
+	w.quench(-1, 100.0)
+	var left: int = w.stock.wood
+	w.quench(-1, 100.0)
+	check(left < before and w.stock.wood == left, "two riders at one hearth plunder it once (%d, %d, %d)" % [before, left, w.stock.wood])
 	for s in 3:
 		var r := Realm.begin(20 + s, true)
 		var v := r.home()
