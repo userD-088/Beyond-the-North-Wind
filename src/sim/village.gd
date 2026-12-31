@@ -504,6 +504,9 @@ func demolish(s: Dictionary) -> void:
 	var back := refund(s)
 	for good: String in back:
 		stock[good] = maxi(stock[good], mini(stock[good] + back[good], room(good)))
+	if s.has("stage"):
+		staff(s, false)      # whoever was called here goes back
+		put_by = {}
 	sites.erase(s)
 	called.erase(s.id)
 	_occupy(s, false)
@@ -544,7 +547,7 @@ func _raise(dt: float) -> void:
 		if s.built >= 1.0:
 			if def.has("homes") and hearths_burning() > 0 and _lived_in(s):
 				s.fire = 1.0
-			if def.get("work", false) and not s.staffed:
+			if def.get("work", false) and not s.staffed and not s.has("stage"):
 				staff(s, true)
 			site_changed.emit(s)
 			ways_changed.emit()   # a new tower shows the scouts' path
@@ -599,12 +602,13 @@ func free_families() -> int:
 func staff(s: Dictionary, on: bool) -> bool:
 	if not Data.buildings[s.type].get("work", false):
 		return false
-	var ready: bool = not s.has("stage") or s.paid or can_pay(Data.buildings[s.type].stages[s.stage])
-	if on and s.has("stage") and ready:
-		_call_together(s)
-	if on and (free_families() < crew(s) or not ready):
-		s.waiting = true
-		return false
+	if on:
+		var ready: bool = not s.has("stage") or s.paid or can_pay(Data.buildings[s.type].stages[s.stage])
+		if ready and s.has("stage"):
+			_call_together(s)
+		if free_families() < crew(s) or not ready:
+			s.waiting = true
+			return false
 	s.staffed = on
 	s.waiting = false
 	if not on:
@@ -719,7 +723,11 @@ func _can_make(r: Dictionary) -> String:
 			return "lack:" + good
 		if stock[good] < int(r.takes[good]) + int(put_by.get(good, 0)):
 			return "put_by"
-	return ""
+	return "" if _fits(r) else "full"
+
+
+func _fits(r: Dictionary) -> bool:
+	return r.makes.keys().any(func(good: String) -> bool: return stock[good] + int(r.makes[good]) <= room(good))
 
 
 ## Chosen by the player, or of all there is material for what is scarcest.
@@ -781,12 +789,12 @@ func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 	s.work += minutes * float(r.per_minute) * speed
 	if s.work < 1.0:
 		return
-	var fits := false
-	for good: String in r.makes:
-		fits = fits or stock[good] + int(r.makes[good]) <= room(good)
-	if not fits:
-		s.note = "full"
-		s.work = 1.0
+	if not _fits(r):
+		s.note = "full"      # the material goes back, next time there may be something else to make
+		for good: String in r.get("takes", {}):
+			stock[good] += int(r.takes[good])
+		s.load = -1
+		s.work = 0.0
 		return
 	for good: String in r.makes:
 		_store(good, int(r.makes[good]))

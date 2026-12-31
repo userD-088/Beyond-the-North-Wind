@@ -479,9 +479,21 @@ func great_test() -> void:
 	check(hall.staffed and v.staffed() <= v.families and v.sites[11].staffed, "then the craftsmen come, and the fishermen stay (%s)" % [hall.get("lent")])
 	run(v, 250.0)
 	check(hall.stage == 1 and hall.waiting and v.staffed() == v.families and not hall.has("lent"), "after the first stage all are back at their work")
+	v.demolish(hall)
+	check(v.put_by.is_empty(), "nothing is put by for a hall that is given up")
+	check(put(v, "greathall"), "but one can begin again")
+	hall = v.sites[-1]
+	v.staff(hall, true)
+	for i in 4:
+		for good: String in v.stock:
+			v.stock[good] = 150
+		run(v, 1.0)
+		hall.work = 0.99
+		run(v, 8.0)
+	check(hall.built == 1.0 and not hall.staffed and v.staffed() == v.families, "the hall gets finished and everybody goes home (%s)" % [hall])
 	v.stock.merge({"iron": 20, "wood": 90, "spear": 30, "tools": 0}, true)
 	run(v, 90.0)
-	check(v.stock.tools > 0, "the smith makes what is scarcest")
+	check(v.stock.tools > 0, "the smith makes what is scarcest (%s)" % [v.sites.filter(func(s: Dictionary) -> bool: return s.type == "smithy")])
 
 
 ## The decisions about the whole people, one after the other.
