@@ -1,0 +1,17 @@
+{
+	"wing":         {"on": ["house", "clanhouse", "bakery", "brewery", "weaver", "tailor", "furrier", "bowyer", "basketmaker", "carver", "chandler", "goldsmith", "armourer"], "at": ["left", "right"], "cost": {"wood": 14}, "seconds": 14, "grow": 1, "homes": 1},
+	"loft":         {"on": ["house"], "at": ["roof"], "cost": {"wood": 8, "planks": 10}, "seconds": 16, "homes": 1},
+	"woodshed":     {"on": ["house", "clanhouse"], "at": ["left", "right", "back"], "cost": {"wood": 5}, "seconds": 6, "saves": 0.8},
+	"patch":        {"on": ["house", "clanhouse"], "at": ["left", "right", "back"], "cost": {"wood": 3}, "seconds": 5, "grow": 1, "brings": {"cabbage": 8}},
+	"pen":          {"on": ["house", "clanhouse"], "at": ["left", "right", "back"], "cost": {"wood": 8}, "seconds": 8, "grow": 1, "brings": {"meat": 4}, "needs": "byres"},
+	"hives":        {"on": ["house", "clanhouse", "herbalist"], "at": ["left", "right", "back"], "cost": {"wood": 4}, "seconds": 4, "grow": 1, "brings": {"honey": 4}, "needs": "bees"},
+	"bench":        {"on": ["sawpit", "carpenter", "basketmaker", "cooper", "cartwright", "weaver", "tailor", "tanner", "furrier", "ropewalk", "potter", "carver", "chandler", "bloomery", "smithy", "goldsmith", "armourer", "bowyer", "bakery", "brewery", "smokehouse"], "at": ["left", "right"], "cost": {"wood": 8, "planks": 12}, "seconds": 10, "grow": 1, "yields": 0.4},
+	"pantry":       {"on": ["sawpit", "carpenter", "basketmaker", "cooper", "cartwright", "weaver", "tailor", "tanner", "furrier", "ropewalk", "potter", "carver", "chandler", "bloomery", "smithy", "goldsmith", "armourer", "bowyer", "bakery", "brewery", "smokehouse"], "at": ["back"], "cost": {"wood": 12, "planks": 6}, "seconds": 10, "grow": 1, "room": {"own": 20}},
+	"aisle":        {"on": ["store"], "at": ["left", "right"], "cost": {"wood": 14, "planks": 8}, "seconds": 12, "grow": 1, "room": {"timber": 40, "food": 40, "cloth": 16, "ware": 16, "metal": 16, "arms": 16}},
+	"attic":        {"on": ["store"], "at": ["roof"], "cost": {"planks": 16, "shingle": 12}, "seconds": 14, "room": {"timber": 40, "food": 40, "cloth": 16, "ware": 16, "metal": 16, "arms": 16}, "needs": "shingles"},
+	"gable_deer":   {"on": ["house", "clanhouse", "feasthall", "store"], "at": ["gable"], "cost": {"planks": 5}, "seconds": 8, "joy": 0.4, "gives": {"yield.hunter": 0.03}, "most": 10},
+	"gable_crane":  {"on": ["house", "clanhouse", "feasthall", "store"], "at": ["gable"], "cost": {"planks": 5}, "seconds": 8, "joy": 0.4, "gives": {"growth": 0.2}, "most": 10},
+	"gable_horse":  {"on": ["house", "clanhouse", "feasthall", "store"], "at": ["gable"], "cost": {"planks": 5}, "seconds": 8, "joy": 0.4, "gives": {"march": 0.02}, "most": 10},
+	"gable_cock":   {"on": ["house", "clanhouse", "feasthall", "store"], "at": ["gable"], "cost": {"planks": 5}, "seconds": 8, "joy": 0.4, "gives": {"warning": 2}, "most": 10},
+	"gable_owl":    {"on": ["house", "clanhouse", "feasthall", "store"], "at": ["gable"], "cost": {"planks": 5}, "seconds": 8, "joy": 0.4, "gives": {"learning": 0.02}, "most": 10}
+}

@@ -293,8 +293,8 @@ static func small(what: String) -> ArrayMesh:
 		s.heart = Vector3(0, -1.2, 0)
 		s.crown = Vector3.ONE
 		match what:
-			"rye", "barley", "flax", "cabbage":
-				var look: Array = {"rye": [1.35, "rye", "ryegreen", 0.95], "barley": [0.98, "rye", "ryegreen", 1.15], "flax": [0.80, "bluet", "bluet", 0.9], "cabbage": [0.52, "dock", "dock", 1.2]}[what]
+			"rye", "barley", "flax", "cabbage", "fireweed":
+				var look: Array = {"rye": [1.35, "rye", "ryegreen", 0.95], "barley": [0.98, "rye", "ryegreen", 1.15], "flax": [0.80, "bluet", "bluet", 0.9], "cabbage": [0.52, "dock", "dock", 1.2], "fireweed": [1.25, "fireweed0", "fireweed1", 1.0]}[what]
 				for i in 3:
 					var a := i * PI / 3 + 0.2
 					s.spray(Vector3(0, -0.05, 0), Vector3.UP, Vector3(cos(a), 0, sin(a)), look[0], look[1], Color.WHITE, Stuff.CROP, look[2], 0.0, 0.0, look[3])

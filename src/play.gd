@@ -1,7 +1,7 @@
 class_name Play extends Node3D
 ## One place of the realm while it is on the screen: the picture of it, the player's hand and the surface.
 
-enum Tool { NONE, BUILD, PULL, CHOP }
+enum Tool { NONE, BUILD, PULL, CHOP, ADD }
 
 const STEP := 0.1
 const HEIGHTS := {"house": 7.5, "tower": 12.0, "field": 1.2, "landing": 3.0, "pier": 3.5}   # how tall buildings are for the mouse
@@ -18,7 +18,7 @@ var menu: Control                          # the open menu or page, or null
 var speed := 1.0
 var paused := false
 var tool := Tool.NONE
-var type := ""                             # what is being built
+var type := ""                             # what is being built, or built on
 var rot := 0
 var moving := {}                           # the hut that is being put up somewhere else
 var chosen := {}                           # the building whose panel is open
@@ -198,6 +198,42 @@ func move_building(s: Dictionary) -> void:
 	moving = s
 
 
+## Something is built on to the chosen building: at once if there is only one place for it, else the hand looks for the side.
+func add_to(id: String) -> void:
+	drop_tool()
+	var free: Array = Data.annexes[id].at.filter(func(at: String) -> bool: return village.why_not_add(chosen, id, at) == "")
+	if free.size() < 2:
+		_build_on(id, free[0] if free else village.spot_for(chosen, id))
+		return
+	tool = Tool.ADD
+	type = id
+	_ghost = MeshInstance3D.new()
+	_ghost.material_override = world.wood
+	_ghost.material_overlay = _tint
+	_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_ghost)
+
+
+func _build_on(id: String, at: String) -> void:
+	var why := village.why_not_add(chosen, id, at)
+	if village.add(chosen, id, at):
+		Sound.ui("build")
+		drop_tool()
+	else:
+		hud.tell(why, {}, Village.middle(chosen), false)
+		Sound.ui("no")
+	hud.show_site()
+
+
+## The side of the chosen building that lies nearest to the mouse, of those where something like this can stand at all.
+func _side_at(at: Vector2) -> String:
+	var way := (at - Village.middle(chosen)).rotated(-chosen.rot * PI / 2)
+	var looks := {"left": Vector2.LEFT, "right": Vector2.RIGHT, "back": Vector2.UP}
+	var sides: Array = Data.annexes[type].at.duplicate()
+	sides.sort_custom(func(a: String, b: String) -> bool: return way.dot(looks[a]) > way.dot(looks[b]))
+	return sides[0]
+
+
 func take_tool(what: Tool) -> void:
 	drop_tool()
 	pick({})
@@ -331,6 +367,8 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 					drop_tool()
 			else:
 				Sound.ui("no")
+		Tool.ADD:
+			_build_on(type, _side_at(at))
 		Tool.CHOP:
 			if village.order_chop(trail(Land.cell(_left_ground), Land.cell(at))) > 0:
 				Sound.ui("click")
@@ -471,6 +509,8 @@ func _show_hand(mouse: Vector2) -> void:
 			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "what": tr("b." + type), "cost": cells.size() * int(Data.buildings[type].cost.wood)}), why == "")
 		Tool.BUILD:
 			_show_ghost(at)
+		Tool.ADD:
+			_show_annex(_side_at(at))
 		Tool.CHOP:
 			var cells := trail(Land.cell(_left_ground), Land.cell(at)) if _left else ([Land.cell(at)] as Array[Vector2i])
 			for c in cells:
@@ -490,7 +530,8 @@ func _show_hand(mouse: Vector2) -> void:
 		if chosen.id == -1:
 			marks.put(Marks.RING, Village.FIRE, 3.4, Color(Look.HONEY, 0.9))
 		else:
-			_outline(chosen, Look.HONEY)
+			if tool != Tool.ADD:
+				_outline(chosen, Look.HONEY)
 			if Data.buildings[chosen.type].has("forest"):
 				_reach(Village.middle(chosen), Data.buildings[chosen.type].forest)
 	for c in village.chop:
@@ -538,6 +579,18 @@ func _show_ghost(at: Vector2) -> void:
 		_reach(m, Data.buildings[type].forest)
 		text = Game.say("trees_near", {"n": village.land.trees_near(Land.cell(m), Data.buildings[type].forest).size()}) + "\n" + text
 	hud.hint(text, why == "")
+
+
+func _show_annex(at: String) -> void:
+	var why := village.why_not_add(chosen, type, at)
+	var add: Array = chosen.get("add", []) + [{"id": type, "at": at}]
+	var m := Village.middle(chosen)
+	_ghost.mesh = Models.annex(chosen.type, Models.variant(chosen.type, chosen.id), Models.look(add), type, at)
+	_ghost.position = village.land.ground(m)
+	_ghost.rotation.y = -chosen.rot * PI / 2
+	_tint.albedo_color = Color(0.45, 1.0, 0.45, 0.30) if why == "" else Color(1.0, 0.25, 0.15, 0.45)
+	_outline({"type": chosen.type, "cell": chosen.cell, "rot": chosen.rot, "add": add}, Look.GREEN if why == "" else Look.ALARM)
+	hud.hint(tr(why) if why != "" else tr("add_hint"), why == "")
 
 
 func _outline(s: Dictionary, color: Color) -> void:

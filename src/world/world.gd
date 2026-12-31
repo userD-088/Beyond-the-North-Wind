@@ -91,8 +91,8 @@ func _on_change(_what: Variant = null) -> void:
 
 # --- building things up ------------------------------------------------------
 
-func _building(type: String, variant: int, at: Vector2, turn: float) -> MeshInstance3D:
-	var m := stand(type, variant, wood)
+func _building(type: String, variant: int, at: Vector2, turn: float, add := []) -> MeshInstance3D:
+	var m := stand(type, variant, wood, add)
 	m.position = village.land.ground(at)
 	m.rotation.y = turn
 	add_child(m)
@@ -115,26 +115,53 @@ func _uncover() -> void:
 	_burn(_building("hearth", 0, foot + out * 5.0 - aside * 4.5, turn), Vector3(0, 0.12, 0), 1.35, 13.0, 3.4, true)
 
 
-## A building with a simpler twin that takes its place in the distance.
-static func stand(type: String, variant: int, material: Material) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = Models.building(type, variant)
-	m.material_override = material
-	m.visibility_range_end = FULL
-	m.visibility_range_end_margin = 4.0
-	var twin := MeshInstance3D.new()
-	twin.name = "Twin"
-	twin.mesh = Models.building(type, variant, true)
-	twin.material_override = material
-	twin.visibility_range_begin = FULL
-	twin.visibility_range_begin_margin = 4.0
-	m.add_child(twin)
+## A building with everything that was built on to it. What is added stands on its own, so houses can still share their shapes.
+static func stand(type: String, variant: int, material: Material, add := []) -> MeshInstance3D:
+	var look := Models.look(add)
+	var m := _twins(Models.building(type, variant, false, look), Models.building(type, variant, true, look), material)
+	for a: Dictionary in add:
+		var shape := Models.annex(type, variant, look, a.id, a.at)
+		if shape:
+			var part := _twins(shape, Models.annex(type, variant, look, a.id, a.at, true), material)
+			part.name = a.at
+			m.add_child(part)
 	return m
 
 
-static func tell(building: MeshInstance3D, key: String, value: float) -> void:
+## Everything on this building that has the one colour gets the other.
+static func _dye(node: MeshInstance3D, from: Color, to: Color) -> void:
+	node.set_instance_shader_parameter("was", Vector4(from.r, from.g, from.b, 1.0))       # a Color would arrive changed
+	node.set_instance_shader_parameter("paint", Vector4(to.r, to.g, to.b, 1.0))
+	for part in node.get_children():
+		if part is MeshInstance3D and part.material_override == node.material_override:
+			_dye(part, from, to)
+
+
+## A shape with a simpler twin that takes its place in the distance, if there is one.
+static func _twins(near: Mesh, far: Mesh, material: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = near
+	m.material_override = material
+	m.visibility_range_end = FULL
+	m.visibility_range_end_margin = 4.0
+	if far:
+		var twin := MeshInstance3D.new()
+		twin.name = "Twin"
+		twin.mesh = far
+		twin.material_override = material
+		twin.visibility_range_begin = FULL
+		twin.visibility_range_begin_margin = 4.0
+		m.add_child(twin)
+	return m
+
+
+static func tell(building: MeshInstance3D, key: String, value: Variant) -> void:
+	if building.get_meta(key, -1.0) == value:
+		return
+	building.set_meta(key, value)
 	building.set_instance_shader_parameter(key, value)
-	(building.get_node("Twin") as MeshInstance3D).set_instance_shader_parameter(key, value)
+	if building.has_node("Twin"):
+		(building.get_node("Twin") as MeshInstance3D).set_instance_shader_parameter(key, value)
 
 
 ## Puts a flame and its light on something.
@@ -170,12 +197,13 @@ func _refresh() -> void:
 	var alive := {}
 	for s in village.sites:
 		alive[s.id] = true
-		if _nodes.has(s.id) and _nodes[s.id].get_meta("place") != [s.cell, s.rot]:      # it has moved
+		var place := [s.cell, s.rot, s.get("add", []).map(func(a: Dictionary) -> String: return a.id + a.at), s.get("paint", -1)]
+		if _nodes.has(s.id) and _nodes[s.id].get_meta("place") != place:      # it has moved, was painted, or something was built on
 			_nodes[s.id].queue_free()
 			_nodes.erase(s.id)
 		if not _nodes.has(s.id):
 			_nodes[s.id] = _raise(s)
-			_nodes[s.id].set_meta("place", [s.cell, s.rot])
+			_nodes[s.id].set_meta("place", place)
 	for id: int in _nodes.keys():
 		if not alive.has(id):
 			_nodes[id].queue_free()
@@ -188,17 +216,27 @@ func _refresh() -> void:
 
 func _raise(s: Dictionary) -> MeshInstance3D:
 	var m := Village.middle(s)
-	var look := Models.variant(s.type, s.id)
-	var node := _building(s.type, look, m, -s.rot * PI / 2)
+	var variant := Models.variant(s.type, s.id)
+	var add: Array = s.get("add", [])
+	var look := Models.look(add)
+	var node := _building(s.type, variant, m, -s.rot * PI / 2, add)
 	var def: Dictionary = Data.buildings[s.type]
 	if def.get("shore", false):
 		node.position.y = DECK
 	else:
 		scenery.reshape(Village.area(s))
-	for g: Array in Models.marks(s.type, "glow", look):
+	for g: Array in Models.marks(s.type, "glow", variant, look):
 		_glow(node, g[0], g[1], g[2])
-	for f: Array in Models.marks(s.type, "fire", look):
+		node.set_meta("lit", true)
+	for f: Array in Models.marks(s.type, "fire", variant, look):
 		_burn(node, f[0], f[1], f[2], f[3], false)
+		node.set_meta("lit", true)
+	for a: Dictionary in add:
+		var beds := Models.annex_marks(s.type, variant, look, a.id, a.at, "bed")
+		if not beds.is_empty():
+			node.get_node(a.at).add_child(_plant_beds(beds, 0.0 if a.at == "back" else PI / 2))
+	if s.has("paint"):
+		_dye(node, Models.paint(s.type, variant, look), Kit.PAINTS[s.paint])
 	if s.has("stage") and s.built < 1.0:
 		var poles := MeshInstance3D.new()
 		poles.name = "Scaffold"
@@ -223,6 +261,23 @@ static func fruit_trees(material: Material) -> MultiMeshInstance3D:
 		trees.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * (0.56 + 0.05 * sin(i * 5.0))), Vector3(-3.2 + i % 3 * 2.9, 0, -2.4 + i / 3 * 3.0)))
 	trees.material_override = material
 	return trees
+
+
+## What grows in the beds beside a house: every bed is a place, how long it is and the plant.
+func _plant_beds(beds: Array, turn: float) -> MultiMeshInstance3D:
+	const EVERY := 0.52
+	var crop := MultiMeshInstance3D.new()
+	crop.name = "Crop"
+	crop.multimesh = MultiMesh.new()
+	crop.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	crop.multimesh.mesh = Plants.small(beds[0][2])
+	var n := int(beds[0][1] / EVERY)
+	crop.multimesh.instance_count = beds.size() * n
+	for i in beds.size() * n:
+		var along := Vector3((i % n - (n - 1) * 0.5) * EVERY, 0, folk.rng.randf_range(-0.08, 0.08)).rotated(Vector3.UP, turn)
+		crop.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, folk.rng.randf() * TAU).scaled(Vector3.ONE * folk.rng.randf_range(0.8, 1.05)), (beds[i / n][0] as Vector3) + along))
+	crop.material_override = scenery.plants
+	return crop
 
 
 ## Plants in rows over a whole field or garden. Which ones is decided once something is sown.
@@ -292,7 +347,7 @@ func _set_smoke() -> void:
 	var spots: Array = [[village.land.ground(Village.FIRE) + Vector3(0, 1.5, 0), 0.55]] if village.hearth > 0.0 else []
 	for s in village.sites:
 		if s.built >= 1.0 and s.get("fire", float(s.staffed)) > 0.0:
-			for m: Array in Models.marks(s.type, "smoke", Models.variant(s.type, s.id)):
+			for m: Array in Models.marks(s.type, "smoke", Models.variant(s.type, s.id), Models.look(s.get("add", []))):
 				spots.append([_nodes[s.id].transform * (m[0] as Vector3), m[1]])
 	var mm := _smoke.multimesh
 	mm.instance_count = spots.size() * PUFFS
@@ -318,7 +373,18 @@ func show_frame(dt: float, live: float) -> void:
 		_tend(_altar, float(village.done.has("offered")), flicker, 1.0)
 	for s in village.sites:
 		var node: MeshInstance3D = _nodes[s.id]
-		tell(node, "built", s.built)
+		var stands: float = s.built
+		for a: Dictionary in s.get("add", []):
+			var part := node.get_node_or_null(a.at as String)
+			if part:
+				tell(part, "built", minf(a.built, s.built))
+				if s.has("fire"):
+					tell(part, "hearth", s.fire)
+				if part.has_node("Crop"):
+					_show_bed(part.get_node("Crop"), a.built)
+			else:                # a loft: the roof comes off, and the house grows on from there
+				stands = minf(stands, lerpf(0.35, 1.0, a.built))
+		tell(node, "built", stands)
 		if s.has("stage") and node.has_node("Scaffold"):
 			(node.get_node("Scaffold") as MeshInstance3D).set_instance_shader_parameter("built", Models.scaffolding(s.built))
 			if s.built >= 1.0:
@@ -329,7 +395,7 @@ func show_frame(dt: float, live: float) -> void:
 		elif s.has("crop"):
 			if s.type != "orchard":
 				_show_crop(s, node.get_node("Crop"))
-		elif node.get_child_count() > 1:      # besides its twin it has lamps or fires
+		elif node.has_meta("lit"):
 			if s.type in ["tower", "bastion"]:
 				_tend(node, 1.0 if s.built >= 1.0 and village.under_arms() and village.done.has("alarm") else 0.0, flicker, 1.0)
 			else:
@@ -360,6 +426,12 @@ func _tend(node: Node3D, fire: float, flicker: float, share: float) -> void:
 		elif part.name.begins_with("Flame"):
 			part.visible = fire > 0.02
 			part.set_instance_shader_parameter("hearth", fire)
+
+
+## What stands in the beds beside a house: a little more every week, cut in autumn.
+func _show_bed(crop: MultiMeshInstance3D, built: float) -> void:
+	crop.visible = built >= 1.0 and village.season() < Village.AUTUMN
+	crop.set_instance_shader_parameter("grown", clampf(village.clock() / Village.season_start(Village.AUTUMN), 0.1, 1.0))
 
 
 func _show_crop(s: Dictionary, crop: MultiMeshInstance3D) -> void:

@@ -19,6 +19,7 @@ const FIRE := Vector2(1, 7)     # the fire the first families brought with them
 const SHORE_FAULTS := 3         # cells of a pier that may lie wrong
 const STEEPEST := 2.6           # metres a plot may rise from one corner to the other
 const THICKET := Vector2(13.0, 46.0)      # metres from the old stones: from here to there it has grown over
+const SIDE := {"left": 0, "back": 1, "right": 2}      # of a building that looks south, counted as Rect2i.grow_side() does
 const ESTATES := ["farm", "craft", "war", "trade"]
 const SAVED := ["time", "name", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
 	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared"]
@@ -84,6 +85,7 @@ var raid_from: int:
 var _realm: WeakRef
 var _cozy := false
 var _used: Dictionary[Vector2i, int] = {}
+var _extra := {}                # what everything that was built on adds up to: homes, joy, saves, and room by group
 var _open := {}
 
 
@@ -186,6 +188,8 @@ func tick(dt: float) -> void:
 	if year() != last:
 		_new_year()
 	if season() != before:
+		if season() == AUTUMN:
+			_glean()
 		season_began.emit(season())
 	_raise(dt)
 	_work(dt)
@@ -233,7 +237,7 @@ func room(good: String) -> int:
 	for s in sites:
 		if s.built >= 1.0 and Data.buildings[s.type].has("room"):
 			sum += float(Data.buildings[s.type].room[group])
-	return int(sum * (1.0 + power("room") + power("room." + group)))
+	return int((sum + _extra.get(group, 0.0)) * (1.0 + power("room") + power("room." + group)))
 
 
 ## What can be eaten as it is.
@@ -292,25 +296,42 @@ static func size_of(type: String, rot: int) -> Vector2i:
 	return s if rot % 2 == 0 else Vector2i(s.y, s.x)
 
 
-static func area(site: Dictionary) -> Rect2i:
+## The plot of a building as it was marked out.
+static func core(site: Dictionary) -> Rect2i:
 	return Rect2i(site.cell, size_of(site.type, site.rot))
 
 
+## The plot and all the ground that was added to it since.
+static func area(site: Dictionary) -> Rect2i:
+	return _grown(core(site), site.rot, site.get("add", []))
+
+
+static func _grown(a: Rect2i, rot: int, add: Array) -> Rect2i:
+	for x: Dictionary in add:
+		if Data.annexes[x.id].has("grow"):
+			a = a.grow_side((SIDE[x.at] + rot) % 4, int(Data.annexes[x.id].grow))
+	return a
+
+
 static func middle(site: Dictionary) -> Vector2:
-	var a := area(site)
+	var a := core(site)
 	return (Vector2(a.position) + Vector2(a.size) * 0.5) * Land.CELL + Land.CORNER
 
 
 ## The doorstep: rot 0 faces south, then turning clockwise.
-func door(site: Dictionary) -> Vector2:
-	var a := area(site)
+static func doorstep(site: Dictionary) -> Vector2i:
+	var a := core(site)
 	var m := middle(site)
 	match int(site.rot):
 		0: m.y += a.size.y + 1.0
 		1: m.x -= a.size.x + 1.0
 		2: m.y -= a.size.y + 1.0
 		3: m.x += a.size.x + 1.0
-	return Land.centre(land.open_cell(land.walkers, Land.cell(m)))
+	return Land.cell(m)
+
+
+func door(site: Dictionary) -> Vector2:
+	return Land.centre(land.open_cell(land.walkers, doorstep(site)))
 
 
 func _cells(a: Rect2i) -> Array[Vector2i]:
@@ -384,8 +405,8 @@ func unlocked(type: String) -> bool:
 	return knows(def.get("needs", "")) and (not def.has("after") or realm == null or count(def.after) > 0 or count(type) > 0) and (realm == null or realm.age >= int(def.get("age", 1)))
 
 
-## Empty if type can stand here, otherwise the key of the reason why not.
-func why_not(type: String, c: Vector2i, rot: int) -> String:
+## Empty if type can stand here with everything that was added to it, otherwise the key of the reason why not.
+func why_not(type: String, c: Vector2i, rot: int, add := []) -> String:
 	var def: Dictionary = Data.buildings[type]
 	if battle.raiding():
 		return "why.raid"
@@ -396,7 +417,7 @@ func why_not(type: String, c: Vector2i, rot: int) -> String:
 	if def.has("stages") and count(type) + sites.filter(func(s: Dictionary) -> bool: return s.type == type).size() > 0:
 		return "why.one"
 	var wooded := 0
-	var place := Rect2i(c, size_of(type, rot))
+	var place := _grown(Rect2i(c, size_of(type, rot)), rot, add)
 	if not is_wall(type):     # an alley stays free round every house, so nobody is ever walled in
 		for t in _cells(place.grow(1)):
 			if _used.has(t):
@@ -492,24 +513,37 @@ func _occupy(s: Dictionary, on: bool) -> void:
 
 ## Gives back the full price for a site still being built, otherwise half.
 func refund(s: Dictionary) -> Dictionary:
-	var back := {}
-	for good: String in price(s.type):
-		back[good] = int(price(s.type)[good] * (0.5 if s.built >= 1.0 else 1.0))
+	var back := _half(price(s.type), s.built)
+	for a: Dictionary in s.get("add", []):
+		var more := _half(Data.annexes[a.id].cost, a.built)
+		for good: String in more:
+			back[good] = back.get(good, 0) + more[good]
 	return back
+
+
+static func _half(cost: Dictionary, built: float) -> Dictionary:
+	var back := {}
+	for good: String in cost:
+		back[good] = int(cost[good] * (0.5 if built >= 1.0 else 1.0))
+	return back
+
+
+func _give_back(back: Dictionary) -> void:
+	for good: String in back:
+		stock[good] = maxi(stock[good], mini(stock[good] + back[good], room(good)))
 
 
 func demolish(s: Dictionary) -> void:
 	if battle.raiding():
 		return
-	var back := refund(s)
-	for good: String in back:
-		stock[good] = maxi(stock[good], mini(stock[good] + back[good], room(good)))
+	_give_back(refund(s))
 	if s.has("stage"):
 		staff(s, false)      # whoever was called here goes back
 		put_by = {}
 	sites.erase(s)
 	called.erase(s.id)
 	_occupy(s, false)
+	_count_annexes()
 	site_gone.emit(s)
 	ways_changed.emit()
 
@@ -517,15 +551,151 @@ func demolish(s: Dictionary) -> void:
 ## Whoever lives off the forest follows it: the hut is taken down and put up again somewhere else, for nothing.
 func move(s: Dictionary, c: Vector2i, rot: int) -> bool:
 	_occupy(s, false)
-	if why_not(s.type, c, rot) not in ["", "why.goods"]:
+	if why_not(s.type, c, rot, s.get("add", [])) not in ["", "why.goods"]:
 		_occupy(s, true)
 		return false
 	site_gone.emit(s)
 	s.merge({"cell": c, "rot": rot, "built": 0.0, "note": ""}, true)
 	s.erase("tree")
 	s.erase("game")
+	for a: Dictionary in s.get("add", []):
+		a.built = 0.0
+	_count_annexes()
 	_settle(s)
 	return true
+
+
+# --- annexes -----------------------------------------------------------------
+
+## What could ever be built on to this kind of building.
+static func annexes_of(type: String) -> Array:
+	return Data.annexes.keys().filter(func(id: String) -> bool: return type in Data.annexes[id].on)
+
+
+## What was built on at one place of a building, {} if nothing.
+static func annex_at(s: Dictionary, at: String) -> Dictionary:
+	for a: Dictionary in s.get("add", []):
+		if a.at == at:
+			return a
+	return {}
+
+
+## Empty if this can be built on at that place, otherwise the key of the reason why not.
+func why_not_add(s: Dictionary, id: String, at: String) -> String:
+	var def: Dictionary = Data.annexes[id]
+	if battle.raiding():
+		return "why.raid"
+	if not knows(def.get("needs", "")) or realm and realm.age < int(def.get("age", 1)):
+		return "why.unknown"
+	if s.built < 1.0 or s.get("add", []).any(func(a: Dictionary) -> bool: return a.built < 1.0):
+		return "why.busy"
+	if not annex_at(s, at).is_empty():
+		return "why.spot"
+	if def.has("grow"):
+		var now := area(s)
+		var then := _grown(now, s.rot, [{"id": id, "at": at}])
+		var strip: Array[Vector2i] = []
+		for c in _cells(then):
+			if not now.has_point(c):
+				if not Land.inside(c, 5) or _used.has(c) or land.fences.has(c) or land.is_river(c) or land.is_brook(Land.centre(c)):
+					return "why.narrow"
+				strip.append(c)
+		if land.rise(then) > STEEPEST:
+			return "why.steep"
+		if _walls_in(strip):
+			return "why.walled"
+	return "" if can_pay(def.cost) else "why.goods"
+
+
+## The first place where it fits, or the first there is at all.
+func spot_for(s: Dictionary, id: String) -> String:
+	var at: Array = Data.annexes[id].at
+	for where: String in at:
+		if why_not_add(s, id, where) in ["", "why.goods"]:
+			return where
+	return at[0]
+
+
+## Would somebody lose the way to the fire, or the foes every way in, if these cells were built on?
+func _walls_in(cells: Array[Vector2i]) -> bool:
+	var fire := Land.cell(FIRE + Vector2(0, 3))
+	var outside := land.open_cell(land.riders, Land.cell(Vector2(Land.HALF - 6.0, 60.0)))
+	var bounds := Rect2i(cells[0], Vector2i.ONE).expand(cells[-1]).grow(4)
+	var doors := sites.map(doorstep).filter(func(c: Vector2i) -> bool: return bounds.has_point(c))
+	if doors.any(func(c: Vector2i) -> bool: return c in cells):
+		return true
+	var closed := func(grid: AStarGrid2D, ways: Array) -> bool:
+		var open := cells.filter(func(c: Vector2i) -> bool: return not grid.is_point_solid(c))
+		var had := ways.filter(func(c: Vector2i) -> bool: return not grid.get_id_path(c, fire).is_empty())
+		for c: Vector2i in open:
+			grid.set_point_solid(c, true)
+		var lost := had.any(func(c: Vector2i) -> bool: return grid.get_id_path(c, fire).is_empty())
+		for c: Vector2i in open:
+			grid.set_point_solid(c, false)
+		return lost
+	return closed.call(land.walkers, doors) or closed.call(land.riders, [outside])
+
+
+## A building gets a wing, a loft, a shed: whoever builds on makes it their own.
+func add(s: Dictionary, id: String, at: String) -> bool:
+	if why_not_add(s, id, at) != "":
+		return false
+	pay(Data.annexes[id].cost)
+	var ground := land.ground(middle(s)).y
+	_occupy(s, false)
+	s.get_or_add("add", []).append({"id": id, "at": at, "built": 0.0, "year": year()})
+	if Data.annexes[id].has("grow"):
+		_clear(area(s))
+		land.level(area(s), ground)
+	_occupy(s, true)
+	site_changed.emit(s)
+	ways_changed.emit()
+	return true
+
+
+func take_off(s: Dictionary, a: Dictionary) -> void:
+	if battle.raiding():
+		return
+	_give_back(_half(Data.annexes[a.id].cost, a.built))
+	_occupy(s, false)
+	s.add.erase(a)
+	_occupy(s, true)
+	_count_annexes()
+	site_changed.emit(s)
+	ways_changed.emit()
+
+
+func _count_annexes() -> void:
+	_extra = {}
+	for s in sites:
+		for a: Dictionary in s.get("add", []):
+			if a.built < 1.0:
+				continue
+			var def: Dictionary = Data.annexes[a.id]
+			for key: String in ["homes", "joy", "saves"]:
+				_extra[key] = _extra.get(key, 0.0) + float(def.get(key, 0.0))
+			_extra[a.id] = _extra.get(a.id, 0) + 1
+			for group: String in def.get("room", {}):
+				var kept: String = group if group != "own" else Data.goods[Data.buildings[s.type].recipes[0].makes.keys()[0]].group
+				_extra[kept] = _extra.get(kept, 0.0) + float(def.room[group])
+
+
+## How many of these stand finished.
+func annexes(id: String) -> int:
+	return _extra.get(id, 0)
+
+
+## What grew beside the houses over the summer comes in with the autumn.
+func _glean() -> void:
+	var sheaf := {}
+	for id: String in Data.annexes:
+		var brings: Dictionary = Data.annexes[id].get("brings", {})
+		for good: String in brings:
+			sheaf[good] = sheaf.get(good, 0) + int(brings[good]) * annexes(id)
+	for good: String in sheaf:
+		_store(good, clampi(room(good) - stock[good], 0, sheaf[good]))
+	if sheaf.values().any(func(n: int) -> bool: return n > 0):
+		said.emit("gleaned", {}, FIRE)
 
 
 func pull_fence(c: Vector2i) -> void:
@@ -538,6 +708,13 @@ func pull_fence(c: Vector2i) -> void:
 func _raise(dt: float) -> void:
 	for s in sites:
 		if s.built >= 1.0:
+			for a: Dictionary in s.get("add", []):
+				if a.built < 1.0:
+					a.built = minf(a.built + dt * (1.0 + power("build")) / float(Data.annexes[a.id].seconds), 1.0)
+					if a.built >= 1.0:
+						_count_annexes()
+						site_changed.emit(s)
+					break
 			continue
 		var def: Dictionary = Data.buildings[s.type]
 		if def.has("stages"):
@@ -752,6 +929,9 @@ func _next_recipe(s: Dictionary, def: Dictionary) -> int:
 
 func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 	var speed := skill(s.type)
+	for a: Dictionary in s.get("add", []):
+		if a.built >= 1.0:
+			speed += float(Data.annexes[a.id].get("yields", 0.0))
 	if def.has("seasons"):
 		speed *= float(def.seasons[season()])
 		if season() == WINTER and s.type == "pier":
@@ -863,11 +1043,16 @@ func _rest_soil(s: Dictionary, def: Dictionary) -> void:
 func firewood() -> int:
 	if season() < AUTUMN:
 		return 20
-	return mini(ceili(families * float(Data.rules.burns_per_minute) * (1.0 - power("less_wood")) * (season_start(4) - maxf(clock(), season_start(WINTER))) / 60.0), room("wood") - 10)
+	return mini(ceili(fires() * float(Data.rules.burns_per_minute) * (1.0 - power("less_wood")) * (season_start(4) - maxf(clock(), season_start(WINTER))) / 60.0), room("wood") - 10)
+
+
+## For how many families the hearths burn wood: what lies dry in the sheds lasts longer.
+func fires() -> float:
+	return maxf(families - _extra.get("saves", 0.0), families * 0.6)
 
 
 func homes() -> int:
-	return sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + (int(Data.buildings[s.type].get("homes", 0)) if s.built >= 1.0 else 0), 0)
+	return sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + (int(Data.buildings[s.type].get("homes", 0)) if s.built >= 1.0 else 0), int(_extra.get("homes", 0)))
 
 
 func _live(dt: float) -> void:
@@ -880,7 +1065,7 @@ func _live(dt: float) -> void:
 	var hungry := appetite >= 1.0
 	var freezing := false
 	if season() == WINTER:
-		warmth += families * minutes * float(Data.rules.burns_per_minute) * (1.0 - power("less_wood"))
+		warmth += fires() * minutes * float(Data.rules.burns_per_minute) * (1.0 - power("less_wood"))
 		while warmth >= 1.0 and stock.wood > 0:
 			warmth -= 1.0
 			stock.wood -= 1
@@ -942,7 +1127,7 @@ func mood_parts(estate: String) -> Dictionary:
 	var parts := {"base": float(Data.rules.mood.base), "crowd": -maxf(families - 12.0, 0.0) * float(Data.rules.mood.crowd)}
 	for n: String in needs_of(estate):
 		parts["need." + n] = float(Data.rules.needs[n].joy) * (2.0 * comfort[n] - 1.0)
-	var joy := 0.0
+	var joy: float = _extra.get("joy", 0.0)
 	for s in sites:
 		var def: Dictionary = Data.buildings[s.type]
 		if s.built >= 1.0 and def.has("joy") and (s.staffed and s.note == "" or not def.get("work", false)):
@@ -1526,6 +1711,7 @@ static func restore(d: Dictionary, of: Realm = null) -> Village:
 	v.land.holes.assign(d.holes)
 	for s in v.sites:
 		v._occupy(s, true)
+	v._count_annexes()
 	v.battle.restore(d.battle)
 	v.land.frozen = d.frozen
 	for i in Land.N * Land.N:

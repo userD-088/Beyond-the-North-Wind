@@ -13,6 +13,7 @@ const OLD := Color(0.60, 0.53, 0.45)
 const LOGWOOD := Color(0.64, 0.48, 0.33)
 const SHINGLE := Color(0.50, 0.42, 0.35)
 const OXBLOOD := Color(0.60, 0.13, 0.09)
+const PAINTS: Array[Color] = [OXBLOOD, TURQUOISE, GOLD, Color(0.84, 0.80, 0.70), Color(0.42, 0.50, 0.22), Color(0.62, 0.20, 0.42)]       # what an owner can choose from
 const TURQUOISE := Color(0.13, 0.50, 0.50)
 const GOLD := Color(0.86, 0.60, 0.20)
 const STONE := Color(0.56, 0.54, 0.51)
@@ -36,6 +37,8 @@ var _uv := PackedVector2Array()
 var _uv2 := PackedVector2Array()
 var _i := PackedInt32Array()
 var _part := 0
+var look := ""                    # what has been built on: l and r beside it, u a loft, g a carved gable
+var body := {}                    # the first hut or shed of the plan: at, w, d and what it was built with
 var staged := false               # a great work: all stone first, then all logs, all roofs and in the end the ornament
 
 
@@ -61,6 +64,24 @@ func mark(kind: String, p: Vector3, more := []) -> void:
 	if not marks.has(kind):
 		marks[kind] = []
 	marks[kind].append([at * p] + more)
+
+
+## The ground under the walls of the body, as the whole building sees it.
+func ground() -> Rect2:
+	var r := Rect2()
+	for i in 4:
+		var p: Vector3 = body.at * Vector3(body.w * (0.5 if i % 2 else -0.5), 0, body.d * (0.5 if i / 2 else -0.5))
+		r = Rect2(p.x, p.z, 0, 0) if i == 0 else r.expand(Vector2(p.x, p.z))
+	return r
+
+
+## Is this place in the yard needed for something that was built on beside the body?
+func taken(p: Vector3) -> bool:
+	if look == "" or body.is_empty():
+		return false
+	var g := ground()
+	var q := at * p
+	return q.z < g.end.y and ("l" in look and q.x < g.position.x or "r" in look and q.x > g.end.x)
 
 
 func vert(p: Vector3, n: Vector3, color: Color, uv: Vector2, stuff: int) -> int:

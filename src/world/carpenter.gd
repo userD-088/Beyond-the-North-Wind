@@ -236,8 +236,8 @@ const HEADS := {
 	"horse": [-0.28, -0.15, 0.10, -0.15, 0.24, 0.22, 0.34, 0.46, 0.60, 0.36, 0.72, 0.46, 0.68, 0.62, 0.46, 0.80, 0.40, 0.98, 0.32, 0.86, 0.22, 1.00, 0.14, 0.82, 0.02, 0.86, -0.02, 0.68, -0.14, 0.66, -0.12, 0.46, -0.24, 0.40, -0.18, 0.20],
 	"deer": [-0.20, -0.15, 0.12, -0.15, 0.24, 0.35, 0.50, 0.36, 0.60, 0.46, 0.52, 0.58, 0.32, 0.68, 0.40, 0.90, 0.62, 0.98, 0.72, 1.20, 0.56, 1.06, 0.44, 1.02, 0.50, 1.34, 0.36, 1.08, 0.22, 0.74, 0.12, 1.02, 0.10, 1.36, 0.00, 1.10, -0.16, 1.22, -0.06, 0.98, 0.06, 0.62, -0.10, 0.30],
 	"crane": [-0.18, -0.15, 0.10, -0.15, 0.08, 0.40, 0.24, 0.78, 0.98, 0.66, 0.32, 0.96, 0.14, 1.04, -0.02, 0.94, -0.10, 0.60, -0.14, 0.30],
-	"cock": [-0.10, -0.15, 0.08, -0.15, 0.10, 0.10, 0.26, 0.22, 0.34, 0.44, 0.34, 0.62, 0.48, 0.60, 0.38, 0.72, 0.34, 0.90, 0.24, 0.80, 0.16, 0.86, 0.16, 0.72, 0.12, 0.50, -0.06, 0.44, -0.20, 0.62, -0.30, 0.92, -0.52, 0.90, -0.40, 0.76, -0.58, 0.68, -0.40, 0.58, -0.50, 0.42, -0.32, 0.38, -0.22, 0.16, -0.08, 0.08],
-	"owl": [-0.16, -0.15, 0.16, -0.15, 0.24, 0.20, 0.26, 0.60, 0.30, 0.86, 0.14, 0.76, 0.0, 0.80, -0.14, 0.76, -0.30, 0.86, -0.26, 0.60, -0.24, 0.20]}
+	"cock": [-0.05, -0.15, 0.09, -0.15, 0.09, 0.08, 0.24, 0.16, 0.36, 0.34, 0.38, 0.56, 0.36, 0.66, 0.44, 0.58, 0.48, 0.68, 0.46, 0.74, 0.62, 0.76, 0.48, 0.84, 0.48, 0.92, 0.54, 1.04, 0.42, 0.99, 0.38, 1.10, 0.31, 0.99, 0.22, 1.06, 0.22, 0.93, 0.16, 0.84, 0.10, 0.62, -0.04, 0.48, -0.16, 0.52, -0.20, 0.76, -0.34, 0.98, -0.52, 1.04, -0.42, 0.92, -0.62, 0.90, -0.72, 0.76, -0.54, 0.78, -0.72, 0.60, -0.70, 0.44, -0.54, 0.54, -0.56, 0.34, -0.40, 0.34, -0.28, 0.16, -0.05, 0.08],
+	"owl": [-0.14, -0.15, 0.14, -0.15, 0.16, 0.0, 0.34, 0.06, 0.44, 0.34, 0.40, 0.62, 0.34, 0.78, 0.42, 1.04, 0.20, 0.94, 0.0, 0.98, -0.20, 0.94, -0.42, 1.04, -0.34, 0.78, -0.40, 0.62, -0.44, 0.34, -0.34, 0.06, -0.16, 0.0]}
 
 
 ## What stands on a roof: a pair of heads, antlers, a spear leaf or a bird.
@@ -258,6 +258,12 @@ static func _head(k: Kit, at: Vector3, kind: String, size: float, paint: Color, 
 	for i in range(0, p.size(), 2):
 		o.append(Vector2(p[i], p[i + 1]) * size)
 	k.inside(Transform3D(Basis.from_scale(Vector3(s, 1, 1)), at), func() -> void: k.carve(o, 0.11 * size + 0.02, paint, 0.0, Kit.Stuff.PAINT, true))
+	if kind == "owl" and not k.far:       # an owl without eyes is only a box with ears
+		var z := (0.055 * size + 0.012)
+		for x: float in [-0.17, 0.17]:
+			var eye := at + Vector3(x, 0.72, 0) * size
+			k.beam(eye - Z * z, eye + Z * z, 0.145 * size, Color(0.90, 0.85, 0.72), 14, Kit.Stuff.PAINT)
+			k.beam(eye - Z * (z + 0.01), eye + Z * (z + 0.01), 0.065 * size, Color(0.07, 0.05, 0.04), 10, Kit.Stuff.PAINT)
 
 
 static func antlers(k: Kit, at: Vector3, size: float, paint: Color) -> void:
@@ -402,6 +408,9 @@ static func hut(k: Kit, w: float, d: float, h: float, ridge: float, o := {}) -> 
 	var over: float = o.get("over", 0.85)
 	var hang: float = o.get("hang", 0.80)
 	var r: float = o.get("r", 0.17)
+	var first := k.body.is_empty()
+	if first:
+		k.body = o.merged({"at": k.at, "w": w, "d": d, "h": h, "ridge": ridge, "base": base, "paint": paint, "logs": logs}, true)
 	if o.get("plinth", true):
 		plinth(k, w + 0.30, d + 0.30, base)
 	var on := walls(k, w, d, h, base, logs, r)
@@ -410,9 +419,12 @@ static func hut(k: Kit, w: float, d: float, h: float, ridge: float, o := {}) -> 
 	for s: float in [-1.0, 1.0]:
 		gable(k, w * 0.5 + 0.06, on, ridge - 0.12, s * d * 0.5, s, logs, r)
 	var line := saddle(k, w * 0.5 + hang, top - hang * slope * 0.62, ridge, -d * 0.5 - o.get("back", 0.55), d * 0.5 + over, o.get("shade", Kit.SHINGLE), o.get("roof", Kit.Stuff.SHINGLE), o.get("sweep", 0.06))
-	trim(k, line, d * 0.5 + over + 0.04, paint, o.get("strip", 0), o.get("wide", 0.30), o.get("medal", 0))
+	var signed := first and "g" in k.look       # its owner has the front carved anew, see AnnexPlans
+	if first:
+		k.body.line = line
+	trim(k, line, d * 0.5 + over + 0.04, paint, o.get("strip", 0), o.get("wide", 0.30), -1 if signed else o.get("medal", 0))
 	k.inside(Transform3D(Basis(Y, PI), Vector3.ZERO), func() -> void: trim(k, line, d * 0.5 + o.get("back", 0.55) + 0.04, paint, 0, 0.24))
-	finial(k, Vector3(0, ridge + 0.08, d * 0.5 + over + 0.06), o.get("head", "horse"), o.get("size", 0.9), paint)
+	finial(k, Vector3(0, ridge + 0.08, d * 0.5 + over + 0.06), "" if signed else o.get("head", "horse"), o.get("size", 0.9), paint)
 	if o.get("comb", false):
 		comb(k, ridge + 0.14, -d * 0.5 - 0.3, d * 0.5 + over - 0.3, paint)
 	return line
@@ -432,6 +444,8 @@ static func chimney(k: Kit, at: Vector3, h := 1.0, paint := Kit.OXBLOOD, w := 0.
 # --- things in the yard ------------------------------------------------------
 
 static func woodpile(k: Kit, at: Vector3, columns: int, rows: int, length := 0.9, angle := 0.0) -> void:
+	if k.taken(at):
+		return
 	k.inside(turned(at, angle), func() -> void:
 		if k.far:
 			k.box(Vector3(columns * 0.13, rows * 0.11, 0), Vector3(columns * 0.27, rows * 0.22, length), Kit.OLD, Kit.Stuff.LOGS)
@@ -444,6 +458,8 @@ static func woodpile(k: Kit, at: Vector3, columns: int, rows: int, length := 0.9
 
 
 static func barrel(k: Kit, at: Vector3, r := 0.30, h := 0.8, open := false) -> void:
+	if k.taken(at):
+		return
 	k.lathe(at, [Vector2(r * 0.80, 0), Vector2(r * 0.95, h * 0.25), Vector2(r, h * 0.5), Vector2(r * 0.95, h * 0.75), Vector2(r * 0.80, h)] + ([Vector2(r * 0.74, h), Vector2(r * 0.74, h * 0.8), Vector2(0, h * 0.8)] if open else [Vector2(r * 0.76, h * 0.96), Vector2(0, h * 0.96)]), k.tint(Kit.HONEY), Kit.Stuff.PLANK, 11)
 	if k.far:
 		return
@@ -453,6 +469,8 @@ static func barrel(k: Kit, at: Vector3, r := 0.30, h := 0.8, open := false) -> v
 
 
 static func basket(k: Kit, at: Vector3, r := 0.28, h := 0.36, full := Color(0, 0, 0, 0), stuff := Kit.Stuff.ROCK) -> void:
+	if k.taken(at):
+		return
 	k.lathe(at, [Vector2(r * 0.7, 0), Vector2(r * 0.95, h * 0.6), Vector2(r, h), Vector2(r * 0.9, h), Vector2(r * 0.85, h * 0.7), Vector2(0, h * 0.7)], k.tint(Color(0.66, 0.50, 0.33)), Kit.Stuff.WICKER, 9)
 	if full.a > 0.0 and not k.far:
 		for i in 9:
@@ -462,15 +480,21 @@ static func basket(k: Kit, at: Vector3, r := 0.28, h := 0.36, full := Color(0, 0
 
 
 static func sack(k: Kit, at: Vector3, size := 0.55, color := Color(0.72, 0.62, 0.46)) -> void:
+	if k.taken(at):
+		return
 	k.blob(at + Y * size * 0.52, Vector3(size, size * 1.25, size * 0.85), k.tint(color), Kit.Stuff.CLOTH, 0.05, 5, 8)
 	k.lathe(at + Y * size * 1.05, [Vector2(size * 0.16, 0), Vector2(size * 0.10, size * 0.08), Vector2(size * 0.20, size * 0.22)], color, Kit.Stuff.CLOTH, 7)
 
 
 static func pot(k: Kit, at: Vector3, r := 0.2, h := 0.36, color := Color(0.62, 0.38, 0.25)) -> void:
+	if k.taken(at):
+		return
 	k.lathe(at, [Vector2(r * 0.55, 0), Vector2(r * 0.95, h * 0.35), Vector2(r, h * 0.55), Vector2(r * 0.66, h * 0.85), Vector2(r * 0.80, h), Vector2(r * 0.66, h * 0.97), Vector2(0, h * 0.7)], k.tint(color, 0.12), Kit.Stuff.CLAY, 10)
 
 
 static func table(k: Kit, at: Vector3, w := 1.5, d := 0.75, h := 0.78, angle := 0.0) -> void:
+	if k.taken(at):
+		return
 	k.inside(turned(at, angle), func() -> void:
 		k.box(Vector3(0, h - 0.04, 0), Vector3(w, 0.07, d), k.tint(Kit.HONEY), Kit.Stuff.BOARDS)
 		for s: float in [-1.0, 1.0]:
@@ -478,6 +502,8 @@ static func table(k: Kit, at: Vector3, w := 1.5, d := 0.75, h := 0.78, angle := 
 
 
 static func bench(k: Kit, at: Vector3, w := 1.4, angle := 0.0) -> void:
+	if k.taken(at):
+		return
 	k.inside(turned(at, angle), func() -> void:
 		k.beam(Vector3(-w * 0.5, 0.40, 0), Vector3(w * 0.5, 0.40, 0), 0.13, k.tint(Kit.OLD), 7)
 		for s: float in [-0.35, 0.35]:
@@ -486,6 +512,8 @@ static func bench(k: Kit, at: Vector3, w := 1.4, angle := 0.0) -> void:
 
 ## A frame of poles with things hanging from it. what: fish, pelt, yarn, cloth, herb.
 static func rack(k: Kit, at: Vector3, length: float, what: String, angle := 0.0, h := 1.75) -> void:
+	if k.taken(at):
+		return
 	k.inside(turned(at, angle), func() -> void:
 		for x: float in [-length * 0.5, length * 0.5]:
 			for s: float in [-0.32, 0.32]:

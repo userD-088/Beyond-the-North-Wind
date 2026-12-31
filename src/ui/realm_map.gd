@@ -30,7 +30,7 @@ func _sheet() -> Rect2:
 func _at(id: String) -> Vector2:
 	var def: Dictionary = Data.plots[id] if Data.plots.has(id) else (Data.places[id] if Data.places.has(id) else Data.peoples[id])
 	var r := _sheet()
-	return r.position + Vector2(def.map[0], def.map[1]) * r.size
+	return (r.position + Vector2(def.map[0], def.map[1]) * r.size).clamp(Vector2(34, 34), size - Vector2(34, 56))      # nobody is cut off at the edge
 
 
 ## Everything that can be clicked.
@@ -100,5 +100,6 @@ func _picture(icon: String, at: Vector2, size_of: float) -> void:
 
 func _name(text: String, at: Vector2, size_of: int) -> void:
 	var w := Look.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_of).x
+	at.x = clampf(at.x, w * 0.5 + 12.0, size.x - w * 0.5 - 12.0)
 	draw_rect(Rect2(at - Vector2(w * 0.5 + 8, size_of), Vector2(w + 16, size_of + 9)), Color(0.08, 0.07, 0.09, 0.80))
 	draw_string(Look.BOLD, at - Vector2(w * 0.5, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_of, Look.CREAM)

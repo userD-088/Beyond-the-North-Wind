@@ -189,6 +189,9 @@ func _sum() -> void:
 			var def: Dictionary = Data.buildings[s.type]
 			if def.has("gives"):
 				_give(def.gives, s.stage / float(def.stages.size()) if def.has("stages") else floorf(s.built))
+		for id: String in Data.annexes:
+			if Data.annexes[id].has("gives"):
+				_give(Data.annexes[id].gives, mini(t.annexes(id), int(Data.annexes[id].most)))
 
 
 func _give(gives: Dictionary, share: float) -> void:

@@ -5,6 +5,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 // Everything made by hands. The mesh says what it is made of (UV2.x, see Kit.Stuff) and in which order it was put up (UV2.y).
 instance uniform float built : hint_range(0.0, 1.0) = 1.0;
 instance uniform float hearth : hint_range(0.0, 1.0) = 1.0;
+instance uniform vec4 was = vec4(0.0);           // the owner has it painted: this colour gives way ...
+instance uniform vec4 paint = vec4(0.0);         // ... to that one
 varying flat int stuff;
 varying flat float own;                 // no two houses have quite the same wood
 varying vec3 at;
@@ -27,6 +29,9 @@ void vertex() {
 		if (stuff == SNOW) {
 			VERTEX.y += COLOR.a * snow_amount;
 		}
+	}
+	if (paint.a > 0.5 && ((stuff >= 6 && stuff <= 8) || stuff == 22) && dot(normalize(COLOR.rgb + 0.001), normalize(was.rgb)) > 0.985) {
+		COLOR.rgb = paint.rgb * length(COLOR.rgb) / length(was.rgb);
 	}
 	at = VERTEX;
 	dim = clouded((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz);

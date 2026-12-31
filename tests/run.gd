@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, great_test, realm_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -111,7 +111,7 @@ func texts_test() -> void:
 			if file.ends_with(".gd"):
 				code += FileAccess.get_file_as_string("res://%s/%s" % [folder, file])
 	var word := RegEx.create_from_string("\"([a-z_]+(?:\\.[a-z_0-9]+)+)\"")
-	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "chop_hint": 1, "clear_hint": 1, "pull_hint": 1, "turn_hint": 1, "trees_near": 1}
+	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "chop_hint": 1, "clear_hint": 1, "pull_hint": 1, "add_hint": 1, "turn_hint": 1, "trees_near": 1}
 	for m in word.search_all(RegEx.create_from_string("power\\(\"[^\"]*\"").sub(code, "", true)):
 		if de.keys().any(func(k: String) -> bool: return k.begins_with(m.get_string(1).get_slice(".", 0) + ".")):
 			wanted[m.get_string(1)] = 1
@@ -126,6 +126,12 @@ func texts_test() -> void:
 	for id: String in Data.inventions:
 		want.call("inv." + id, ["", ".d"])
 		want.call("branch." + Data.inventions[id].branch, [""])
+	for id: String in Data.annexes:
+		want.call("annex." + id, ["", ".d"])
+		if Data.annexes[id].at == ["gable"]:
+			want.call("named." + id, [""])
+	for i in Kit.PAINTS.size():
+		want.call("paint.%d" % i, [""])
 	for law: String in Data.laws:
 		want.call("law." + law, ["", ".d"])
 	for god: String in Data.gods:
@@ -371,6 +377,7 @@ func obey(v: Village, a: Dictionary) -> void:
 		"elect": r.elect()
 		"shore": r.explore("shore")
 		"settle": r.settle("river")
+		"annex": v.add(v.site(a.site), "wing", v.spot_for(v.site(a.site), "wing"))
 		_:
 			if a.has("type"):
 				put(v, a.type)
@@ -454,6 +461,115 @@ func chains_test() -> void:
 
 
 ## The great work puts its goods by, calls hands from where they are missed least and sends them back.
+## Buildings grow the way their owner likes, and nobody is walled in by it.
+func annex_test() -> void:
+	var v := Village.new(41)
+	var all := {}
+	for good: String in Data.goods:
+		all[good] = 4000
+	give(v, all)
+	# everything the list promises can be built on, and does what it says
+	var bad := []
+	for id: String in Data.annexes:
+		var def: Dictionary = Data.annexes[id]
+		for type: String in def.on:
+			for at: String in def.at:
+				v.time = 0.0         # it stays the first morning of spring
+				if not put(v, type, Vector2(0, 40)):
+					bad.append(["no room for", type])
+					continue
+				var s: Dictionary = v.sites[-1]
+				s.built = 1.0
+				var before := [v.homes(), v.room("wood") + v.room("jewel") + v.room("fur") + v.room("bread") + v.room("candle") + v.room("sword"), v.fires(), v._extra.get("joy", 0.0)]
+				var first := Village.area(s)
+				if not v.add(s, id, at):
+					bad.append([id, type, at, v.why_not_add(s, id, at)])
+					continue
+				var grew: int = Village.area(s).get_area() - first.get_area()
+				for i in int(def.seconds) + 1:
+					v.tick(1.0)
+				var after := [v.homes(), v.room("wood") + v.room("jewel") + v.room("fur") + v.room("bread") + v.room("candle") + v.room("sword"), v.fires(), v._extra.get("joy", 0.0)]
+				if (after[0] > before[0]) != def.has("homes") or (after[1] > before[1]) != def.has("room") or (after[2] < before[2]) != (def.has("saves") and v.families * 0.6 < before[2]) or (after[3] > before[3]) != def.has("joy") or (grew > 0) != def.has("grow") or v.annexes(id) != 1:
+					bad.append([id, type, at, before, after, grew])
+				v.demolish(s)
+	check(bad.is_empty(), "every annex fits where the list says and does what it promises %s" % [bad])
+	check(v._used.size() == 9, "nothing is left on the ground after they are gone")
+	# a house that grows in every direction
+	v.time = 0.0
+	put(v, "house", Vector2(0, 40))
+	var h: Dictionary = v.sites[-1]
+	check(v.why_not_add(h, "wing", "left") == "why.busy", "first the house, then what is built on")
+	run(v, 17.0)
+	var wood: int = v.stock.wood
+	check(v.add(h, "wing", "left") and v.stock.wood == wood - 14 and not v.add(h, "wing", "right"), "one thing after the other")
+	run(v, 15.0)
+	check(v.why_not_add(h, "patch", "left") == "why.spot", "one thing in one place")
+	for more: Array in [["wing", "right"], ["pen", "back"], ["loft", "roof"], ["gable_owl", "gable"]]:
+		v.add(h, more[0], more[1])
+		run(v, 17.0)
+	check(h.add.size() == 5 and v.homes() == 5 and Village.area(h) == Rect2i(h.cell - Vector2i(1, 1), Vector2i(6, 5)), "a house for five families on a larger plot: %d, %s" % [v.homes(), Village.area(h)])
+	check(Village.middle(h) == Vector2(h.cell + Vector2i(2, 2)) * Land.CELL + Land.CORNER, "the hearth stays where it was")
+	check(v.land.rise(Village.area(h)) < 0.01, "and it stands on level ground")
+	check(v.why_not("house", h.cell + Vector2i(5, 0), 0) == "why.taken" and v.why_not("house", h.cell + Vector2i(6, 0), 0) == "", "neighbours keep their distance from the wing")
+	var twin := Village.restore(v.save())
+	check(twin.homes() == 5 and twin.site_at(h.cell - Vector2i(1, 0)).get("id", -9) == h.id and twin.sites[0].add == h.add, "a saved house comes back with everything on it")
+	wood = 20
+	v.stock.wood = wood
+	v.take_off(h, Village.annex_at(h, "left"))
+	check(v.homes() == 4 and v.site_at(h.cell - Vector2i(1, 0)).is_empty() and v.stock.wood == wood + 7, "what is torn down gives half of its wood and the ground back")
+	var turned := []
+	for rot in 4:
+		var s := {"type": "smokehouse", "cell": Vector2i(100, 100), "rot": rot, "add": [{"id": "bench", "at": "right"}]}
+		var side := Vector2(Village.area(s).get_center()) - Vector2(Village.core(s).get_center())
+		var strip := Village.area(s).grow(0).end + Village.area(s).position - Village.core(s).end - Village.core(s).position
+		turned.append(Vector2(strip).normalized().is_equal_approx(Vector2(1, 0).rotated(rot * PI / 2)) and side.length() < 1.5)
+	check(turned == [true, true, true, true], "right stays right, whichever way the house looks %s" % [turned])
+	# bench and autumn
+	v = Village.new(41)
+	give(v, all)
+	put(v, "carpenter")
+	var c: Dictionary = v.sites[-1]
+	run(v, 20.0)
+	var speed := func() -> float:
+		v.stock.woodware = 0
+		c.work = 0.0
+		run(v, 10.0)
+		return c.work
+	var alone: float = speed.call()
+	v.add(c, "bench", "right")
+	run(v, 11.0)
+	var helped: float = speed.call()
+	check(is_equal_approx(helped, alone * 1.4), "a second bench gets more done: %.3f, %.3f in ten seconds" % [alone, helped])
+	put(v, "house")
+	run(v, 17.0)
+	v.add(v.sites[-1], "patch", "back")
+	run(v, 6.0)
+	v.stock.cabbage = 0
+	while v.season() < Village.AUTUMN:
+		v.tick(STEP)
+	check(v.stock.cabbage == 8, "the patch gives %d cabbages in autumn" % v.stock.cabbage)
+	# houses all round a house: the last way out stays open
+	v = Village.new(41)
+	give(v, all)
+	var middle := Land.cell(Vector2(-10, 14))
+	v._clear(Rect2i(middle, Vector2i(14, 14)))
+	for y in 3:
+		for x in 3:
+			v.build("house", middle + Vector2i(x, y) * 5)
+	run(v, 17.0)
+	check(v.sites.size() == 9, "nine houses in three rows")
+	var walled := 0
+	for round in 2:
+		for s in v.sites:
+			for more: Array in [["patch", "back"], ["wing", "left"], ["wing", "right"]]:
+				if v.why_not_add(s, more[0], more[1]) == "why.walled":
+					walled += 1
+				v.add(s, more[0], more[1])
+				run(v, 15.0)
+	var ways := v.sites.map(func(s: Dictionary) -> bool: return not v.land.walkers.get_id_path(Village.doorstep(s), Land.cell(Village.FIRE + Vector2(0, 3))).is_empty())
+	check(walled > 0 and ways.all(func(open: bool) -> bool: return open), "wings close the alleys but never the last way to the fire: %d refused, %d families" % [walled, v.homes()])
+
+
 func great_test() -> void:
 	var v := Village.new(7)
 	v.visit = {}

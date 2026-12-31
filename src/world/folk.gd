@@ -16,7 +16,7 @@ const MEETING := ["market", "markethall", "thing", "idol", "temple", "well", "ba
 ## Animals that belong to a building: kind, how many, the piece of ground they keep to as seen from its front.
 const HERDS := {
 	"farmyard": [["cow", 3, Rect2(-3.6, 1.0, 8.6, 3.0)], ["sheep", 4, Rect2(-4.6, 0.9, 9.6, 3.3)], ["pig", 2, Rect2(1.0, -1.6, 4.0, 2.4)], ["hen", 4, Rect2(-5.2, 0.8, 4.0, 3.4)], ["goose", 3, Rect2(-4.0, 6.0, 8.0, 5.0)]],
-	"stable": [["horse", 3, Rect2(-2.6, 0.6, 6.4, 2.4)]], "house": [["hen", 2, Rect2(-3.5, 4.8, 7.0, 3.0)]], "hunter": [["dog", 1, Rect2(-3.0, 3.2, 6.0, 4.0)]]}
+	"pen": [["pig", 1], ["hen", 3]], "stable": [["horse", 3, Rect2(-2.6, 0.6, 6.4, 2.4)]], "house": [["hen", 2, Rect2(-3.5, 4.8, 7.0, 3.0)]], "hunter": [["dog", 1, Rect2(-3.0, 3.2, 6.0, 4.0)]]}
 
 class Soul:
 	var family := 0
@@ -42,6 +42,7 @@ class Soul:
 class Beast:
 	var kind := ""
 	var site := -1
+	var at := ""                  # on which side of a house its pen lies, "" for a yard of its own
 	var pen := Rect2()
 	var pos := Vector2.ZERO
 	var to := Vector2.ZERO
@@ -319,17 +320,13 @@ func _drive(dt: float) -> void:
 		if site.built >= 1.0 and HERDS.has(site.type) and not _turned.has(site.id) and (site.staffed or site.has("fire")):
 			_turned[site.id] = true
 			for herd: Array in HERDS[site.type]:
-				for i in int(herd[1]):
-					var b := Beast.new()
-					b.kind = herd[0]
-					b.site = site.id
-					b.pen = herd[2]
-					b.look = rng.randi() % 64
-					b.pos = _graze(b, site)
-					b.to = b.pos
-					b.left = rng.randf() * 9.0
-					b.face = Vector2.from_angle(rng.randf() * TAU)
-					beasts.append(b)
+				_drive_in(herd, site, herd[2])
+		for a: Dictionary in site.get("add", []):
+			if a.id == "pen" and a.built >= 1.0 and not _turned.has([site.id, a.at]):
+				_turned[[site.id, a.at]] = true
+				var corners := Models.annex_marks(site.type, Models.variant(site.type, site.id), Models.look(site.add), a.id, a.at, "pen").map(func(m: Array) -> Vector2: return Vector2(m[0].x, m[0].z))
+				for herd: Array in HERDS.pen:
+					_drive_in(herd, site, Rect2(corners[0], Vector2.ZERO).expand(corners[1]), a.at)
 	for i in range(beasts.size() - 1, -1, -1):
 		var b := beasts[i]
 		b.left -= dt
@@ -343,12 +340,27 @@ func _drive(dt: float) -> void:
 			b.face = b.face.lerp(to.normalized(), minf(dt * 4.0, 1.0)).normalized()
 			continue
 		var site := village.site(b.site)
-		if site.is_empty():
-			_turned.erase(b.site)
+		if site.is_empty() or b.at != "" and Village.annex_at(site, b.at).get("id", "") != "pen":
+			_turned.erase(b.site if b.at == "" else [b.site, b.at])
 			beasts.remove_at(i)
 			continue
 		b.to = _graze(b, site)
 		b.left = rng.randf_range(4.0, 16.0)
+
+
+func _drive_in(herd: Array, site: Dictionary, pen: Rect2, at := "") -> void:
+	for i in int(herd[1]):
+		var b := Beast.new()
+		b.kind = herd[0]
+		b.site = site.id
+		b.at = at
+		b.pen = pen
+		b.look = rng.randi() % 64
+		b.pos = _graze(b, site)
+		b.to = b.pos
+		b.left = rng.randf() * 9.0
+		b.face = Vector2.from_angle(rng.randf() * TAU)
+		beasts.append(b)
 
 
 func _graze(b: Beast, site: Dictionary) -> Vector2:

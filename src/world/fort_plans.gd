@@ -73,11 +73,12 @@ static func clanhouse(k: Kit, v: int) -> void:
 		var base := 0.9
 		var h: float = [4.6, 2.7, 4.4][v]
 		var ridge: float = [11.2, 11.6, 10.8][v]
-		var o := {"paint": paint, "base": base, "head": ["antler", "horse", "deer"][v], "size": 1.15, "medal": v, "strip": [2, 1, 3][v], "wide": 0.36, "comb": true, "hang": 1.0, "over": 1.0}
+		var o := {"paint": paint, "base": base, "head": ["antler", "horse", "deer"][v], "size": 1.15, "medal": v, "second": second, "strip": [2, 1, 3][v], "wide": 0.36, "comb": true, "hang": 1.0, "over": 1.0}
 		var top := base + h
 		if v == 1:       # the upper storey rests on beams that stick out
 			C.plinth(k, w + 0.3, d + 0.3, base)
 			C.walls(k, w, d, h, base)
+			k.body = {}
 			k.box(Vector3(0, top + 0.06, 0), Vector3(w + 1.4, 0.2, d + 1.4), Kit.DARK, Kit.Stuff.BOARDS)
 			for turn: float in [0.0, PI]:
 				k.inside(C.turned(Vector3.ZERO, turn), func() -> void: k.frieze(Vector3(-w * 0.5 - 0.7, top + 0.12, d * 0.5 + 0.75), Vector3(w * 0.5 + 0.7, top + 0.12, d * 0.5 + 0.75), 0.4, Z, second, 0))
@@ -108,7 +109,7 @@ static func clanhouse(k: Kit, v: int) -> void:
 		C.window(k, Vector3(0, top + 1.05, front), paint, 0.52, 0.66, false)
 		if v != 1:
 			C.gallery(k, -w * 0.5 + 0.15, w * 0.5 - 0.15, base + 2.75, front - 0.05, 0.75, 1.65, paint, second, 1)
-		if v == 0:
+		if v == 0 and "r" not in k.look:
 			k.inside(C.turned(Vector3(w * 0.5 + 1.0, 0, 1.2)), func() -> void: roundel(k, 1.45, 5.0, 7.0, 12.6, paint, second))
 		if v == 2:
 			k.inside(C.turned(Vector3(0, 0, -0.6), PI / 2), func() -> void:

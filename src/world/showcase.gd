@@ -12,6 +12,8 @@ const PLAN := [
 	# in front of the walls
 	["mill", 30, -30, 0], ["boatyard", 42, -30, 0], ["pier", -24, -30, 0], ["field", -12, 64, 0], ["field", 22, 64, 0], ["field", 36, 62, 0], ["garden", 9, 60, 0], ["orchard", -42, 60, 0], ["farmyard", 60, 48, 1], ["stable", 60, 34, 1],
 	["beekeeper", -66, 44, 3], ["hunter", -66, 20, 3], ["woodcutter", 62, -10, 1], ["woodcutter", 68, 20, 1], ["collier", 72, 6, 1], ["smokehouse", -34, -26, 0], ["gatherer", -60, 60, 3]]
+## What the owners have built on, one after the other, wherever there is room for it.
+const ADDED := [["wing", "gable_deer"], ["woodshed", "patch"], ["loft", "gable_crane"], ["pen"], ["wing", "hives", "gable_cock"], ["patch", "gable_horse"], ["loft", "woodshed"], ["bench", "pantry"], ["aisle", "attic", "gable_owl"]]
 ## The corners of the wall, in cells from the fire.
 const WALL: Array[Vector2i] = [Vector2i(-25, -8), Vector2i(-25, 16), Vector2i(-18, 22), Vector2i(18, 22), Vector2i(24, 16), Vector2i(24, -8), Vector2i(18, -12), Vector2i(-19, -12), Vector2i(-25, -8)]
 
@@ -39,6 +41,7 @@ static func fill(v: Village) -> void:
 				v.build("rampart", c)
 	for p: Array in PLAN:
 		_put(v, p[0], Village.FIRE + Vector2(p[1], p[2]), p[3])
+	extend(v)
 	v.families = 6
 	for s in v.sites:
 		s.built = 1.0
@@ -55,6 +58,19 @@ static func fill(v: Village) -> void:
 	for good: String in v.stock:
 		v.stock[good] = 40
 	v._realm = realm
+
+
+## Every house gets something of its own.
+static func extend(v: Village) -> void:
+	for i in v.sites.size():
+		var s: Dictionary = v.sites[i]
+		s.built = 1.0
+		for id: String in ADDED[i % ADDED.size()] + ["wing", "bench", "aisle", "gable_deer"]:
+			if s.type in Data.annexes[id].on and s.get("add", []).size() < 3 and v.add(s, id, v.spot_for(s, id)):
+				s.add[-1].built = 1.0
+		if s.type in ["house", "clanhouse"] and i % 3 == 0:
+			s.paint = i / 3 % Kit.PAINTS.size()
+	v._count_annexes()
 
 
 static func _clear(v: Village, a: Rect2i) -> void:

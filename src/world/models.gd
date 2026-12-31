@@ -4,16 +4,20 @@ class_name Models extends RefCounted
 const TOWER_TOP := 9.4
 const HOUSES := 6
 const C := preload("res://src/world/carpenter.gd")
+const NEAR := ["patch", "pen", "hives", "gable_deer", "gable_crane", "gable_horse", "gable_cock", "gable_owl"]       # too small to be seen from afar
 const VARIANTS := {"house": HOUSES, "clanhouse": 3, "boulder": 3}
 
 static var _made := {}
 static var _marks := {}
+static var _bodies := {}
 
 
-static func building(type: String, variant := 0, far := false) -> ArrayMesh:
-	var key := "%s%d%s" % [type, variant, "far" if far else ""]
+## look says what has been built on to it, see look().
+static func building(type: String, variant := 0, far := false, look := "") -> ArrayMesh:
+	var key := "%s%d%s%s" % [type, variant, look, " far" if far else ""]
 	if not _made.has(key):
 		var k := Kit.new(hash("%s%d" % [type, variant]), far)
+		k.look = look
 		k.staged = Data.buildings.get(type, {}).has("stages")
 		if VillagePlans.PLANS.has(type):
 			VillagePlans.PLANS[type].call(k, variant)
@@ -23,7 +27,42 @@ static func building(type: String, variant := 0, far := false) -> ArrayMesh:
 			push_error("no plan for " + type)
 		_made[key] = k.mesh()
 		_marks[key] = k.marks
+		_bodies[key] = k.body
 	return _made[key]
+
+
+## How the building itself changes with what is built on to it: things beside the wall make way, a loft lifts the roof.
+static func look(add: Array) -> String:
+	var letters := ""
+	for at: String in ["left", "right", "roof", "gable"]:
+		if add.any(func(a: Dictionary) -> bool: return a.at == at):
+			letters += {"left": "l", "right": "r", "roof": "u", "gable": "g"}[at]
+	return letters
+
+
+## One thing that was built on, in the frame of the building. Null if it is part of the building's own shape, like a loft.
+static func annex(type: String, variant: int, look: String, id: String, at: String, far := false) -> ArrayMesh:
+	if not AnnexPlans.PLANS.has(id) or far and id in NEAR:
+		return null
+	var key := "%s%d%s %s %s%s" % [type, variant, "u" if "u" in look else "", id, at, " far" if far else ""]
+	if not _made.has(key):
+		building(type, variant, false, look)
+		var k := Kit.new(hash(key.trim_suffix(" far")), far)
+		AnnexPlans.draw(k, type, _bodies["%s%d%s" % [type, variant, look]], id, at)
+		_made[key] = k.mesh()
+		_marks[key] = k.marks
+	return _made[key]
+
+
+## The colour the building is painted in unless its owner wants another.
+static func paint(type: String, variant: int, look: String) -> Color:
+	building(type, variant, false, look)
+	return _bodies["%s%d%s" % [type, variant, look]].get("paint", Color.TRANSPARENT)
+
+
+static func annex_marks(type: String, variant: int, look: String, id: String, at: String, kind: String) -> Array:
+	annex(type, variant, look, id, at)
+	return _marks.get("%s%d%s %s %s" % [type, variant, "u" if "u" in look else "", id, at], {}).get(kind, [])
 
 
 ## Which of its looks a building gets.
@@ -32,9 +71,9 @@ static func variant(type: String, id: int) -> int:
 
 
 ## Places on a building, by kind: smoke, glow, fire, work. Every entry begins with the place itself.
-static func marks(type: String, kind: String, variant := 0) -> Array:
-	building(type, variant)
-	return _marks["%s%d" % [type, variant]].get(kind, [])
+static func marks(type: String, kind: String, variant := 0, look := "") -> Array:
+	building(type, variant, false, look)
+	return _marks["%s%d%s" % [type, variant, look]].get(kind, [])
 
 
 ## One stretch of palisade, 2 m long along x.

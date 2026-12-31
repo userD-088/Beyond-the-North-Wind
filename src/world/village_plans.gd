@@ -25,11 +25,15 @@ static func house(k: Kit, v: int) -> void:
 	var second: Color = [BLUE, GOLD, RED, BLUE, RED, GOLD][v]
 	var m := -1.0 if v % 2 else 1.0
 	var logs: Color = [Kit.LOGWOOD, Kit.LOGWOOD * 0.9, Kit.LOGWOOD, Kit.OLD * 0.95, Kit.LOGWOOD * 0.85, Kit.LOGWOOD][v]
-	var o := {"paint": paint, "logs": logs, "head": ["antler", "horse", "deer", "crane", "horse", "antler"][v], "strip": [0, 3, 1, 2, 0, 1][v], "base": [0.5, 0.3, 1.15, 0.4, 0.25, 0.45][v]}
+	var o := {"paint": paint, "second": second, "logs": logs, "head": ["antler", "horse", "deer", "crane", "horse", "antler"][v], "strip": [0, 3, 1, 2, 0, 1][v], "base": [0.5, 0.3, 1.15, 0.4, 0.25, 0.45][v]}
 	var w: float = [5.4, 4.6, 5.0, 4.6, 5.8, 5.0][v]
 	var d: float = [5.2, 5.6, 5.2, 5.0, 5.4, 4.8][v]
 	var h: float = [2.4, 2.3, 2.3, 2.4, 1.9, 4.2][v]
 	var ridge: float = [7.1, 6.5, 7.7, 6.6, 6.4, 8.6][v]
+	var loft := "u" in k.look
+	if loft:
+		h += 1.95
+		ridge += 1.95
 	var shift := Vector3([0.0, 0.7, 0.0, -1.2, 0.0, 0.0][v], 0, -0.95)
 	if v == 4:
 		o.merge({"roof": Kit.Stuff.THATCH, "shade": Kit.STRAW * 0.82, "hang": 1.15, "sweep": 0.0, "wide": 0.24})
@@ -54,18 +58,27 @@ static func house(k: Kit, v: int) -> void:
 		if v in [0, 2, 5]:       # small gables looking out of the roof
 			for s: float in [-1.0, 1.0]:
 				k.inside(C.turned(Vector3(s * w * 0.40, top + (ridge - top) * 0.22, -0.5), s * PI / 2), func() -> void: C.dormer(k, Vector3.ZERO, 0.95, 0.75, 1.9, paint, "antler" if v != 2 else ""))
-		if v == 1:               # a shed leaning on the side, full of wood
+		if v == 1 and "l" not in k.look:               # a shed leaning on the side, full of wood
 			C.lean_to(k, Vector3(-w * 0.5 - 2.2, 1.35, -d * 0.5 + 0.2), Vector3(-w * 0.5 - 2.2, 1.35, d * 0.5 - 0.6), Vector3(2.0, 1.15, 0))
 			for z: float in [-d * 0.5 + 0.35, 0.0, d * 0.5 - 0.75]:
 				k.beam(Vector3(-w * 0.5 - 2.0, -0.3, z), Vector3(-w * 0.5 - 2.0, 1.42, z), 0.10, k.tint(Kit.DARK), 7)
 			C.woodpile(k, Vector3(-w * 0.5 - 0.75, 0, -d * 0.5 + 0.5), 13, 5, 0.9, -PI / 2)
-		if v == 3:               # a wing to the right
+		if v == 3 and "r" not in k.look:               # a wing to the right
 			k.inside(C.turned(Vector3(w * 0.5 + 1.3, 0, -0.5), PI / 2), func() -> void:
 				C.hut(k, 3.4, 2.6, 2.0, 5.0, {"paint": paint, "logs": logs, "head": "", "medal": -1, "base": 0.3, "back": 0.0, "over": 0.6, "hang": 0.6})
 				C.window(k, Vector3(0, 1.45, 1.47), second, 0.55, 0.66))
 		if v == 5:
 			C.gallery(k, -w * 0.5 + 0.1, w * 0.5 - 0.1, base + 2.35, front - 0.05, 0.85, 1.65, paint, second, 1)
 			C.window(k, Vector3(-m * w * 0.2, base + 3.35, front), paint, 0.55, 0.7, false)
+		if loft:                 # the upper floor: a carved belt, a row of windows, and at every second house a gallery
+			var floor := base + h - 1.95
+			for turn: float in [0.0, PI]:
+				k.inside(C.turned(Vector3.ZERO, turn), func() -> void: k.frieze(Vector3(-w * 0.5 - 0.3, floor + 0.05, front + 0.10), Vector3(w * 0.5 + 0.3, floor + 0.05, front + 0.10), 0.30, Z, paint, 1))
+			for s: float in [-1.0, 1.0]:
+				C.window(k, Vector3(s * w * 0.25, floor + 1.15, front), paint, 0.55, 0.72, v % 2 == 1)
+				k.inside(C.turned(Vector3(s * (w * 0.5 + 0.17), 0, 0), s * PI / 2), func() -> void: C.window(k, Vector3(0.6 * s, floor + 1.15, 0), paint, 0.5, 0.66, false))
+			if v % 2 == 0:
+				C.gallery(k, -w * 0.5 + 0.1, w * 0.5 - 0.1, floor + 0.10, front - 0.05, 0.85, 1.65, paint, second, 1)
 		var smoke := Vector3(0.0, ridge - 0.45, -d * 0.24)
 		C.chimney(k, smoke, 0.85, paint)
 		k.mark("smoke", smoke + Y * 1.55, [0.42]))
@@ -82,6 +95,8 @@ static func house(k: Kit, v: int) -> void:
 
 
 static func shed(k: Kit, w: float, d: float, low: float, high: float, o := {}) -> void:
+	if k.body.is_empty():
+		k.body = o.merged({"at": k.at, "w": w, "d": d, "h": low, "ridge": high, "base": 0.0, "paint": o.get("paint", RED), "logs": Kit.LOGWOOD}, true)
 	var posts: int = o.get("posts", 3)
 	for i in posts:
 		var x := lerpf(-w * 0.5, w * 0.5, float(i) / (posts - 1))
@@ -559,6 +574,7 @@ static func anvil(k: Kit, at: Vector3) -> void:
 
 static func smithy(k: Kit, _v: int) -> void:
 	k.inside(C.turned(Vector3(0, 0, -0.6)), func() -> void:
+		k.body = {"at": k.at, "w": 7.0, "d": 4.2, "h": 2.4, "ridge": 2.4, "base": 0.18, "paint": RED, "second": BLUE, "logs": Kit.LOGWOOD}
 		C.plinth(k, 7.0, 4.2, 0.18)
 		k.box(Vector3(-2.2, 1.25, -1.55), Vector3(2.6, 2.4, 0.6), Kit.STONE, Kit.Stuff.WALL)
 		k.box(Vector3(-2.2, 0.62, -0.75), Vector3(1.8, 1.0, 1.3), Kit.STONE, Kit.Stuff.WALL)
@@ -649,11 +665,19 @@ static func store(k: Kit, _v: int) -> void:
 			k.lathe(Vector3(x, -0.4, z), [Vector2(0.27, 0), Vector2(0.24, 0.6), Vector2(0.15, 1.25), Vector2(0.38, 1.32), Vector2(0.38, 1.44), Vector2(0, 1.44)], k.tint(Kit.DARK), Kit.Stuff.LOG, 9)
 	for z: float in [-2.6, 0.0, 2.2]:
 		k.beam(Vector3(-2.4, 1.18, z), Vector3(2.4, 1.18, z), 0.16, k.tint(Kit.DARK))
+	var up := 1.5 if "u" in k.look else 0.0       # a second floor under the roof, with a beam to haul things up
 	k.inside(C.turned(Vector3(0, 1.30, -0.4)), func() -> void:
 		k.box(Vector3(0, 0.05, 0.35), Vector3(4.6, 0.12, 6.0), Kit.OLD, Kit.Stuff.BOARDS)
-		C.hut(k, 3.9, 4.2, 2.3, 5.9, {"paint": RED, "head": "crane", "strip": 2, "medal": 3, "base": 0.1, "plinth": false, "over": 1.5})
+		C.hut(k, 3.9, 4.2, 2.3 + up, 5.9 + up * 1.15, {"paint": RED, "second": BLUE, "head": "crane", "strip": 2, "medal": 3, "base": 0.1, "plinth": false, "over": 1.5})
+		if up > 0.0:
+			C.door(k, Vector3(0, 3.05, 2.27), Kit.GOLD, 0.95, 1.35, RED)
+			k.frieze(Vector3(-2.2, 2.62, 2.36), Vector3(2.2, 2.62, 2.36), 0.30, Z, RED, 0)
+			k.beam(Vector3(0, 5.15, 1.6), Vector3(0, 5.15, 4.15), 0.10, Kit.DARK, 7)
+			k.beam(Vector3(0, 5.10, 4.0), Vector3(0, 2.65, 4.0), 0.025, Kit.HONEY, 5, Kit.Stuff.CLOTH)
+			C.sack(k, Vector3(0, 2.0, 4.0), 0.55)
 		C.door(k, Vector3(0, 0.12, 2.27), BLUE, 1.2, 1.75, RED)
-		C.window(k, Vector3(0, 3.2, 2.25), BLUE, 0.5, 0.5, false, false)
+		if up == 0.0:
+			C.window(k, Vector3(0, 3.2, 2.25), BLUE, 0.5, 0.5, false, false)
 		for x: float in [-1.9, 1.9]:
 			C.post(k, Vector3(x, 0.1, 3.2), 2.2, RED)
 		C.railing(k, Vector3(-2.2, 0.1, 3.28), Vector3(-0.7, 0.1, 3.28), RED)

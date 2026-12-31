@@ -3,6 +3,7 @@ class_name Data extends RefCounted
 
 static var rules: Dictionary = read("data/rules.json")
 static var buildings: Dictionary = read("data/buildings.json")
+static var annexes: Dictionary = read("data/annexes.json")
 static var units: Dictionary = read("data/units.json")
 static var goods: Dictionary = read("data/goods.json")
 static var inventions: Dictionary = read("data/inventions.json")

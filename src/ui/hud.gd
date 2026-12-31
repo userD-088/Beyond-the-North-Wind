@@ -17,6 +17,7 @@ var _live := {"top": [], "bar": [], "site": [], "work": [], "war": []}   # panel
 var _news := VBoxContainer.new()
 var _tab := "wood"
 var _tabs := HBoxContainer.new()
+var _signs := HBoxContainer.new()     # the large pages
 var _bar_shape := ""
 var _roomy := true                     # there is room for words on the tabs
 var _mustering := false
@@ -63,31 +64,43 @@ class Bar extends Control:
 		draw_rect(Rect2(Vector2(1, 1), Vector2((size.x - 2) * value, size.y - 2)), color)
 
 
-## The whole year at a glance, with the marks of what is known to come.
-class YearBar extends Control:
-	const COLORS := [Color(0.55, 0.78, 0.42), Color(0.95, 0.76, 0.33), Color(0.84, 0.45, 0.22), Color(0.62, 0.78, 0.96)]
+## The year on a slice of a tree. It goes round once, with the marks of what is known to come and a sun for today.
+class YearRing extends Control:
+	const COLORS := [Color(0.40, 0.60, 0.20), Color(0.93, 0.66, 0.13), Color(0.74, 0.28, 0.10), Color(0.32, 0.54, 0.80)]
+	const R := 37.0
 	var village: Village
 
 	func _init(v: Village) -> void:
 		village = v
-		custom_minimum_size = Vector2(250, 16)
+		custom_minimum_size = Vector2(104, 104)
+		size = custom_minimum_size
 		tooltip_text = "year.tip"
 
+	static func _angle(seconds: float) -> float:
+		return TAU * seconds / Village.season_start(4) - PI * 0.5
+
 	func _draw() -> void:
-		var x := 0.0
-		var whole := Village.season_start(4)
-		var now := size.x * village.clock() / whole
+		draw_style_box(Look.skin("ring", [1, 1, 1, 1], [0, 0, 0, 0], [0, 0, 0, 0]), Rect2(Vector2.ZERO, size))
+		var middle := size * 0.5
+		var now := _angle(village.clock())
 		for i in 4:
-			var w: float = size.x * Data.rules.season_minutes[i] * 60.0 / whole
-			draw_rect(Rect2(x, 5, w - 2, 6), COLORS[i].darkened(0.55))
-			if now > x:
-				draw_rect(Rect2(x, 5, minf(w - 2, now - x), 6), COLORS[i])
-			x += w
+			var from := _angle(Village.season_start(i)) + 0.05
+			var to := _angle(Village.season_start(i + 1)) - 0.05
+			draw_arc(middle, R, from, to, 24, Color(COLORS[i], 0.38), 8.0, true)
+			if now > from:
+				draw_arc(middle, R, from, minf(now, to), 24, COLORS[i], 8.0, true)
+		draw_string(Look.TITLE, Vector2(0, middle.y + 11), str(village.year() + 1), HORIZONTAL_ALIGNMENT_CENTER, size.x, 32, Color(0.25, 0.13, 0.06))
 		for m: Array in _marks():
-			draw_circle(Vector2(size.x * m[0] / whole, 8), 4.5, m[1])
-			draw_circle(Vector2(size.x * m[0] / whole, 8), 4.5, Color(0, 0, 0, 0.6), false, 1.0)
-		draw_colored_polygon(PackedVector2Array([Vector2(now - 5, 0), Vector2(now + 5, 0), Vector2(now, 7)]), Look.CREAM)
-		draw_line(Vector2(now, 4), Vector2(now, 13), Look.CREAM, 1.5)
+			var p := middle + Vector2.from_angle(_angle(m[0])) * R
+			draw_circle(p, 5.6, Color(0.16, 0.08, 0.04), true, -1.0, true)
+			draw_circle(p, 4.2, m[1], true, -1.0, true)
+		var sun := middle + Vector2.from_angle(now) * R
+		for k in 8:
+			var ray := Vector2.from_angle(k * TAU / 8.0)
+			draw_line(sun + ray * 6.0, sun + ray * 11.0, Color(0.16, 0.08, 0.04), 4.0, true)
+			draw_line(sun + ray * 6.0, sun + ray * 10.5, Color(1.0, 0.84, 0.40), 2.0, true)
+		draw_circle(sun, 7.4, Color(0.16, 0.08, 0.04), true, -1.0, true)
+		draw_circle(sun, 6.0, Color(1.0, 0.84, 0.40), true, -1.0, true)
 
 	func _marks() -> Array:
 		var list := []
@@ -95,14 +108,14 @@ class YearBar extends Control:
 			if not v.is_empty():
 				list.append([float(v.minute) * 60.0, Look.TURQUOISE, "year.trader"])
 		for i in 4:
-			list.append([float(Data.rules.feast.minutes[i]) * 60.0, Look.HONEY, "year.feast.%d" % i])
+			list.append([float(Data.rules.feast.minutes[i]) * 60.0, Look.CREAM, "year.feast.%d" % i])
 		if village.scouted() and village.raid.has("way"):
-			list.append([village.raid_at, Look.ALARM, "year.raid"])
+			list.append([village.raid_at, Color(0.95, 0.22, 0.12), "year.raid"])
 		return list
 
 	func _get_tooltip(at: Vector2) -> String:
 		for m: Array in _marks():
-			if absf(at.x - size.x * m[0] / Village.season_start(4)) < 9.0:
+			if (size * 0.5 + Vector2.from_angle(_angle(m[0])) * R).distance_to(at) < 10.0:
 				return tr(m[2])
 		return tr("year.tip")
 
@@ -167,19 +180,18 @@ func _empty(panel: PanelContainer, key: String) -> void:
 
 func _make_top() -> void:
 	var bar := PanelContainer.new()
-	var style := Look.flat(Look.NIGHT, Color(Look.HONEY, 0.5), 0, 0, Vector2(18, 7))
-	style.border_width_bottom = 2
-	bar.add_theme_stylebox_override("panel", style)
+	bar.add_theme_stylebox_override("panel", Look.skin("beam", [1, 1, 1, 28], [0, 0, 0, 28], [18, 6, 18, 6]))
 	_root.add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	var line := _line
 	bar.add_child(line)
 	var season := _keep("top", Look.title("", 24), func(l: Label) -> void: l.text = Game.say("top.season", {"season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
 	season.custom_minimum_size.x = 190
-	var year := _keep("top", YearBar.new(village), func(y: YearBar) -> void: y.queue_redraw())
-	year.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var year := _keep("top", YearRing.new(village), func(y: YearRing) -> void: y.queue_redraw())
+	year.position = Vector2(8, 3)
+	_root.add_child(year)
+	line.add_child(_space(Vector2(88, 0)))
 	line.add_child(season)
-	line.add_child(year)
 	var speeds := HBoxContainer.new()
 	speeds.add_theme_constant_override("separation", 4)
 	for s: Array in [[0.0, "II", "speed.pause"], [0.5, "½×", "speed.half"], [1.0, "1×", "speed.one"], [2.0, "2×", "speed.two"]]:
@@ -216,8 +228,14 @@ func _make_top() -> void:
 
 
 func _gap() -> Control:
-	var c := Control.new()
+	var c := _space(Vector2.ZERO)
 	c.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return c
+
+
+func _space(least: Vector2) -> Control:
+	var c := Control.new()
+	c.custom_minimum_size = least
 	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return c
 
@@ -267,33 +285,34 @@ func _group_list(group: String) -> String:
 	return _wrap(", ".join(parts), 44)
 
 
-## Hangs from the row at the top: the pages about the whole people. A glowing one has something to decide.
+## Painted signs that hang from the beam at the top: the pages about the whole people. One that swings has something to decide.
 func _make_pages() -> void:
-	var strip := PanelContainer.new()
-	var style := Look.flat(Look.NIGHT, Color(Look.HONEY, 0.42), 1, 0, Vector2(10, 5))
-	style.corner_radius_bottom_left = 14
-	style.corner_radius_bottom_right = 14
-	style.border_width_top = 0
-	strip.add_theme_stylebox_override("panel", style)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 5)
-	strip.add_child(row)
+	_signs.add_theme_constant_override("separation", 9)
 	for page: String in PAGES:
 		var b := Look.button("", func() -> void:
 			Sound.ui("click")
 			play.open_page(page))
 		b.icon = load("res://assets/icons/%s.png" % PAGES[page])
 		b.expand_icon = true
-		b.custom_minimum_size = Vector2(52, 46)
-		row.add_child(_keep("top", b, func(c: Button) -> void:
+		b.custom_minimum_size = Vector2(56, 62)
+		b.pivot_offset = Vector2(28, 0)
+		for state: Array in [["normal", "medal"], ["hover", "medal_hover"], ["pressed", "medal_down"]]:
+			b.add_theme_stylebox_override(state[0], Look.skin(state[1], [1, 1, 1, 1], [0, 0, 0, 0], [11, 16, 11, 12]))
+		_signs.add_child(_keep("top", b, func(c: Button) -> void:
 			var calls := _calls(page)
-			c.modulate = Color.WHITE.lerp(Color(1.7, 1.35, 0.75), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)) if calls else Color.WHITE
+			c.set_meta("calls", calls)
 			c.tooltip_text = tr("page." + page) + "\n" + _wrap(tr("page.%s.d" % page)) + ("\n" + tr("page.%s.calls" % page) if calls else "")))
-	_root.add_child(strip)
-	strip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
-	strip.offset_top = 52
-	strip.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_keep("top", strip, func(p: PanelContainer) -> void: p.visible = not village.camp)
+	_root.add_child(_signs)
+	_signs.position.y = 48
+	_keep("top", _signs, func(p: Control) -> void: p.visible = not village.camp)
+
+
+func _swing() -> void:
+	var beat := Time.get_ticks_msec() * 0.001
+	for b: Button in _signs.get_children():
+		var calls: bool = b.get_meta("calls", false)
+		b.rotation = sin(beat * 3.2) * 0.13 if calls else 0.0
+		b.modulate = Color.WHITE.lerp(Color(1.6, 1.35, 0.9), 0.5 + 0.5 * sin(beat * 3.2)) if calls else Color.WHITE
 
 
 ## Is there something to decide on this page?
@@ -316,17 +335,17 @@ func ask() -> void:
 func _make_left() -> void:
 	var column := VBoxContainer.new()
 	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	column.position = Vector2(14, 66)
+	column.position = Vector2(14, 80)
 	column.add_theme_constant_override("separation", 10)
 	_root.add_child(column)
-	_advice_text = Look.note("", 330)
-	_advice = Look.panel(Look.column([Look.title(tr("advice"), 19), _advice_text], 4))
-	(_advice.get_child(0).get_child(0) as Label).text = "advice"
+	_advice_text = Look.note("", 330, 19, Look.INK)
+	_advice = Look.panel(Look.column([Look.title("advice", 19, Look.RUST), _advice_text], 2))
+	_advice.add_theme_stylebox_override("panel", Look.skin("note", [30, 10, 10, 10], [4, 4, 4, 4], [32, 9, 15, 11]))
 	_advice.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 	_advice.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
 			_follow_advice())
-	column.add_child(_advice)
+	column.add_child(Look.row([_space(Vector2(94, 36)), _advice]))      # beside the slice of the tree
 	_work.hide()
 	_work.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(_work)
@@ -374,7 +393,6 @@ func _make_news() -> void:
 	_news.add_theme_constant_override("separation", 6)
 	_root.add_child(_news)
 	_news.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 14)
-	_news.offset_top = 66
 	_news.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
 
@@ -420,7 +438,7 @@ func _make_bar() -> void:
 	_flow.add_theme_constant_override("h_separation", 6)
 	_flow.add_theme_constant_override("v_separation", 6)
 	_bar = Look.panel(Look.column([_tabs, _flow], 7))
-	_bar.add_theme_stylebox_override("panel", Look.flat(Look.NIGHT, Color(Look.HONEY, 0.42), 1, 12, Vector2(10, 8)))
+	_bar.add_theme_stylebox_override("panel", Look.board(Vector2(21, 19)))
 	_root.add_child(_bar)
 
 
@@ -518,8 +536,9 @@ static func recipe_text(r: Dictionary) -> String:
 func _tile(picture: String, price: Dictionary, action: Callable) -> Button:
 	var b := Look.button("", action)
 	b.toggle_mode = true
-	b.custom_minimum_size = Vector2(maxf(78.0, 10.0 + price.size() * 40.0), 82)
-	var inside := Look.column([Look.icon(picture, 50)], 0)
+	Look.niche(b)
+	b.custom_minimum_size = Vector2(maxf(84.0, 12.0 + price.size() * 40.0), 90)
+	var inside := Look.column([Look.icon(picture, 60)], 0)
 	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inside.alignment = BoxContainer.ALIGNMENT_CENTER
 	var cost := HBoxContainer.new()
@@ -538,7 +557,7 @@ func _tile(picture: String, price: Dictionary, action: Callable) -> Button:
 
 func _make_hint_and_card() -> void:
 	_hint.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_hint.add_theme_stylebox_override("panel", Look.flat(Color(0.05, 0.06, 0.10, 0.88), Color.TRANSPARENT, 0, 7, Vector2(12, 7)))
+	_hint.add_theme_stylebox_override("panel", Look.flat(Color(0.05, 0.055, 0.085, 0.92), Color(Look.HONEY, 0.6), 1, 6, Vector2(12, 7)))
 	_hint.add_child(_hint_text)
 	_hint.hide()
 	_root.add_child(_hint)
@@ -563,7 +582,7 @@ func _make_hint_and_card() -> void:
 ## Nothing may leave the screen at any type size: the row at the top closes up, the build bar stays between the panels
 ## in the corners, in two rows if it has to be, and a long work list scrolls.
 func _fit() -> void:
-	var gap := 22 if _root.size.x > 1600.0 else 9
+	var gap := 20 if _root.size.x > 1600.0 else 9
 	if _line.get_theme_constant("separation") != gap:
 		_line.add_theme_constant_override("separation", gap)
 	for good: String in ["tools", "mead", "clothes", "fur", "planks", "silver", "iron", "spear"]:      # what one needs least at a glance makes room first
@@ -574,16 +593,20 @@ func _fit() -> void:
 	var right := _root.size.x - (_site.size.x + 28.0 if _site.visible else 14.0)
 	_roomy = right - left > 1260.0
 	var wide := _flow.get_children().reduce(func(sum: float, c: Control) -> float: return sum + c.custom_minimum_size.x + 6.0, -6.0) as float
-	_flow.custom_minimum_size.x = maxf(minf(wide, right - left - 20.0), _tabs.get_combined_minimum_size().x)
+	_flow.custom_minimum_size.x = maxf(minf(wide, right - left - 42.0), _tabs.get_combined_minimum_size().x)
 	_bar.size = Vector2.ZERO
 	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
 	_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	var middle := _root.size.x * 0.5
-	var half := _flow.custom_minimum_size.x * 0.5 + 10.0
+	var half := _flow.custom_minimum_size.x * 0.5 + 21.0
 	var aside := clampf(middle, left + half, right - half) - middle
 	_bar.offset_left += aside
 	_bar.offset_right += aside
+	# the signs hang in the middle, or beside the word of the elders if that needs the room; the news keep below them
+	var signs := _signs.get_combined_minimum_size().x
+	_signs.position.x = maxf((_root.size.x - signs) * 0.5, _advice.get_global_rect().end.x + 12.0 if _advice.visible else 0.0)
+	_news.offset_top = 80.0 if _signs.position.x + signs < _root.size.x - 440.0 else 116.0
 	if _work.visible and _work.get_child_count() > 0:
 		var low := minf(_war.global_position.y if _war.visible else INF, _bar.global_position.y if _bar.visible else INF)
 		var rows: Control = _work_frame.get_child(0)
@@ -593,6 +616,7 @@ func _fit() -> void:
 # --- keeping them up to date -------------------------------------------------
 
 func _process(dt: float) -> void:
+	_swing()
 	_wait -= dt
 	if _wait <= 0.0:
 		refresh()
@@ -675,7 +699,10 @@ func show_site() -> void:
 	_site.visible = not s.is_empty()
 	if s.is_empty():
 		return
-	var head := Look.row([Look.icon("loyalty" if s.type == "hearth" else s.type, 68), Look.column([Look.title(tr("b." + s.type), 23),
+	var picture := Look.panel(Look.icon("loyalty" if s.type == "hearth" else s.type, 76))
+	picture.add_theme_stylebox_override("panel", Look.skin("slot", [9, 9, 9, 9], [0, 0, 0, 0], [5, 5, 5, 5], StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH, StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH))
+	picture.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	var head := Look.row([picture, Look.column([_name_line(s),
 		_keep("site", Look.note("", 270), func(l: Label) -> void: l.text = _status(s))], 2)], 12)
 	var box := Look.column([head, Look.note(_unwrapped(s.type), 350, 18, Look.DIM)], 10)
 	if s.type != "hearth":
@@ -696,6 +723,7 @@ func show_site() -> void:
 				refresh()), func(b: Button) -> void:
 				b.visible = s.built >= 1.0 or def.has("stages")
 				b.text = tr("site.unstaff") if s.staffed else (tr("site.waiting_goods" if s.note.begins_with("lack:") else "site.waiting") if s.waiting else Game.say("site.staff_n" if Village.crew(s) > 1 else "site.staff", {"n": Village.crew(s)}))))
+		_add_annexes(box, s)
 		if def.has("forest"):
 			box.add_child(Look.button(tr("site.move"), func() -> void: play.move_building(s)))
 		for link: Array in [["thing", "thing"], ["idol", "gods"], ["temple", "gods"], ["store", "stores"], ["landing", "stores"], ["market", "stores"], ["markethall", "stores"]]:
@@ -709,6 +737,123 @@ func show_site() -> void:
 			b.text = tr("site.demolish_free") if back.is_empty() else Game.say("site.demolish", {"what": goods_text(back)})))
 	_site.add_child(box)
 	refresh()
+
+
+## What people call it: as its owner wishes, after the beast on its gable, or simply what it is.
+func _called(s: Dictionary) -> String:
+	var beast: String = Village.annex_at(s, "gable").get("id", "")
+	return s.get("name", Game.say("named." + beast, {"what": tr("b." + s.type)}) if beast != "" else tr("b." + s.type))
+
+
+## The name of the building. A click on the feather lets the player write another one.
+func _name_line(s: Dictionary) -> Control:
+	var name := _keep("site", Look.title("", 23), func(l: Label) -> void: l.text = _called(s)) as Label
+	if s.type == "hearth":
+		return name
+	var field := LineEdit.new()
+	field.max_length = 28
+	field.placeholder_text = tr("b." + s.type)
+	field.custom_minimum_size.x = 230
+	field.hide()
+	var pen := Look.button("✎", func() -> void:
+		field.text = s.get("name", "")
+		field.show()
+		name.hide()
+		field.grab_focus(), tr("site.rename"))
+	pen.flat = true
+	var done := func() -> void:
+		if field.visible:
+			var text := field.text.strip_edges()
+			s.erase("name")
+			if text != "":
+				s.name = text
+			field.hide()
+			name.show()
+			play.eye.free = play.menu == null
+			refresh()
+	field.focus_entered.connect(func() -> void: play.eye.free = false)      # or the letters would move the camera
+	field.focus_exited.connect(done)
+	field.text_submitted.connect(func(_text: String) -> void: done.call())
+	return Look.row([name, field, pen], 4)
+
+
+## What can be built on to this building, what already was, and its colour.
+func _add_annexes(box: VBoxContainer, s: Dictionary) -> void:
+	var known := Village.annexes_of(s.type).filter(func(id: String) -> bool: return village.knows(Data.annexes[id].get("needs", "")) and realm.age >= int(Data.annexes[id].get("age", 1)))
+	for part: Array in [["site.add", known.filter(func(id: String) -> bool: return "gable" not in Data.annexes[id].at)], ["site.gable", known.filter(func(id: String) -> bool: return "gable" in Data.annexes[id].at)]]:
+		if part[1].is_empty():
+			continue
+		var tiles := HFlowContainer.new()
+		tiles.custom_minimum_size.x = 350
+		for gap: String in ["h_separation", "v_separation"]:
+			tiles.add_theme_constant_override(gap, 5)
+		for id: String in part[1]:
+			var b := Look.button("", func() -> void:
+				var there: Array = s.get("add", []).filter(func(a: Dictionary) -> bool: return a.id == id)
+				if there.is_empty():
+					play.add_to(id)
+				elif there.size() < Data.annexes[id].at.size() and village.why_not_add(s, id, village.spot_for(s, id)) == "" and not Input.is_key_pressed(KEY_SHIFT):
+					play.add_to(id)
+				else:
+					village.take_off(s, there[-1])
+					Sound.ui("build")
+					show_site())
+			b.toggle_mode = true
+			b.icon = load("res://assets/icons/%s.png" % id)
+			b.expand_icon = true
+			b.custom_minimum_size = Vector2(64, 64)
+			Look.niche(b, 4.0)
+			tiles.add_child(_keep("site", b, func(c: Button) -> void: _show_annex(c, s, id)))
+		box.add_child(Look.column([Look.title(tr(part[0]), 17), tiles], 4))
+	if Models.paint(s.type, Models.variant(s.type, s.id), "").a > 0.0:
+		var pots := HBoxContainer.new()
+		pots.add_theme_constant_override("separation", 6)
+		for i in Kit.PAINTS.size():
+			var b := Look.button("", func() -> void:
+				if s.get("paint", -1) == i:
+					s.erase("paint")
+				else:
+					s.paint = i
+				Sound.ui("click")
+				village.site_changed.emit(s)
+				refresh(), tr("paint.%d" % i))
+			b.custom_minimum_size = Vector2(34, 30)
+			pots.add_child(_keep("site", b, func(c: Button) -> void:
+				var on: bool = s.get("paint", -1) == i
+				for state: String in ["normal", "hover", "pressed"]:
+					c.add_theme_stylebox_override(state, Look.flat(Kit.PAINTS[i].lightened(0.12 if state == "hover" else 0.0), Look.CREAM if on else Color(0, 0, 0, 0.5), 3 if on else 1, 15))))
+		box.add_child(Look.row([Look.title(tr("site.paint"), 17), pots], 12))
+
+
+func _show_annex(b: Button, s: Dictionary, id: String) -> void:
+	var def: Dictionary = Data.annexes[id]
+	var there: Array = s.get("add", []).filter(func(a: Dictionary) -> bool: return a.id == id)
+	var spot := village.spot_for(s, id)
+	var why := village.why_not_add(s, id, spot)
+	b.set_pressed_no_signal(not there.is_empty() or play.tool == Play.Tool.ADD and play.type == id)
+	b.modulate = Color(1, 1, 1, 1.0 if why == "" or not there.is_empty() else 0.45)
+	var tip := tr("annex." + id) + "\n" + annex_text(id) + "\n" + tr("cost") + " " + goods_text(def.cost)
+	for a: Dictionary in there:
+		if a.built < 1.0:
+			tip += "\n" + Game.say("site.add_rising", {"n": int(a.built * 100)})
+	if there.is_empty() or why == "":
+		tip += "\n" + tr(why) if why != "" else ""
+	else:
+		var back := village._half(def.cost, there[-1].built)
+		tip += "\n" + (tr("site.added_free") if back.is_empty() else Game.say("site.added", {"what": goods_text(back)}))
+	b.tooltip_text = tip
+
+
+## What it is good for, with its numbers.
+static func annex_text(id: String) -> String:
+	var def: Dictionary = Data.annexes[id]
+	var facts: Dictionary = def.duplicate()
+	for more: String in ["brings", "room", "gives"]:
+		facts.merge(def.get(more, {}))
+	for good: String in def.get("brings", {}):
+		facts[good] = int(facts[good])
+	facts.percent = roundi(100.0 * float(def.get("yields", def.get("gives", {}).values()[0] if def.has("gives") else 0.0)))
+	return _wrap(Game.say("annex.%s.d" % id, facts)) + ("\n" + _wrap(Game.say("annex.most", facts)) if def.has("most") else "")
 
 
 ## Buttons with pictures of which one is chosen.
@@ -975,7 +1120,7 @@ func _band_card(b: Dictionary) -> Control:
 	_keep("war", card, func(p: PanelContainer) -> void:
 		var now: Dictionary = find.call()
 		var on: bool = not foe and b.kind != "archer" and not now.is_empty() and now.men.any(func(f: Battle.Fighter) -> bool: return f in play.selected)
-		p.add_theme_stylebox_override("panel", Look.flat(Color(0.13, 0.32, 0.34, 0.9) if on else Look.SLATE, Look.TURQUOISE if on else Color(Look.HONEY, 0.2), 1, 8, Vector2(12, 7))))
+		p.add_theme_stylebox_override("panel", Look.plank("button_down" if on else "button", Vector2(15, 9))))
 	if not foe and b.kind != "archer":
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		card.gui_input.connect(func(e: InputEvent) -> void:
@@ -1012,9 +1157,7 @@ func tell(key: String, args: Dictionary, at := Vector2.INF, good := true) -> voi
 	b.custom_minimum_size.x = 380
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 	for state: String in ["normal", "hover", "pressed"]:
-		var style := Look.flat(Look.NIGHT if state == "normal" else Look.SLATE, Look.TURQUOISE if good else Look.ALARM, 0, 6, Vector2(16, 9))
-		style.border_width_left = 5
-		b.add_theme_stylebox_override(state, style)
+		b.add_theme_stylebox_override(state, Look.skin("news_good" if good else "news_bad", [15, 10, 10, 10], [3, 3, 3, 3], [22, 9, 14, 10], StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH, StyleBoxTexture.AXIS_STRETCH_MODE_STRETCH))
 	_news.add_child(b)
 	_news.move_child(b, 0)
 	while _news.get_child_count() > 5:

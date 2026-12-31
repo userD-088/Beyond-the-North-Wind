@@ -133,6 +133,10 @@ static func _beyond(v: Village) -> Dictionary:
 			var next := _great_work(v)
 			if not next.is_empty():
 				return next
+	if v._extra.is_empty() and v.stock.wood >= 40 and season < Village.WINTER:
+		for s in v.sites:
+			if s.type == "house" and v.why_not_add(s, "wing", v.spot_for(s, "wing")) == "":
+				return {"key": "annex", "site": s.id}
 	if v.free_families() > 0:
 		var first := ""
 		for t: String in CHAIN:

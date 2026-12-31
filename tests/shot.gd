@@ -122,6 +122,18 @@ func gallery() -> void:
 		elif list[i] == "palisade":
 			for j in 5:
 				put(Models.palisade(), "wood", at + Vector3(j * 2.0 - 4.0, 0, 0))
+		elif "+" in list[i]:         # with what was built on:  house0+wing@left+loft@roof
+			var parts: PackedStringArray = list[i].split("+")
+			var name: String = parts[0].rstrip("0123456789")
+			var add := Array(parts.slice(1)).map(func(p: String) -> Dictionary: return {"id": p.get_slice("@", 0), "at": p.get_slice("@", 1)})
+			var mat := ShaderMaterial.new()
+			mat.shader = load("res://shaders/wood.gdshader")
+			var m := World.stand(name, int(parts[0].trim_prefix(name)), mat, add)
+			m.position = at
+			m.rotation.y = deg_to_rad(float(opts.get("turn", "0")))
+			add_child(m)
+			if opts.has("paint"):
+				World._dye(m, Models.paint(name, int(parts[0].trim_prefix(name)), Models.look(add)), Kit.PAINTS[(int(opts.paint) + i) % Kit.PAINTS.size()])
 		else:
 			var name: String = list[i].rstrip("0123456789")
 			var m := put(Models.building(name, int(list[i].trim_prefix(name)), opts.has("far")), "wood", at)
@@ -304,8 +316,34 @@ func icons() -> void:
 				crowd.add("child", Vector3(0.0, 0, 0.5), Vector2(0, 1), 0, 0, 0, 2)
 			crowd.finish()
 			things.append(crowd)
+		elif Data.annexes.has(name):
+			var k := Kit.new(1)
+			var beast := name.trim_prefix("gable_")
+			if beast != name:           # its sign, large enough to be seen
+				k.beam(Vector3.ZERO, Vector3(0, 0, 0.10), 0.62, Kit.OXBLOOD, 24, Kit.Stuff.PAINT)
+				k.beam(Vector3.ZERO, Vector3(0, 0, 0.13), 0.53, Kit.TURQUOISE, 24, Kit.Stuff.PAINT)
+				Carpenter.finial(k, Vector3(0, -0.42, 0.18), beast, 0.62, Kit.GOLD)
+			var on: String = Data.annexes[name].on[0]
+			var shape := k.mesh() if beast != name else Models.annex(on, 0, "", name, Data.annexes[name].at[-1])
+			var m := put(_above(shape if shape else Models.building(on, 2 if on == "house" else 0, false, "u")) if beast == name else shape, "wood", Vector3.ZERO)
+			things.append(m)
+			box = m.mesh.get_aabb()
+			if name in ["patch", "hives"]:
+				for bed: Array in Models.annex_marks(on, 0, "", name, "back", "bed"):
+					for i in int(bed[1] / 0.52):
+						things.append(put(Plants.small(bed[2]), "plant", bed[0] + Vector3((i - bed[1] / 1.04 + 0.5) * 0.52, 0, 0), i * 1.3))
+				box = box.merge(AABB(box.position, Vector3(1, 1.5, 1)))
+			elif name == "pen":
+				var crowd := Crowd.new()
+				add_child(crowd)
+				crowd.begin(0.0)
+				crowd.add("pig", Vector3(0.9, 0, -4.0), Vector2(-1, -0.4), 0)
+				crowd.add("hen", Vector3(-0.4, 0, -4.4), Vector2(1, 0.2), 0)
+				crowd.add("hen", Vector3(-1.0, 0, -3.6), Vector2(-1, -0.6), 0)
+				crowd.finish()
+				things.append(crowd)
 		else:
-			var m := put(Models.rampart() if name == "rampart" else Models.building(name), "wood", Vector3.ZERO)
+			var m := put(Models.rampart() if name == "rampart" else (Models.building(name) if Data.buildings.get(name, {"shore": true}).get("shore", false) else _above(Models.building(name))), "wood", Vector3.ZERO)
 			things.append(m)
 			box = m.mesh.get_aabb()
 			if name == "rampart":       # three stretches of it
@@ -325,7 +363,7 @@ func icons() -> void:
 					var p := Vector3(-5.0 + (i % 12) * 0.9, 0, -4.0 + (i / 12) * 0.9) if name == "field" else Vector3(-2.7 + (i % 8) * 0.65, 0.12, -2.0 + (i / 8) * 0.95)
 					things.append(put(Plants.small("rye" if name == "field" else "cabbage"), "plant", p, i * 1.3))
 		var look := box.get_center()
-		var front := name in UPRIGHT
+		var front := name in UPRIGHT or name.begins_with("gable_")
 		var turn := deg_to_rad(6.0 if front else 28.0)
 		var pitch := deg_to_rad(8.0 if front else 27.0)
 		cam.position = look + Vector3(sin(turn) * cos(pitch), sin(pitch), cos(turn) * cos(pitch)) * 40.0
@@ -349,6 +387,16 @@ func icons() -> void:
 		cut.save_png("res://assets/icons/%s.png" % name)
 		for t in things:
 			t.queue_free()
+
+
+## The same without what goes deep into the ground.
+func _above(mesh: Mesh) -> ArrayMesh:
+	var a := mesh.surface_get_arrays(0)
+	for i in a[Mesh.ARRAY_VERTEX].size():
+		a[Mesh.ARRAY_VERTEX][i].y = maxf(a[Mesh.ARRAY_VERTEX][i].y, -0.10)
+	var m := ArrayMesh.new()
+	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+	return m
 
 
 func _held(at: Vector2) -> InputEventMouseButton:
@@ -404,6 +452,8 @@ func game() -> void:
 		v.time = v.year() * 1200.0 + float(opts.clock) * 60.0
 	if opts.has("feast"):      # the people dance
 		v.feasting = 60.0
+	if opts.has("grown"):      # every house has something built on
+		Showcase.extend(v)
 	var p := Play.new(r)
 	add_child(p)
 	if opts.has("bare"):       # without the surface
@@ -428,6 +478,8 @@ func game() -> void:
 		p.take_tool(Play.Tool.CHOP)
 	elif what.begins_with("pick:"):
 		p.pick(v.sites.filter(func(s: Dictionary) -> bool: return s.type == what.get_slice(":", 1))[0] if what != "pick:hearth" else Play.FIRE_SITE)
+		if what.get_slice_count(":") > 2:       # with something to build on in the hand:  do=pick:house:wing
+			p.add_to(what.get_slice(":", 2))
 	elif what == "muster":
 		p.muster()
 	elif what == "work":

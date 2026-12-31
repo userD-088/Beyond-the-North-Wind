@@ -96,7 +96,12 @@ func _build() -> void:
 	smokes.instance_count = HOUSES * 5
 	for i in HOUSES:
 		var kind: String = "house" if i % 7 else ["bakery", "smithy", "store", "tower", "hunter", "weaver", "potter", "brewery", "clanhouse"][(i / 7) % 9]
-		var m := World.stand(kind, Models.variant(kind, i), wood)
+		var add := []
+		if kind == "house":
+			for a: Array in [[3, "wing", "left"], [4, "gable_deer", "gable"], [5, "woodshed", "right"], [6, "loft", "roof"]]:
+				if i % int(a[0]) == 0:
+					add.append({"id": a[1], "at": a[2]})
+		var m := World.stand(kind, Models.variant(kind, i), wood, add)
 		m.position = _land.ground(spots[i])
 		m.rotation.y = (rng.randi() % 4) * PI / 2 + rng.randf_range(-0.1, 0.1)
 		add_child(m)
