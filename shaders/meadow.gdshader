@@ -7,6 +7,7 @@ render_mode cull_disabled, alpha_to_coverage, world_vertex_coords, diffuse_lambe
 uniform sampler2D mask : filter_linear, repeat_disable;     // r trodden, g built over, b tilled, a scorched
 uniform sampler2D lie : filter_linear, repeat_disable;      // height, metres from the water, bog (stone below 0), forest
 uniform vec4 map;
+uniform vec4 looks = vec4(0.0);                             // steppe, heath, white chalk, red clay
 uniform float side = 60.0;                                  // metres of the carpet
 uniform vec2 fade = vec2(60.0, 80.0);                       // metres from the camera over which it sinks into the ground
 uniform vec4 cards[17];
@@ -50,9 +51,15 @@ void vertex() {
 				kind = SEDGE;
 				size = 0.6 + 0.5 * r.z;
 			}
+		} else if (looks.x > 0.4 && l.w < 0.3 && bog < 0.35) {       // feather grass as far as one sees
+			kind = r.x < 0.72 ? DRY : (r.x < 0.80 ? HEATHER : 0);
+			size = (0.75 + 0.75 * patch_b + 0.45 * r.z) * (0.8 + 0.3 * looks.x);
+		} else if (looks.y > 0.0 && l.w < 0.5 && bog < 0.35 && textureLod(noise_tex, p * 0.034 + 0.15, 0.0).r > 0.62 - 0.14 * looks.y) {
+			kind = r.x < 0.62 ? HEATHER : BERRY;
+			size = r.y > 0.75 ? 0.0 : 0.6 + 0.6 * r.z;
 		} else if (bog > 0.35) {
 			kind = r.x < 0.55 ? SEDGE : (r.x < 0.72 ? HEATHER : DRY);
-			size = r.y < 0.25 ? 0.0 : 0.6 + 0.6 * r.z;
+			size = r.y < 0.25 || (bog > 0.55 && textureLod(noise_tex, p * 0.036 + 0.7, 0.0).r > 0.535) ? 0.0 : 0.6 + 0.6 * r.z;
 		} else if (l.w > 0.55) {
 			kind = r.x < 0.40 ? FERN + int(r.y * 1.99) : (r.x < 0.62 ? BERRY : 0);
 			size = r.x > 0.80 || patch_a < 0.40 ? 0.0 : 0.6 + 0.6 * r.z;
@@ -80,16 +87,16 @@ void vertex() {
 		bool stiff = kind == DRY || kind == REED || kind == REED + 1 || kind == HEATHER;      // these stand through the winter
 		size *= stiff ? mix(1.0, 0.72, cold) : 1.0 - cold;
 		if (stiff && kind == DRY) {
-			size *= 1.0 - cold * 0.45;
+			size *= (1.0 - cold * 0.45) * (1.0 - cold * step(0.22, r.w));         // only a few stalks reach through the snow
 		}
 		size *= mix(1.0, 0.55, step(leaf_amount, 0.35) * step(autumn_amount, 0.1) * (stiff ? 0.0 : 1.0));   // spring is still short
 		size *= 1.0 - smoothstep(fade.x, fade.y, distance(vec3(p.x, l.x, p.y), MAIN_CAM_INV_VIEW_MATRIX[3].xyz) + (r.z - 0.5) * 8.0);
 		// the ground below, roughly as its shader mixes it
 		float big = textureLod(noise_tex, p * 0.0047 + 0.3, 0.0).r;
 		float mid = textureLod(noise_tex, p * 0.021, 0.0).r;
-		float dry = smoothstep(0.42, 0.86, mid * 0.45 + big * 0.55 + stony * 0.4 - bog * 0.3);
+		float dry = max(smoothstep(0.42, 0.86, mid * 0.45 + big * 0.55 + stony * 0.4 - bog * 0.3), looks.x);
 		soil = mix(vec3(0.080, 0.101, 0.029), vec3(0.150, 0.160, 0.052), dry * 0.72) * mix(vec3(0.80, 0.88, 0.84), vec3(1.22, 1.14, 1.0), smoothstep(0.25, 0.75, mid));
-		soil = mix(soil, linear(vec3(0.74, 0.62, 0.33)) * dot(soil, vec3(0.3, 0.55, 0.15)) * 3.4, autumn_amount * (0.35 + 0.45 * mid));
+		soil = mix(soil, linear(vec3(0.74, 0.62, 0.33)) * dot(soil, vec3(0.3, 0.55, 0.15)) * 3.4, max(autumn_amount, looks.x * leaf_amount * 1.1) * (0.35 + 0.45 * mid));
 		shade = 1.0 - 0.30 * l.w;
 	}
 	vec3 off = VERTEX - vec3(root.x, 0.0, root.y);
@@ -124,13 +131,13 @@ void fragment() {
 	// blades take on the colour of the meadow they stand in
 	float own = reed || (kind >= FERN && kind < FIREWEED) || kind >= HEATHER ? 0.35 : 0.72;
 	vec3 grass = soil * clamp(light / 0.085, 0.35, 2.6) * (0.85 + 0.4 * luck.x);
-	c = mix(c * 1.35, grass * 1.45, own * (1.0 - clamp(petal, 0.0, 1.0)));
+	c = mix(c * 1.35, grass * 1.12, own * (1.0 - clamp(petal, 0.0, 1.0)));
 	float fall = kind >= FERN && kind < FIREWEED ? autumn_amount : (reed ? smoothstep(0.7, 0.0, leaf_amount) + autumn_amount * 0.8 : 0.0);
 	c = mix(c, linear(vec3(0.70, 0.52, 0.26)) * light * 4.2, clamp(fall, 0.0, 1.0) * 0.85);
 	c = mix(soil * 0.8, c, smoothstep(1.0, 0.72, tall));
-	c = mix(c, SNOW, smoothstep(0.3, 0.9, snow_amount) * (0.35 + 0.4 * smoothstep(0.7, 0.0, tall)));
+	c = mix(c, SNOW, smoothstep(0.3, 0.9, snow_amount) * (0.10 + 0.55 * smoothstep(0.55, 0.0, tall)));
 	ALBEDO = c * dim * mix(0.62, 1.0, smoothstep(1.0, 0.6, tall));
-	BACKLIGHT = c * 0.45;
+	BACKLIGHT = c * 0.34;
 	ROUGHNESS = 0.95;
 	AO = shade * mix(0.6, 1.0, smoothstep(1.0, 0.5, tall));
 	AO_LIGHT_AFFECT = 0.4;

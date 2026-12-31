@@ -53,6 +53,10 @@ func _init(of: Land) -> void:
 		material.set_shader_parameter("mask", mask)
 		material.set_shader_parameter("lie", lie)
 		material.set_shader_parameter("map", map)
+		var looks: Array = Land.GROUNDS[land.ground_kind].get("looks", [0.0, 0.0, 0.0, 0.0])
+		material.set_shader_parameter("looks", Vector4(looks[0], looks[1], looks[2], looks[3]))
+	ground.set_shader_parameter("beach", 3.2 if land.ground_kind == "coast" else 1.0)
+	water.set_shader_parameter("swell", 1.0 if land.ground_kind == "coast" else 0.0)
 	_lay_ground()
 	_lay_river()
 	_lay_lake()
@@ -233,11 +237,14 @@ func _lay_river() -> void:
 	var i := 0
 	while x <= Land.HALF + BEYOND:
 		for r in ROWS + 1:
-			var z := land.river_z(x) + (r * 2.0 / ROWS - 1.0) * (land.river_half(x) * 1.12 + 3.0)
+			var wide := land.river_half(x) * 1.12 + 3.0
+			var z := land.river_z(x) + (r * 2.0 / ROWS - 1.0) * wide
+			if land.ground_kind == "coast":        # the sea goes on to the horizon
+				z = land.river_z(x) + wide - pow(1.0 - r / float(ROWS), 2.2) * (BEYOND + 60.0)
 			v.append(Vector3(x, Land.WATER_Y, z))
 			normal.append(Vector3.UP)
 			uv.append(Vector2(x, land.shore(x, z)))
-			uv2.append(Vector2(1.0, 0.0))
+			uv2.append(Vector2(0.2 if land.ground_kind == "coast" else 1.0, 0.0))
 			if r < ROWS and x + 2.0 <= Land.HALF + BEYOND:
 				var k := i * (ROWS + 1) + r
 				index.append_array([k, k + ROWS + 1, k + ROWS + 2, k, k + ROWS + 2, k + 1])

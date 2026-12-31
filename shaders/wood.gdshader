@@ -9,6 +9,7 @@ varying flat int stuff;
 varying flat float own;                 // no two houses have quite the same wood
 varying vec3 at;
 varying vec3 up;
+varying vec3 out_of;                    // the normal as the house itself sees it
 varying float dim;
 
 const int GLASS = 24, SNOW = 25, EMBER = 26, ICE = 27;
@@ -30,6 +31,7 @@ void vertex() {
 	at = VERTEX;
 	dim = clouded((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz);
 	up = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	out_of = NORMAL;
 }
 
 void fragment() {
@@ -52,7 +54,9 @@ void fragment() {
 		float dyed = clamp(t.a * 1.25 - 0.25, 0.0, 1.0);
 		vec3 bare = vec3(1.0);
 		if ((stuff >= 6 && stuff <= 8) || stuff == 22) {       // under the paint is wood, and carvings wear bare on their ridges
-			dyed = smoothstep(0.08, 0.60, dyed);
+			float worn = texture(noise_tex, vec2(at.x + at.z, at.y) * 0.31 + own * 7.0).r * 0.65 + texture(noise_tex, vec2(at.x + at.z, at.y) * 1.9 + own).r * 0.35;
+			dyed = smoothstep(0.08, 0.60, dyed) * (1.0 - 0.62 * smoothstep(0.50, 0.70, worn));
+			c = mix(vec3(dot(c, vec3(0.3, 0.55, 0.15))), c, 0.90) * mix(0.80, 1.08, t.g * 3.0);
 			bare = linear(mix(vec3(0.72, 0.57, 0.41), vec3(0.62, 0.52, 0.43), own));
 		}
 		c = t.rgb * 3.0 * mix(bare, c, dyed);
@@ -84,9 +88,17 @@ void fragment() {
 		c = mix(mix(c * 0.10, vec3(0.035, 0.045, 0.055), 0.6 + 0.4 * hash1(floor(vec2(UV.x + UV.y, UV.x - UV.y) * 6.5))), vec3(0.03), bar);
 		rough = mix(0.10, 0.5, bar);
 	} else if (stuff == SNOW) {
-		vec3 s = texture(ground_shape, vec3(at.xz * 0.45 + at.y * 0.2, 12.0)).rgb;
-		c = mix(linear(vec3(0.90, 0.93, 0.98)), linear(vec3(0.97, 0.98, 1.0)), cloud);
-		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(s.r * 2.0 - 1.0, 0.0, s.g * 2.0 - 1.0) * 0.6);
+		// the wind has carved it: broad waves, small ripples and the grain of the snow itself, measured along the slope it lies on
+		vec3 side = abs(normalize(out_of));
+		mat3 lay = side.y > 0.82 ? mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 0.0, 1.0), vec3(0.0)) : (side.x > side.z ? mat3(vec3(0.0, 0.0, 1.0), vec3(0.0, 1.0, 0.0), vec3(0.0)) : mat3(vec3(1.0, 0.0, 0.0), vec3(0.0, 1.0, 0.0), vec3(0.0)));
+		vec2 on = vec2(dot(at, lay[0]), dot(at, lay[1]) * (side.y > 0.82 ? 1.0 : 1.25));
+		vec3 s = texture(ground_shape, vec3(on * 0.45, 12.0)).rgb;
+		vec2 q = on * 0.085 + own * 5.0;
+		float h0 = texture(noise_tex, q).r, r0 = texture(noise_tex, q * 4.7).r;
+		vec2 drift = vec2(h0 - texture(noise_tex, q + vec2(0.03, 0.0)).r, h0 - texture(noise_tex, q + vec2(0.0, 0.03)).r) * 0.7
+				+ vec2(r0 - texture(noise_tex, q * 4.7 + vec2(0.03, 0.0)).r, r0 - texture(noise_tex, q * 4.7 + vec2(0.0, 0.03)).r) * 0.25 + (s.rg * 2.0 - 1.0) * 0.4;
+		c = mix(linear(vec3(0.84, 0.89, 0.97)), linear(vec3(0.97, 0.98, 1.0)), smoothstep(0.30, 0.65, h0 * 0.6 + r0 * 0.4)) * mix(0.86, 1.04, s.b);
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * (mat3(MODEL_MATRIX) * (lay * vec3(drift, 0.0))));
 		SSS_STRENGTH = 0.0;
 		rough = 0.9;
 	} else if (stuff == EMBER) {

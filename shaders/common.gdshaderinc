@@ -55,8 +55,13 @@ vec3 bent(vec3 n, vec3 pos, vec2 uv, vec2 dent) {
 	return normalize(n * sqrt(max(1.0 - dot(dent, dent), 0.04)) + (t * dent.x - v * dent.y) * k);
 }
 
-// Sky without stars. The river calls it as well, so water and ice mirror the real sky.
-vec3 sky_base(vec3 d) {
+// Where the shadows of the moment come from.
+vec3 lamp_of_heaven() {
+	return sun_dir.y > -0.026 ? sun_dir : moon_dir;
+}
+
+// Sky without stars. The river calls it as well, so water and ice mirror the real sky; soft blurs the clouds as waves do.
+vec3 sky_base(vec3 d, float soft) {
 	float h = max(d.y, 0.0);
 	vec3 c = mix(sky_low, sky_high, 1.0 - exp(-h * 4.2));
 	float s = max(dot(d, sun_dir), 0.0);
@@ -64,10 +69,11 @@ vec3 sky_base(vec3 d) {
 	c += sun_glow * (0.35 * pow(s, 3.0) * low + 0.35 * pow(s, 24.0) + 0.9 * pow(s, 260.0));
 	// two decks of cloud, lit from where the sun stands
 	vec2 at = d.xz / (h + 0.16) * 0.050 + world_time * vec2(0.0006, 0.0002);
-	float puff = textureLod(noise_tex, at, 0.0).r * 0.60 + textureLod(noise_tex, at * 2.9 + 0.31, 0.0).r * 0.28 + textureLod(noise_tex, at * 8.3 + 0.13, 0.0).r * 0.12;
+	float blur = soft * 4.0;
+	float puff = textureLod(noise_tex, at, blur).r * 0.60 + textureLod(noise_tex, at * 2.9 + 0.31, blur + soft).r * 0.28 + textureLod(noise_tex, at * 8.3 + 0.13, blur + soft * 2.0).r * 0.12;
 	vec2 towards = normalize(sun_dir.xz + 0.0001) * 0.012;
-	float ahead = textureLod(noise_tex, at + towards, 0.0).r * 0.60 + textureLod(noise_tex, (at + towards) * 2.9 + 0.31, 0.0).r * 0.28 + 0.06;
-	float cloud = smoothstep(0.50, 0.74, puff) * smoothstep(0.015, 0.16, h);
+	float ahead = textureLod(noise_tex, at + towards, blur).r * 0.60 + textureLod(noise_tex, (at + towards) * 2.9 + 0.31, blur + soft).r * 0.28 + 0.06;
+	float cloud = smoothstep(0.50 - 0.10 * soft, 0.74 + 0.10 * soft, puff) * smoothstep(0.015, 0.16, h);
 	float lit = clamp(0.55 + (puff - ahead) * 4.5, 0.0, 1.0);
 	vec3 dark = mix(sky_low, sky_high, 0.45) * 0.80;
 	vec3 bright = sky_low * 0.75 + vec3(dot(sky_low, vec3(0.33))) * 0.45 + sun_glow * (0.22 + 0.7 * s * s);

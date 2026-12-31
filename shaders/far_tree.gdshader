@@ -18,6 +18,7 @@ varying flat vec3 back;
 varying flat float own;
 varying flat int leaf;
 varying flat float dim;
+varying vec3 out_of;             // from the middle of the crown to here
 
 void vertex() {
 	vec3 root = MODEL_MATRIX[3].xyz;
@@ -41,6 +42,7 @@ void vertex() {
 	vec2 q = vec2(UV.x - 0.5, 0.5 - UV.y) * s.xy * scale;
 	VERTEX = away < from && !sun ? vec3(0.0, -99.0, 0.0) : middle + right * q.x + up * q.y + back * (sun ? 0.0 : 0.4 * scale);
 	NORMAL = back;
+	out_of = right * q.x + up * q.y;
 }
 
 void fragment() {
@@ -70,6 +72,9 @@ void fragment() {
 	ALBEDO = mix(c, SNOW, load) * dim;
 	BACKLIGHT = c * green * (leaf == 0 ? 0.35 : 0.85) * (1.0 - load);
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz) * (FRONT_FACING ? 1.0 : -1.0);
+	// the flat picture that throws the shadow must not cut this one in two; what others throw falls on a round, ragged crown
+	vec3 light = lamp_of_heaven();
+	LIGHT_VERTEX = VERTEX + mat3(VIEW_MATRIX) * (light * (max(-dot(out_of, light), 0.0) + 0.4 + 2.4 * f.a) + back * sqrt(max(1.0 - dot(d, d), 0.0)) * 2.2);
 	ROUGHNESS = 0.9;
 	AO = f.a;
 	AO_LIGHT_AFFECT = 0.55;

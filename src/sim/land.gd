@@ -11,12 +11,13 @@ const WATER_Y := -0.2
 const FENCE_COST := 30.0  # riders would rather take a 60 m detour than hack through one piece
 ## What sets one kind of place apart: woods = how thick, roll = how hilly, oak and pine = how much of the woods is theirs,
 ## boggy and stony = how far bog and rocks reach, coast = open sea instead of a northern bank.
+## looks is only for the eyes: how much of the land is steppe, heath, white chalk and red clay.
 const GROUNDS := {
-	"river": {}, "salt": {"boggy": 1.3},
-	"oak": {"oak": 0.5, "roll": 1.2}, "pine": {"pine": 0.45, "roll": 0.8}, "bog": {"boggy": 2.2, "roll": 0.5, "woods": 0.8},
-	"clay": {"roll": 0.7, "woods": 0.8}, "brooks": {"pine": 0.15, "roll": 1.5, "stony": 1.3}, "chalk": {"stony": 1.7, "roll": 1.5, "woods": 0.6},
-	"north": {"pine": 0.2, "woods": 0.55, "roll": 1.1}, "hills": {"roll": 2.0, "stony": 1.5, "oak": 0.25}, "steppe": {"woods": 0.10, "roll": 0.7, "oak": 0.3},
-	"coast": {"coast": 1.0, "pine": 0.3, "roll": 0.7},
+	"river": {}, "salt": {"boggy": 1.3, "looks": [0.0, 0.0, 0.25, 0.0]},
+	"oak": {"oak": 0.5, "roll": 1.2}, "pine": {"pine": 0.45, "roll": 0.8, "looks": [0.0, 0.6, 0.0, 0.0]}, "bog": {"boggy": 2.2, "roll": 0.5, "woods": 0.8, "looks": [0.0, 0.5, 0.0, 0.0]},
+	"clay": {"roll": 0.7, "woods": 0.8, "looks": [0.15, 0.0, 0.0, 1.0]}, "brooks": {"pine": 0.15, "roll": 1.5, "stony": 1.3}, "chalk": {"stony": 1.7, "roll": 1.5, "woods": 0.6, "looks": [0.45, 0.0, 1.0, 0.0]},
+	"north": {"pine": 0.2, "woods": 0.55, "roll": 1.1, "looks": [0.0, 1.0, 0.0, 0.0]}, "hills": {"roll": 2.0, "stony": 1.5, "oak": 0.25, "looks": [0.2, 0.0, 0.0, 0.2]},
+	"steppe": {"woods": 0.10, "roll": 0.7, "oak": 0.3, "looks": [1.0, 0.0, 0.0, 0.0]}, "coast": {"coast": 1.0, "pine": 0.3, "roll": 0.7, "looks": [0.2, 0.3, 0.0, 0.0]},
 }
 enum Plant { NONE, SPRUCE, BIRCH, PINE, ROWAN, OAK, WILLOW }
 
@@ -154,10 +155,13 @@ func shore(x: float, z: float) -> float:
 ## How boggy the ground is, 0..1: round the lake, most of all where it seeps away to the south.
 func wet(x: float, z: float) -> float:
 	var d := _lake(x, z)
+	var hollow := 0.0
+	if ground_kind == "bog":        # there it seeps out of the ground everywhere but where the town may stand
+		hollow = smoothstep(0.02, 0.22, _hills.get_noise_2d(x * 2.1 + 100.0, z * 2.1)) * smoothstep(38.0, 62.0, Vector2(x, z - 8.0).length()) * smoothstep(2.0, 12.0, shore(x, z))
 	if d > 60.0 * _boggy or d < 0.0:
-		return 0.0
+		return hollow
 	var south := clampf((z - lake.y) / 40.0 + 0.35, 0.0, 1.0)
-	return clampf(smoothstep((12.0 + 40.0 * south) * _boggy, 4.0, d + 14.0 * _rough.get_noise_2d(x * 0.6 - 200.0, z * 0.6)) * 1.2, 0.0, 1.0)
+	return maxf(hollow, clampf(smoothstep((12.0 + 40.0 * south) * _boggy, 4.0, d + 14.0 * _rough.get_noise_2d(x * 0.6 - 200.0, z * 0.6)) * 1.2, 0.0, 1.0))
 
 
 func is_brook(p: Vector2) -> bool:
@@ -265,7 +269,7 @@ func _edge(p: Vector2, patch: float) -> float:
 
 ## Oaks keep to themselves: 0..1, how much this place is theirs.
 func oaks(p: Vector2) -> float:
-	return smoothstep(0.08, 0.28, _hills.get_noise_2d(p.x * 1.1 + 300.0, p.y * 1.1 - 400.0) + _oak) * smoothstep(30.0, 60.0, p.y)
+	return smoothstep(0.08, 0.28, _hills.get_noise_2d(p.x * 1.1 + 300.0, p.y * 1.1 - 400.0) + _oak) * (1.0 if _oak > 0.4 else smoothstep(30.0, 60.0, p.y))
 
 
 ## Which tree grows here, if any.
@@ -282,6 +286,8 @@ func plant(p: Vector2, rng: RandomNumberGenerator, share := 0.42) -> int:
 	if kind < oaks(p) * 0.8:
 		return Plant.OAK
 	if d < 14.0 or (p.y > river_z(p.x) and _edge(p, _rough.get_noise_2d(p.x * 0.8 + 500.0, p.y * 0.8)) < 1.15):
+		if _pine > 0.4 and kind < 0.6:
+			return Plant.PINE
 		return Plant.BIRCH if kind < 0.68 else (Plant.ROWAN if kind < 0.78 else Plant.SPRUCE)
 	if stony(p.x, p.y) > 0.02 or _hills.get_noise_2d(p.x * 1.3 + 50.0, p.y * 1.3 + 800.0) > 0.22 - _pine:
 		return Plant.PINE if kind < 0.8 else Plant.SPRUCE

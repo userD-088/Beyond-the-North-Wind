@@ -10,7 +10,7 @@ void sky() {
 	} else {
 		vec3 d = normalize(EYEDIR);
 		float disc = smoothstep(0.99985, 0.99992, dot(d, sun_dir));
-		COLOR = sky_base(d) + stars(d, 1.0, length(fwidth(d)) * 0.7) + sun_glow * disc * 6.0;
+		COLOR = sky_base(d, 0.0) + stars(d, 1.0, length(fwidth(d)) * 0.7) + sun_glow * disc * 6.0;
 		if (shape_at.w > 0.0) {
 			// drawn into the clouds, with frayed edges
 			vec2 p = vec2(atan(d.x, -d.z) - shape_at.x, asin(d.y) - shape_at.y) / shape_at.z;

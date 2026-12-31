@@ -11,6 +11,7 @@ varying flat float twig;
 varying flat float veil;
 varying vec3 at;
 varying vec3 up;
+varying vec3 out_of;         // from the foot of the tree to here
 varying flat float dim;
 
 void vertex() {
@@ -44,6 +45,7 @@ void vertex() {
 		VERTEX = vec3(0.0, -9.0, 0.0);
 	}
 	up = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	out_of = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - root;
 	// from close up, trees between the camera and what it looks at step aside
 	veil = 0.0;
 	if (eye_reach > 0.0 && what.x < 4) {
@@ -106,6 +108,10 @@ void fragment() {
 		if (!FRONT_FACING) {
 			NORMAL = -NORMAL;    // the engine turns the back sides round, but these normals are meant as given
 		}
+	}
+	if (what.x < 4) {        // the shadow is thrown by a flat picture through the trunk (far_tree.gdshader): step out of the own one
+		vec3 light = lamp_of_heaven();
+		LIGHT_VERTEX = VERTEX + mat3(VIEW_MATRIX) * light * (max(-dot(vec3(out_of.x, 0.0, out_of.z), light), 0.0) + 0.5 + 1.5 * deep);
 	}
 	AO = deep;
 	AO_LIGHT_AFFECT = 0.55;

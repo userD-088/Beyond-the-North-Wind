@@ -8,6 +8,7 @@ uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform int steps = 26;
 uniform vec4 map;                                              // north-west corner, 1 / size
+uniform float swell = 0.0;                                     // 1 on the open sea
 varying vec3 world;
 varying float flow;                                            // 1 in the river, next to nothing in the lake
 
@@ -34,14 +35,19 @@ vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv) {
 		}
 		float gap = scene_z(uv, inv) - next.z;
 		if (gap > 0.0 && gap < stride * 2.0 + 3.0) {
+			vec3 a = p, b = next;
 			for (int k = 0; k < 5; k++) {
-				vec3 half_way = (p + next) * 0.5;
+				vec3 half_way = (a + b) * 0.5;
 				vec4 h = proj * vec4(half_way, 1.0);
 				uv = h.xy / h.w * 0.5 + 0.5;
-				if (scene_z(uv, inv) > half_way.z) { next = half_way; } else { p = half_way; }
+				if (scene_z(uv, inv) > half_way.z) { b = half_way; } else { a = half_way; }
 			}
-			vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(1.0), vec2(0.94), uv);
-			return vec4(textureLod(screen, uv, 0.0).rgb, edge.x * edge.y);
+			vec4 e = proj * vec4(b, 1.0);
+			uv = e.xy / e.w * 0.5 + 0.5;
+			if (scene_z(uv, inv) - b.z < 0.7 + stride * 0.15) {      // else the ray only passed behind something
+				vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(1.0), vec2(0.94), uv);
+				return vec4(textureLod(screen, uv, 0.0).rgb, edge.x * edge.y);
+			}
 		}
 		p = next;
 		stride *= 1.17;
@@ -58,8 +64,11 @@ void fragment() {
 	float n3 = texture(noise_tex, (along + vec2(world_time * 0.5 * flow, 0.0)) * vec2(0.13, 0.24)).r;
 	float n4 = texture(noise_tex, along * vec2(0.41, 0.62) + vec2(world_time * 0.06, world_time * 0.021)).r;
 	float n5 = texture(noise_tex, along * vec2(0.62, 0.45) - vec2(world_time * 0.035, world_time * 0.05)).r;
-	float calm = mix(0.55, 1.0, smoothstep(0.35, 0.65, n1)) * mix(0.35, 1.0, flow);
-	vec2 ripple = (vec2(n2 - n3, n1 - n2) * 0.06 + (vec2(n4, n5) - 0.5) * 0.10 * smoothstep(120.0, 25.0, -VERTEX.z)) * calm;
+	float calm = mix(0.55, 1.0, smoothstep(0.35, 0.65, n1)) * mix(0.35, 1.0, max(flow, swell)) * (1.0 + 0.5 * swell);
+	float distance_blur = mix(1.0, smoothstep(330.0, 60.0, -VERTEX.z), swell);        // or the pattern would repeat out to the horizon
+	n1 = mix(texture(noise_tex, along * 0.0031 + 0.2).r, n1, distance_blur);
+	n2 = mix(n1, n2, distance_blur);
+	vec2 ripple = (vec2(n2 - n3, n1 - n2) * 0.035 + (vec2(n4, n5) - 0.5) * 0.12 * smoothstep(150.0, 20.0, -VERTEX.z)) * calm;
 
 	float fine = texture(noise_tex, p * 0.13).r;
 	float wide = texture(noise_tex, p * 0.021 + 0.4).r;
@@ -84,7 +93,12 @@ void fragment() {
 	vec3 black_ice = mix(linear(vec3(0.17, 0.26, 0.32)), linear(vec3(0.05, 0.11, 0.17)), smoothstep(0.0, -4.0, s));
 	black_ice = mix(black_ice, linear(vec3(0.55, 0.68, 0.78)), clamp(crack, 0.0, 1.0) * 0.35);
 	vec3 body = mix(water, black_ice, ice);
-	float foam = smoothstep(-0.55, 0.0, s + (n3 - 0.5) * 0.8) * (1.0 - ice) * 0.35;
+	float foam = smoothstep(-0.55, 0.0, s + (n3 - 0.5) * 0.8) * 0.35;
+	if (swell > 0.0) {       // waves run up the beach
+		float wave = fract(s * 0.16 - world_time * 0.09 + n1 * 1.6);
+		foam = max(foam, swell * smoothstep(0.70, 0.96, wave) * smoothstep(1.0, 0.97, wave) * smoothstep(-15.0, -3.0, s) * smoothstep(0.34, 0.56, n3 * 0.6 + n4 * 0.4) * 0.75);
+	}
+	foam *= 1.0 - ice;
 	body = mix(body, vec3(0.7), foam);
 
 	vec2 tilt = mix(ripple, (vec2(textureLod(noise_tex, p * 0.017, 4.0).r, textureLod(noise_tex, p * 0.017 + 0.5, 4.0).r) - 0.5) * 0.03, ice);
@@ -93,13 +107,13 @@ void fragment() {
 	vec3 r = reflect(look, n);
 	r = normalize(vec3(r.x, max(r.y, 0.01), r.z));
 	float pixel = clamp(length(fwidth(look)) * 0.7, 0.0004, 0.006);
-	vec3 sky = sky_base(r) + stars(r, mix(1.4, 1.1, ice), pixel) * mix(0.8, 1.6, ice);
+	vec3 sky = sky_base(r, 1.0 - 0.6 * ice) + stars(r, mix(1.4, 1.1, ice), pixel) * mix(0.8, 1.6, ice);
 	// something stands behind the stars, but only the ice shows it
 	vec2 shadow = vec2(atan(r.x, -r.z) - 0.62, asin(r.y) - 0.62) / vec2(0.62, 0.52) + 0.5;
 	float seen = textureLod(elk, vec2(shadow.x, 1.0 - shadow.y), 2.0).r * step(0.0, shadow.x) * step(shadow.x, 1.0) * step(0.0, shadow.y) * step(shadow.y, 1.0);
 	sky *= 1.0 - 0.72 * seen * ice * star_amount;
 	vec4 hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
-	vec3 image = mix(sky, hit.rgb, hit.a);
+	vec3 image = mix(sky, hit.rgb, hit.a) * mix(1.0, mix(0.78, 1.16, smoothstep(0.32, 0.66, n1 * 0.55 + n2 * 0.45)), 1.0 - ice);     // lanes of wind
 	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 5.0);
 	float shine = mix(mix(0.13, 1.0, fresnel), mix(0.55, 1.0, fresnel), ice) * (1.0 - drifts) * (1.0 - foam);
 

@@ -209,6 +209,7 @@ func _sow(s: Dictionary, m: Vector2, y: float) -> MultiMeshInstance3D:
 	crop.name = "Crop"
 	crop.multimesh = MultiMesh.new()
 	crop.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	crop.multimesh.mesh = ArrayMesh.new()        # the plants come once something is sown
 	crop.multimesh.instance_count = across * along
 	for i in across * along:
 		var p := Vector2(i / along * 0.53, i % along * 0.54) - half + Vector2(folk.rng.randf_range(-0.14, 0.14), folk.rng.randf_range(-0.14, 0.14))

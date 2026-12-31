@@ -12,6 +12,7 @@ const JOBS := {
 	"smithy": [A.STRIKE, H.HAMMER, "anvil"], "armourer": [A.STRIKE, H.HAMMER, "anvil"], "goldsmith": [A.STRIKE, H.HAMMER, "hammer"], "barracks": [A.STRIKE, H.SWORD, "clash"], "sawpit": [A.STRIKE, H.AXE, "chop"],
 	"claypit": [A.WORK, H.HOE, ""], "bogpit": [A.WORK, H.HOE, ""], "collier": [A.WORK, H.HOE, ""], "tarkiln": [A.WORK, H.NOTHING, ""], "farmyard": [A.WORK, H.NOTHING, ""], "stable": [A.WORK, H.NOTHING, ""], "bath": [A.WORK, H.NOTHING, ""],
 	"market": [A.TALK, H.NOTHING, ""], "markethall": [A.TALK, H.NOTHING, ""], "beekeeper": [A.WORK, H.NOTHING, ""]}
+const MEETING := ["market", "markethall", "thing", "idol", "temple", "well", "bath", "pier", "landing", "field", "garden", "orchard"]     # where people go who have time
 ## Animals that belong to a building: kind, how many, the piece of ground they keep to as seen from its front.
 const HERDS := {
 	"farmyard": [["cow", 3, Rect2(-3.6, 1.0, 8.6, 3.0)], ["sheep", 4, Rect2(-4.6, 0.9, 9.6, 3.3)], ["pig", 2, Rect2(1.0, -1.6, 4.0, 2.4)], ["hen", 4, Rect2(-5.2, 0.8, 4.0, 3.4)], ["goose", 3, Rect2(-4.0, 6.0, 8.0, 5.0)]],
@@ -70,7 +71,7 @@ func move(dt: float, dark: bool) -> void:
 		s.family = souls.size() / 3
 		s.role = souls.size() % 3
 		# whoever joins later walks in from the south
-		s.pos = Village.FIRE + (Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(3.5, 7.0) if first else Vector2(rng.randf_range(-6, 6), 60))
+		s.pos = _free(_home(s.family), 6.0) if first else Village.FIRE + Vector2(rng.randf_range(-6, 6), 60)
 		s.left = rng.randf() * 3.0
 		souls.append(s)
 	souls.resize(village.families * 3)
@@ -225,8 +226,8 @@ func _idle(s: Soul, home: Vector2) -> void:
 				return
 	var roll := rng.randf()
 	if s.role == 2:     # children run about
-		_go(s, Village.FIRE + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(4.0, 11.0), A.STAND, 1.5)
-	elif roll < 0.4:
+		_go(s, _free(home if s.step % 4 else Village.FIRE, 9.0), A.STAND, 1.5)
+	elif roll < 0.22:
 		var seat := int(rng.randf() * 4.0) * TAU / 4.0 + 0.75
 		var side := Vector2(-sin(seat), cos(seat)) * rng.randf_range(-0.7, 0.7)
 		var at := Village.FIRE + Vector2(cos(seat), sin(seat)) * 2.75 + side
@@ -234,10 +235,33 @@ func _idle(s: Soul, home: Vector2) -> void:
 			_go(s, home, A.TALK, 5.0)      # the bench is taken
 		else:
 			_go(s, at, A.SIT, 14.0, H.NOTHING, H.NOTHING, Village.FIRE - at)
-	elif roll < 0.8:
-		_go(s, home + Vector2(rng.randf_range(-2, 2), rng.randf_range(0, 2)), A.TALK if roll < 0.65 else A.STAND, 5.0)
+	elif roll < 0.5:     # a word with somebody who stands about anyway
+		var others := souls.filter(func(o: Soul) -> bool: return o != s and not o.inside and o.way.is_empty() and o.act in [A.TALK, A.STAND] and o.role < 2 and o.pos.distance_squared_to(s.pos) < 1600.0)
+		if others.is_empty():
+			_go(s, _free(home, 3.0), A.TALK, 7.0)
+			return
+		var friend: Soul = others[rng.randi() % others.size()]
+		var at := friend.pos + friend.face.rotated(rng.randf_range(-0.7, 0.7)).normalized() * 1.15
+		_go(s, at, A.TALK, 9.0, H.NOTHING, H.NOTHING, friend.pos - at)
+		friend.act = A.TALK
+		friend.left += 5.0
+	elif roll < 0.68:
+		_go(s, _free(home, 3.0), [A.WORK, A.STAND, A.KNEAD][s.step % 3], 7.0)
+	elif roll < 0.88:
+		var places := village.sites.filter(func(q: Dictionary) -> bool: return q.built >= 1.0 and q.type in MEETING)
+		_go(s, _free(village.door(places[rng.randi() % places.size()]) if places else Village.FIRE, 4.0), A.TALK if s.step % 2 else A.STAND, 8.0)
 	else:
 		_go(s, _depot(), A.WORK, 3.0, H.SACK)
+
+
+## A place on open ground somewhere around this one.
+func _free(middle: Vector2, far: float) -> Vector2:
+	for i in 5:
+		var p := middle + Vector2.from_angle(rng.randf() * TAU) * far * sqrt(rng.randf())
+		var c := Land.cell(p)
+		if Land.inside(c) and village.site_at(c).is_empty() and not village.land.walkers.is_point_solid(c):
+			return p
+	return middle
 
 
 func _home(family: int) -> Vector2:
@@ -249,12 +273,10 @@ func _home(family: int) -> Vector2:
 	return village.door(doors[family * 2 % doors.size()]) if doors.size() else Village.FIRE + Vector2(0, 4)
 
 
-## Goods go to the granary, or to the heap by the fire while there is none.
+## Goods go to one of the stores, or to the heap by the fire while there is none.
 func _depot() -> Vector2:
-	for site in village.sites:
-		if site.type == "store" and site.built >= 1.0:
-			return village.door(site)
-	return Village.FIRE + Vector2(3.8, 2.6)
+	var stores := village.sites.filter(func(q: Dictionary) -> bool: return q.type in ["store", "landing", "markethall"] and q.built >= 1.0)
+	return _free(village.door(stores[rng.randi() % stores.size()]), 1.6) if stores else _free(Village.FIRE + Vector2(3.8, 2.6), 1.2)
 
 
 # --- animals -----------------------------------------------------------------
