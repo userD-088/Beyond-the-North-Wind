@@ -31,6 +31,40 @@ func snap(suffix := "", frames := 4) -> void:
 	print("saved ", path, "  prims ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), "  calls ", RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
 
 
+## What each part of the picture costs in triangles, all shadow maps included: hides one after the other.
+func weigh(root: Node) -> void:
+	var count := func() -> Vector2i:
+		for i in 2:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		return Vector2i(RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME), RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME))
+	var groups := {}
+	for n: GeometryInstance3D in root.find_children("*", "GeometryInstance3D", true, false):
+		var top: Node = n
+		while top.get_parent() != root and not (top.get_parent() is Scenery) and not (top.get_parent() is Crowd):
+			top = top.get_parent()
+		var key: String = ("Scenery " + top.name if top.get_parent() is Scenery else ("Crowd " + top.name if top.get_parent() is Crowd else (n.name if n.name in ["Twin", "Crop"] else top.get_class())))
+		key = key.rstrip("0123456789").get_slice("@", 0) + (" " + key.get_slice("@", 1) if "@" in key else "")
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(n)
+	var all: Vector2i = await count.call()
+	print("all %.2f M, %d calls" % [all.x / 1e6, all.y])
+	var list := []
+	for key: String in groups:
+		var layers: Array = groups[key].map(func(n: GeometryInstance3D) -> int: return n.layers)
+		for n: GeometryInstance3D in groups[key]:
+			n.layers = 0
+		var less: Vector2i = await count.call()
+		for i in layers.size():
+			groups[key][i].layers = layers[i]
+		list.append([(all.x - less.x) / 1e6, all.y - less.y, groups[key].size(), key])
+	list.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+	for e: Array in list:
+		if e[0] > 0.005 or e[1] > 5:
+			print("  %.3f M  %d calls  %d nodes  %s" % e)
+
+
 func put(mesh: Mesh, shader: String, at: Vector3, turn := 0.0) -> MeshInstance3D:
 	var m := MeshInstance3D.new()
 	m.mesh = mesh
@@ -396,7 +430,14 @@ func game() -> void:
 		p.eye.go(p._centre(men))
 		p.eye.place()
 	RenderingServer.render_loop_enabled = true
-	await snap("", 3)
+	for page: String in opts.get("pages", "").split(",", false):       # several of them in one go:  pages=goals,learn:bows
+		p.open_page(page.get_slice(":", 0))
+		if ":" in page:
+			p.menu._chosen = page.get_slice(":", 1)
+			p.menu.open(page.get_slice(":", 0))
+		await snap("_" + page.get_slice(":", 0), 3)
+	if not opts.has("pages"):
+		await snap("", 3)
 
 
 ## The outline of an elk as a soft white shape, for the sky and the ice.
@@ -435,4 +476,7 @@ func scene() -> void:
 	RenderingServer.render_loop_enabled = false
 	await get_tree().create_timer(float(opts.get("wait", "1.0"))).timeout
 	RenderingServer.render_loop_enabled = true
+	if opts.has("weigh"):
+		Engine.time_scale = 0.0
+		await weigh(n)
 	await snap("", 4)

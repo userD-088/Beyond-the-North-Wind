@@ -6,6 +6,7 @@ const BRANCHES := ["field", "wild", "kitchen", "craft", "metal", "build", "ways"
 const OFFERINGS := ["honey", "mead", "meat", "bread", "smoked", "linen", "candle", "jewel", "amber", "silver"]
 const ESTATE_COLORS := {"farm": Color(0.62, 0.80, 0.42), "craft": Color(0.90, 0.68, 0.38), "war": Color(0.86, 0.42, 0.34), "trade": Color(0.45, 0.72, 0.90)}
 const ALONE := ["age", "year", "field", "finish"]     # pages without the row of tabs
+const SIGNS := {"perun": "axe", "weles": "horn", "mokosch": "wool", "daschbog": "loyalty", "stribog": "banner", "swarog": "tools"}
 
 var play: Play
 var realm: Realm
@@ -46,8 +47,9 @@ class Votes extends Control:
 			x += w
 		draw_rect(Rect2(0, 18, size.x, 12), Color(0, 0, 0, 0.5))
 		draw_rect(Rect2(0, 18, size.x * yes, 12), Look.GREEN if yes > 0.5 else Look.ALARM)
-		var spread := float(Data.rules.vote_spread) * size.x
-		draw_rect(Rect2(size.x * yes - spread, 18, spread * 2.0, 12), Color(1, 1, 1, 0.22))
+		var spread := float(Data.rules.vote_spread)
+		var low := maxf(yes - spread, 0.0) * size.x
+		draw_rect(Rect2(low, 18, minf(yes + spread, 1.0) * size.x - low, 12), Color(1, 1, 1, 0.22))
 		draw_line(Vector2(size.x * 0.5, 15), Vector2(size.x * 0.5, 33), Look.CREAM, 2.0)
 
 
@@ -81,11 +83,13 @@ func _ready() -> void:
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	theme = Look.theme()
 	var dark := ColorRect.new()
-	dark.color = Color(0.03, 0.04, 0.09, 0.62)
+	dark.color = Color(0.03, 0.04, 0.09, 0.66)
 	dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(dark)
 	add_child(_frame)
 	_frame.add_child(_inside)
+	if page not in ALONE:       # nothing of the numbers behind shall shine through
+		_frame.add_theme_stylebox_override("panel", Look.flat(Color(Look.NIGHT, 0.985), Color(Look.HONEY, 0.42), 1, 12, Vector2(18, 14)))
 	_inside.add_theme_constant_override("separation", 12)
 	open(page)
 
@@ -245,7 +249,9 @@ func _goals() -> Control:
 func _step(text: String, reached: bool, why: String) -> Control:
 	var mark := Look.label("✓" if reached else "•", 26, Look.GREEN if reached else Look.DIM, true)
 	mark.custom_minimum_size.x = 26
-	return Look.row([mark, Look.column([Look.label(text, 21, Look.CREAM if reached else Look.CREAM), _wide(Look.note(why, 0, 17, Look.DIM))], 0)], 8)
+	var words := Look.column([Look.label(text, 21), _wide(Look.note(why, 0, 17, Look.DIM))], 0)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return Look.row([mark, words], 8)
 
 
 ## The four estates: how many they are, how they feel and why.
@@ -441,7 +447,7 @@ func _gods() -> Control:
 				gifts.add_child(_buy("", good, realm.offering_cost(good), func() -> void: realm.offer(village, god, good), Game.say("gods.offer", {"what": tr("good." + good)})))
 			if goods.is_empty():
 				gifts.add_child(Look.label(tr("gods.nothing"), 17, Look.DIM))
-		var inside := Look.column([Look.row([Look.icon("idol", 52), Look.column([Look.title(tr("god." + god), 24), Look.label(tr("god.%s.of" % god), 17, Look.DIM)], 0)], 12),
+		var inside := Look.column([Look.row([Look.icon(SIGNS[god], 52), Look.column([Look.title(tr("god." + god), 24), Look.label(tr("god.%s.of" % god), 17, Look.DIM)], 0)], 12),
 			_wide(Look.note(tr("god.%s.d" % god), 0, 18)), Look.row([Look.label(tr("gods.favour"), 17, Look.DIM), bar, Look.label("%d %%" % realm.favour[god], 17)], 10), gifts], 9)
 		if god == realm.patron:
 			inside.add_child(Look.label(tr("gods.patron"), 19, Look.HONEY, true))

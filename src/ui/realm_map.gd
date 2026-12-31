@@ -75,31 +75,30 @@ func _spot(id: String) -> void:
 		draw_circle(p, 25.0, Color(0.30, 0.10, 0.08) if warm < 0.0 else Color(0.13, 0.28, 0.22))
 		draw_arc(p, 25.0, 0, TAU, 32, Look.CREAM if bright else Look.HONEY, 2.5, true)
 		_picture("horn", p, 32.0)
-		_name(tr("people." + id), p + Vector2(0, 40), 18, true)
+		_name(tr("people." + id), p + Vector2(0, 40), 18)
 	elif Data.places.has(id):
 		var given := realm.found.has(id)
 		draw_circle(p, 21.0, Color(0.10, 0.24, 0.30))
 		draw_arc(p, 21.0, 0, TAU, 32, Look.GREEN if given else (Look.CREAM if bright else Look.TURQUOISE), 2.5, true)
 		_picture("idol", p, 28.0)
-		_name(tr("place." + id), p + Vector2(0, 35), 15, bright)
+		_name(tr("place." + id), p + Vector2(0, 37), 16)
 	else:
 		var town := realm.town(id)
 		if town:
 			_picture("house", p - Vector2(0, 10), 58.0 if bright else 52.0)
-			_name("%s  %d" % [tr("town." + id), town.families], p + Vector2(0, 28), 18, true)
+			_name("%s  %d" % [tr("town." + id), town.families], p + Vector2(0, 28), 18)
 		else:
 			draw_circle(p, 9.0, Color(0.96, 0.90, 0.76, 0.95))
 			draw_arc(p, 9.0, 0, TAU, 24, Color(0.45, 0.12, 0.08), 3.5 if bright else 2.0, true)
 			if bright:
-				_name(tr("plot." + id), p + Vector2(0, 26), 16, true)
+				_name(tr("plot." + id), p + Vector2(0, 26), 16)
 
 
 func _picture(icon: String, at: Vector2, size_of: float) -> void:
 	draw_texture_rect(load("res://assets/icons/%s.png" % icon), Rect2(at - Vector2(size_of, size_of) * 0.5, Vector2(size_of, size_of)), false)
 
 
-func _name(text: String, at: Vector2, size_of: int, on_ribbon: bool) -> void:
+func _name(text: String, at: Vector2, size_of: int) -> void:
 	var w := Look.BOLD.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_of).x
-	if on_ribbon:
-		draw_rect(Rect2(at - Vector2(w * 0.5 + 8, size_of), Vector2(w + 16, size_of + 9)), Color(0.08, 0.07, 0.09, 0.80))
-	draw_string(Look.BOLD, at - Vector2(w * 0.5, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_of, Look.CREAM if on_ribbon else Color(0.20, 0.10, 0.06))
+	draw_rect(Rect2(at - Vector2(w * 0.5 + 8, size_of), Vector2(w + 16, size_of + 9)), Color(0.08, 0.07, 0.09, 0.80))
+	draw_string(Look.BOLD, at - Vector2(w * 0.5, 0), text, HORIZONTAL_ALIGNMENT_LEFT, -1, size_of, Look.CREAM)
