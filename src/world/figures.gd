@@ -1,5 +1,5 @@
 class_name Figures extends RefCounted
-## People and animals as tools/people.py and tools/beasts.py wrote them: three meshes for near, middle and far,
+## People and animals as tools/people.py and tools/beasts.py wrote them: four meshes for near, middle, far and shadows,
 ## one sheet with the bones of every motion, and the colours they wear.
 
 ## One row of the palette: coat, trim, trousers, hair, leather, mantle and which face; animals use the same places for
@@ -27,7 +27,7 @@ static var _rows := {}           # animal -> [first row, how many]
 static var _palette: ImageTexture
 
 
-## {meshes: [near, middle, far], material, clips: name -> [first row, frames], strides, bits: piece -> bit}
+## {meshes: [near, middle, far, plainest], material, clips: name -> [first row, frames], strides, bits: piece -> bit}
 static func of(kind: String) -> Dictionary:
 	if not _loaded.has(kind):
 		var raw := FileAccess.get_file_as_bytes("res://assets/figures/%s.fig" % kind).decompress_dynamic(-1, FileAccess.COMPRESSION_GZIP)

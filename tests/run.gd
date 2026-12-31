@@ -204,6 +204,8 @@ func files_test() -> void:
 	check(write.call("\uFEFF" + JSON.stringify(inside)) == inside, "a file saved by the Windows editor is readable")
 	DirAccess.remove_absolute(file)
 	check(Data.read("data/rules.json", folder) == inside, "no file, no change")
+	check(Game.next_step(0, 20.0, 2.0) == 1 and Game.next_step(0, 20.0, 1.0) == 0 and Game.next_step(1, 14.0, 9.0) == 1 and Game.next_step(1, 8.0, 9.0) == 0 and Game.next_step(3, 40.0, 9.0) == 3,
+		"the sharpness follows the graphics card, but without hurry")
 
 
 ## Every kind can do every thing with everything in its hands, and lands on its own bone sheet.

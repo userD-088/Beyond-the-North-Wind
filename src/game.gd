@@ -4,9 +4,14 @@ extends Node
 const SETTINGS := "user://settings.json"
 const LANGUAGES := ["de", "en"]
 const QUALITIES := ["low", "medium", "high"]
+const SHARPNESS := [1.0, 0.85, 0.72, 0.6]      # shares of the resolution in which the world is drawn; texts always stay sharp
+const ALLOWED := 15.0      # milliseconds of the graphics card for one picture; sixty a second leave 16.7
 
 var saves := "user://saves/" if OS.get_cmdline_user_args().is_empty() else "user://test_saves/"    # tests keep their hands off real games
-var settings := {"language": "", "quality": "high", "fullscreen": true, "size": 1.0, "volume": 0.8, "edge": false, "advice": true, "cozy": false}
+var settings := {"language": "", "quality": "high", "fullscreen": true, "size": 1.0, "volume": 0.8, "edge": false, "advice": true, "cozy": false, "smooth": true}
+var _step := 0             # which of SHARPNESS
+var _load := 0.0           # milliseconds the graphics card needs, smoothed
+var _calm := 0.0           # seconds since the last change
 
 
 func _ready() -> void:
@@ -27,6 +32,7 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(saves)
 	get_window().theme = Look.theme()
 	get_window().size_changed.connect(_fit)
+	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	apply()
 
 
@@ -42,7 +48,7 @@ func apply() -> void:
 	var level: int = QUALITIES.find(settings.quality)
 	view.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][level]
 	view.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if level == 0 else Viewport.SCREEN_SPACE_AA_DISABLED
-	view.scaling_3d_scale = [0.77, 1.0, 1.0][level]
+	_sharpen(0)
 	view.mesh_lod_threshold = [2.5, 1.5, 1.0][level]
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096][level], level < 2)
 	get_tree().call_group("quality", "set_quality", level)
@@ -51,6 +57,35 @@ func apply() -> void:
 		var f := FileAccess.open(SETTINGS, FileAccess.WRITE)
 		if f:
 			f.store_string(JSON.stringify(settings, "\t"))
+
+
+func _sharpen(step: int) -> void:
+	_step = step
+	_calm = 0.0
+	_load = 0.0
+	var share: float = [0.77, 1.0, 1.0][quality()] * SHARPNESS[step]
+	get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if share < 1.0 else Viewport.SCALING_3D_MODE_BILINEAR
+	get_viewport().scaling_3d_scale = share
+
+
+## Coarser as soon as the card falls behind, finer only once there is clearly room for it.
+static func next_step(step: int, ms: float, calm: float) -> int:
+	if calm > 1.5 and ms > ALLOWED and step < SHARPNESS.size() - 1:
+		return step + 1
+	if calm > 8.0 and step > 0 and ms * pow(SHARPNESS[step - 1] / SHARPNESS[step], 2.0) < ALLOWED * 0.85:
+		return step - 1
+	return step
+
+
+func _process(dt: float) -> void:
+	if not settings.smooth or not get_tree().current_scene is Play:
+		return
+	_calm += dt
+	var ms := RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid())
+	_load = ms if _load == 0.0 else lerpf(_load, ms, minf(dt * 2.0, 1.0))
+	var step := next_step(_step, _load, _calm)
+	if step != _step:
+		_sharpen(step)
 
 
 func quality() -> int:
@@ -126,6 +161,7 @@ func _switch(scene: Node) -> void:
 	tree.root.add_child(scene)
 	tree.current_scene = scene
 	tree.paused = false
+	_sharpen(0)
 	if old:
 		old.queue_free()
 

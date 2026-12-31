@@ -264,7 +264,7 @@ func _settings() -> Control:
 		Game.apply()))
 	var quality: Array = simple.call("quality")
 	add.call("set.quality", _choice(Game.QUALITIES.map(func(q: String) -> Array: return [q, "quality." + q]), quality[0], quality[1]))
-	for key: String in ["fullscreen", "advice", "edge"]:
+	for key: String in ["smooth", "fullscreen", "advice", "edge"]:
 		var state: Array = simple.call(key)
 		add.call("set." + key, _choice([[true, "yes"], [false, "no"]], state[0], state[1]))
 	add.call("set.volume", _slider("volume", 0.0, 1.0, true))

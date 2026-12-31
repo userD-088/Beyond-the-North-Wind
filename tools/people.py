@@ -4,7 +4,7 @@
     python3 -I tools/people.py <folder of the npm package ara3d-data, CC0> [man|woman|child ...]
 
 Bodies come from the base mesh and its shapes; clothes, hair and gear grow as distance fields around them, become meshes by
-marching cubes and are thinned for near, middle and far. Needs numpy, scipy, scikit-image, fast-simplification and Pillow."""
+marching cubes and are thinned for near, middle, far and shadows. Needs numpy, scipy, scikit-image, fast-simplification and Pillow."""
 import gzip, json, struct, sys
 from pathlib import Path
 
@@ -809,6 +809,23 @@ def gear(s):
     }
 
 
+def plainest(parts, share):
+    """A fourth mesh out of the parts of the far one, for shadows and for those who are a dot in the distance."""
+    out, at = [], 0
+    for v, n, uv, a, b, f in parts:
+        u, back = np.unique(np.round(v, 4), axis=0, return_inverse=True)
+        g = back.reshape(-1)[f]
+        g = g[(g[:, 0] != g[:, 1]) & (g[:, 1] != g[:, 2]) & (g[:, 2] != g[:, 0])]
+        goal = max(round(len(g) * share), 4)
+        if len(g) > goal:
+            u, g = fast_simplification.simplify((u * 100).astype(np.float32), g.astype(np.int32), target_count=goal, agg=7)
+            u = u / 100.0
+        near = cKDTree(v).query(u)[1]
+        out.append((u, n[near], uv[near], a[near], b[near], g + at))
+        at += len(u)
+    return [np.concatenate(q) for q in zip(*out)]
+
+
 class Outfit:
     """Collects the parts of one figure for every LOD and knows how they hang on the bones."""
 
@@ -995,7 +1012,9 @@ class Outfit:
         bones = np.array(rows, np.float32).reshape(len(rows), -1, 4).astype(np.float16)
         head = {"bones": len(BONES), "rows": len(rows), "clips": table, "strides": {"walk": self.stride, "run": self.stride * 1.75}, "pieces": PIECES, "lods": []}
         blob = [bones.tobytes()]
-        for lod in self.lods:
+        firsts = [0] + list(np.cumsum([len(v) for v in self.lods[-1]["v"]]))
+        last = plainest([q[:5] + (q[5] - first,) for q, first in zip(zip(*self.lods[-1].values()), firsts)], 0.25)
+        for lod in self.lods + [{k: [q] for k, q in zip(self.lods[-1], last)}]:
             a = {k: np.concatenate(lod[k]) for k in lod}
             head["lods"].append([len(a["v"]), len(a["f"]) * 3])
             blob += [a["v"].astype(np.float32).tobytes(), a["n"].astype(np.float32).tobytes(), a["uv"].astype(np.float32).tobytes(), a["a"].tobytes(), a["b"].tobytes(), a["f"][:, [0, 2, 1]].astype(np.int32).tobytes()]

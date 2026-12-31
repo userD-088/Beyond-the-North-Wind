@@ -7,6 +7,7 @@ enum Hand { NOTHING, SPEAR, AXE, SACK, BOW, TORCH, LANCE, COLLAR, NO_RIDER, HAMM
 const FLOATS := 16
 const NEAR := 24.0          # metres to the camera up to which every buckle shows
 const MIDDLE := 65.0
+const FAR := 130.0          # beyond that only the plainest mesh, which also throws the shadow of all but the nearest
 ## Which motion belongs to an act, and with something in hand to that instead.
 const CLIPS := {
 	Act.STAND: {0: "stand", Hand.SPEAR: "guard", Hand.SWORD: "guard", Hand.PIKE: "guard"}, Act.WALK: {0: "walk", Hand.SPEAR: "march", Hand.SWORD: "march", Hand.PIKE: "march", Hand.SACK: "carry", Hand.TORCH: "torch"},
@@ -32,7 +33,7 @@ const LOOKS := {
 ## How one kind does one thing, looked up once and then only read.
 class Way:
 	enum { LOOP, STEP, ONCE }
-	var sets: Array            # near, middle and far of the body
+	var sets: Array            # near, middle, far and very far of the body
 	var look := ""             # which list of LOOKS, "" for animals
 	var kind := ""
 	var pieces := 0            # what is worn besides the look
@@ -49,10 +50,11 @@ class Batch:
 	var count := 0
 
 var cold := false          # they put on what the snow asks for
-var _sets := {}            # kind -> [near, middle, far]
+var _sets := {}            # kind -> [near, middle, far, very far]
 var _ways := {}            # kind -> act * 16 + hand -> Way
 var _worn := {}            # look -> dress * 2 + cold -> pieces
 var _eye := Vector3.ZERO
+var _ahead := Vector3.ZERO
 var _now := 0.0
 
 
@@ -60,14 +62,14 @@ func _init(room := {"man": 80, "woman": 40, "child": 40, "horse": 24, "elk": 8, 
 	for kind: String in room:
 		var figure := Figures.of(kind)
 		_sets[kind] = []
-		for lod in 3:
+		for lod in 4:
 			var b := Batch.new()
 			b.buffer.resize(room[kind] * FLOATS)
 			_dress(b.node, figure, lod, room[kind])
-			if lod < 2:
+			if lod < 3:
 				b.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				b.shade = MultiMeshInstance3D.new()
-				_dress(b.shade, figure, lod + 1, room[kind])
+				_dress(b.shade, figure, 2 if lod == 0 else 3, room[kind])
 				b.shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
 			_sets[kind].append(b)
 
@@ -90,6 +92,7 @@ func begin(dt: float) -> void:
 	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
 	if camera:
 		_eye = camera.global_position
+		_ahead = -camera.global_basis.z
 	for kind: String in _sets:
 		for b: Batch in _sets[kind]:
 			b.count = 0
@@ -186,7 +189,9 @@ func _wears(look: String, dress: int) -> int:
 
 func _put(way: Way, at: Vector3, face: Vector2, row: float, pieces: int, colours: int, size: float) -> void:
 	var far := at.distance_squared_to(_eye)
-	var b: Batch = way.sets[0 if far < NEAR * NEAR else (1 if far < MIDDLE * MIDDLE else 2)]
+	if far > 100.0 and (at - _eye).dot(_ahead) < -6.0:       # behind the camera; closer ones may still throw a shadow into the picture
+		return
+	var b: Batch = way.sets[(0 if far < NEAR * NEAR else 1) if far < MIDDLE * MIDDLE else (2 if far < FAR * FAR else 3)]
 	var i := b.count * FLOATS
 	if i >= b.buffer.size():
 		return

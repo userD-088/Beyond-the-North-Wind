@@ -16,6 +16,7 @@ var _camera := Camera3D.new()
 var _scene := -1
 var _time := 0.0
 var _frames: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
+var _costs: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # sums: ms of the graphics card, ms of the processor, million triangles
 var _last := 0
 var _box := PanelContainer.new()
 var _count := Look.label("", 22, Look.CREAM, true)
@@ -55,6 +56,7 @@ func _start() -> void:
 	if _light == null:
 		_build()
 	_frames = [PackedFloat32Array(), PackedFloat32Array()]
+	_costs = [Vector3.ZERO, Vector3.ZERO]
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_scene = 0
 	_time = -1.5             # the first pictures still compile shaders
@@ -131,6 +133,10 @@ func _process(dt: float) -> void:
 	var now := Time.get_ticks_usec()
 	if _time > 0.0 and _last > 0:
 		_frames[_scene].append((now - _last) / 1000.0)
+		var view := get_viewport().get_viewport_rid()
+		_costs[_scene] += Vector3(RenderingServer.viewport_get_measured_render_time_gpu(view),
+			RenderingServer.viewport_get_measured_render_time_cpu(view) + RenderingServer.get_frame_setup_time_cpu() + Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1e6)
 	_last = now
 	_time += dt
 	_count.text = Game.say("bench.running", {"n": ceili((SCENES.size() - _scene) * seconds - maxf(_time, 0.0))})
@@ -211,7 +217,8 @@ func _finish() -> void:
 		var cells := [tr("bench.scene." + SCENES[i][0]), Game.say("bench.fps", {"n": roundi(r.x)}), Game.say("bench.fps", {"n": roundi(r.y)}), Game.say("bench.goal." + SCENES[i][0], {"n": SCENES[i][2]}), tr("bench.good" if reached else "bench.bad")]
 		for k in cells.size():
 			table.add_child(Look.label(cells[k], 21, (Look.GREEN if reached else Look.ALARM) if k == 4 else Look.CREAM, k in [1, 2, 4]))
-		_report += "%s: %s %s, %s %s. %s, %s.\n" % [cells[0], tr("bench.average"), cells[1], tr("bench.low"), cells[2], cells[3], cells[4]]
+		var cost := _costs[i] / maxf(_frames[i].size(), 1.0)
+		_report += "%s: %s %s, %s %s. %s, %s. %s\n" % [cells[0], tr("bench.average"), cells[1], tr("bench.low"), cells[2], cells[3], cells[4], Game.say("bench.cost", {"gpu": cost.x, "cpu": cost.y, "n": cost.z})]
 	var path := OS.get_user_data_dir().path_join("belastungsprobe.txt")
 	var file := FileAccess.open(path, FileAccess.WRITE)
 	if file:

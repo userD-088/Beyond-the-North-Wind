@@ -13,7 +13,7 @@ from skimage.measure import marching_cubes
 import fast_simplification
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from people import BRAID, CLOTH, FUR, IRON, LEATHER, LOG, OUT, PLAIN, bar, rx, ry, rz, unit, turn, frame, step
+from people import BRAID, CLOTH, FUR, IRON, LEATHER, LOG, OUT, PLAIN, bar, plainest, rx, ry, rz, unit, turn, frame, step
 
 BONES = ["body", "chest", "neck", "head", "tail"] + [p + q for q in ("FL", "FR", "BL", "BR") for p in ("upper", "lower", "foot")]
 B = {n: i for i, n in enumerate(BONES)}
@@ -527,9 +527,14 @@ def write(name, b):
             B_.append(np.tile([[255, 0, 235, colour * 32 + layer]], (len(t), 1)))
             F_.append(np.arange(len(t)).reshape(-1, 3) + at)
             at += len(t)
-        v, n, f = np.concatenate(V_), np.concatenate(N_), np.concatenate(F_)
-        head["lods"].append([len(v), len(f) * 3])
-        blob += [v.astype(np.float32).tobytes(), n.astype(np.float32).tobytes(), np.zeros((len(v), 2), np.float32).tobytes(), np.concatenate(A_).astype(np.uint8).tobytes(), np.concatenate(B_).astype(np.uint8).tobytes(), f[:, [0, 2, 1]].astype(np.int32).tobytes()]
+        U_ = [np.zeros((len(q), 2)) for q in V_]
+        firsts = [0] + list(np.cumsum([len(q) for q in V_]))
+        whole = [[np.concatenate(q) for q in (V_, N_, U_, A_, B_, F_)]]
+        if lod == 2:
+            whole.append(plainest([q[:5] + (q[5] - first,) for q, first in zip(zip(V_, N_, U_, A_, B_, F_), firsts)], 0.4))
+        for v, n, uv, a, c, f in whole:
+            head["lods"].append([len(v), len(f) * 3])
+            blob += [v.astype(np.float32).tobytes(), n.astype(np.float32).tobytes(), uv.astype(np.float32).tobytes(), a.astype(np.uint8).tobytes(), c.astype(np.uint8).tobytes(), f[:, [0, 2, 1]].astype(np.int32).tobytes()]
     text = json.dumps(head, separators=(",", ":")).encode()
     path = OUT / (name + ".fig")
     path.write_bytes(gzip.compress(struct.pack("<I", len(text)) + text + b"".join(blob), 9, mtime=0))
