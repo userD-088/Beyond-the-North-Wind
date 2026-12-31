@@ -1,13 +1,15 @@
 class_name RealmMap extends Control
-## The painted map of the realm with towns, places to settle, neighbours and everybody on the road.
+## The painted map of the realm with towns, tribes, places to settle, neighbours and everybody on the road.
 
 signal picked(id: String)
 
 const PAPER := preload("res://assets/realm.webp")
+const ON_THE_ROAD := {"caravan": "cart", "settlers": "family", "voyage": "birdship"}      # everybody else goes by sled
 
 var realm: Realm
 var chosen := ""
 var _over := ""
+var _icons := {}         # held here, or they would be gone before the picture is drawn
 
 
 func _init(of: Realm) -> void:
@@ -33,9 +35,10 @@ func _at(id: String) -> Vector2:
 	return (r.position + Vector2(def.map[0], def.map[1]) * r.size).clamp(Vector2(34, 34), size - Vector2(34, 56))      # nobody is cut off at the edge
 
 
-## Everything that can be clicked.
+## Everything that can be clicked. The tribes in the forests are only heard of once there is a prince.
 func _spots() -> Array:
-	var list := Data.plots.keys().filter(func(p: String) -> bool: return realm.age > 1 or realm.town(p) != null)
+	var list := Data.plots.keys().filter(func(p: String) -> bool:
+		return realm.town(p) != null or realm.age > 1 and realm.age >= (3 if Data.plots[p].has("tribe") else int(Data.plots[p].get("age", 2))))
 	list.append_array(Data.places.keys().filter(func(p: String) -> bool: return int(Data.places[p].age) <= realm.age))
 	list.append_array(realm.neighbours())
 	return list
@@ -56,15 +59,30 @@ func _gui_input(e: InputEvent) -> void:
 
 func _draw() -> void:
 	draw_texture_rect(PAPER, _sheet(), false)
+	if realm.deeds.has("dragonyard"):
+		_wall()
 	for p in realm.parties:
 		var a := _at(p.from)
 		var b := _at(p.to)
 		draw_dashed_line(a, b, Color(0.45, 0.12, 0.08, 0.7), 2.5, 9.0)
 		var on := a.lerp(b, 1.0 - maxf(p.left, 0.0) / p.whole)
 		draw_circle(on, 17.0, Color(0.96, 0.90, 0.76, 0.95))
-		_picture("cart" if p.kind == "caravan" else ("family" if p.kind == "settlers" else "sled"), on, 28.0)
+		_picture(ON_THE_ROAD.get(p.kind, "sled"), on, 28.0)
 	for id: String in _spots():
 		_spot(id)
+
+
+## The wall of the dragon, from the bend of one river to the next, between the last woods and the open steppe.
+func _wall() -> void:
+	var r := _sheet()
+	var line := PackedVector2Array()
+	for i in 41:
+		var t := i / 40.0
+		line.append(r.position + Vector2(lerpf(0.30, 0.86, t), 0.685 + 0.018 * sin(t * 9.0) - 0.05 * t) * r.size)
+	draw_polyline(line, Color(0.20, 0.12, 0.06), 9.0, true)
+	draw_polyline(line, Color(0.62, 0.44, 0.24), 5.0, true)
+	for i in range(0, 41, 2):
+		draw_line(line[i] + Vector2(0, 2), line[i] + Vector2(0, -9), Color(0.20, 0.12, 0.06), 2.5, true)
 
 
 func _spot(id: String) -> void:
@@ -82,20 +100,26 @@ func _spot(id: String) -> void:
 		draw_arc(p, 21.0, 0, TAU, 32, Look.GREEN if given else (Look.CREAM if bright else Look.TURQUOISE), 2.5, true)
 		_picture("idol", p, 28.0)
 		_name(tr("place." + id), p + Vector2(0, 37), 16)
+	elif realm.town(id):
+		_picture("house", p - Vector2(0, 10), 58.0 if bright else 52.0)
+		_name("%s  %d" % [tr("town." + id), realm.town(id).families], p + Vector2(0, 28), 18)
+	elif realm.abroad.tribes.has(id) and realm.age >= 3:      # free, bound by a treaty, or by force
+		var bond: String = realm.abroad.tribes[id].bond
+		draw_circle(p, 20.0, Color(0.30, 0.19, 0.10))
+		draw_arc(p, 20.0, 0, TAU, 32, Look.CREAM if bright else {"": Look.HONEY, "treaty": Look.GREEN, "forced": Look.ALARM}[bond], 3.0, true)
+		_picture(Abroad.folk(id).get("gable", "fence"), p, 28.0)
+		_name(Pages.tribe_name(id), p + Vector2(0, 36), 16)
 	else:
-		var town := realm.town(id)
-		if town:
-			_picture("house", p - Vector2(0, 10), 58.0 if bright else 52.0)
-			_name("%s  %d" % [tr("town." + id), town.families], p + Vector2(0, 28), 18)
-		else:
-			draw_circle(p, 9.0, Color(0.96, 0.90, 0.76, 0.95))
-			draw_arc(p, 9.0, 0, TAU, 24, Color(0.45, 0.12, 0.08), 3.5 if bright else 2.0, true)
-			if bright:
-				_name(tr("plot." + id), p + Vector2(0, 26), 16)
+		draw_circle(p, 9.0, Color(0.96, 0.90, 0.76, 0.95))
+		draw_arc(p, 9.0, 0, TAU, 24, Color(0.45, 0.12, 0.08), 3.5 if bright else 2.0, true)
+		if bright:
+			_name(tr("plot." + id), p + Vector2(0, 26), 16)
 
 
 func _picture(icon: String, at: Vector2, size_of: float) -> void:
-	draw_texture_rect(load("res://assets/icons/%s.png" % icon), Rect2(at - Vector2(size_of, size_of) * 0.5, Vector2(size_of, size_of)), false)
+	if not _icons.has(icon):
+		_icons[icon] = load("res://assets/icons/%s.png" % icon)
+	draw_texture_rect(_icons[icon], Rect2(at - Vector2(size_of, size_of) * 0.5, Vector2(size_of, size_of)), false)
 
 
 func _name(text: String, at: Vector2, size_of: int) -> void:

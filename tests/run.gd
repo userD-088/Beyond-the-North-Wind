@@ -26,6 +26,14 @@ func arg(key: String, fallback: int) -> int:
 	return fallback
 
 
+## The same for a word, "" without one.
+func word(key: String) -> String:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with(key + "="):
+			return a.get_slice("=", 1)
+	return ""
+
+
 func check(ok: bool, what: String) -> void:
 	print("   ", "ok    " if ok else "FAIL  ", what)
 	if not ok:
@@ -299,7 +307,8 @@ func goods(v: Village) -> String:
 
 
 ## Which inventions somebody wants who follows the goals: first what the village needs, then what leads to the great hall.
-const PATH := ["tally_stick", "brewing", "wells", "herbs", "ropes", "tanning", "charcoal", "bloomery", "bows", "shields", "stars", "drying", "hook_plough", "elders", "horns", "seed_choice", "rampart", "owners_marks", "nails", "shingles", "guest_right", "pitch", "old_signs", "loom", "goldsmithing"]
+const PATH := ["tally_stick", "brewing", "wells", "herbs", "ropes", "tanning", "charcoal", "bloomery", "bows", "shields", "stars", "drying", "hook_plough", "elders", "horns", "seed_choice", "rampart", "owners_marks", "nails", "shingles", "guest_right", "pitch", "old_signs", "loom", "goldsmithing",
+	"court_offices", "envoys", "seals", "tall_houses", "stewards", "tribute_round", "ships", "three_fields", "dragon_taming", "mail", "horn_bows", "lamellar", "wire", "marriages", "harbour", "potash", "soap", "dyeing"]
 
 ## Does what the elders say, nothing else. Every second of play is enough.
 func obey(v: Village, a: Dictionary) -> void:
@@ -308,10 +317,12 @@ func obey(v: Village, a: Dictionary) -> void:
 		"staff", "great_hands": v.staff(v.site(a.site), true)
 		"leave": v.staff(v.site(a.site), false)
 		"wait_wood", "wait_goods", "great_goods": pass
-		"flax": v.site(a.site).crop = "flax"
+		"flax", "sow": v.site(a.site).crop = a.get("good", "flax")
+		"buy": v.buys[a.good] = 20
+		"sell": v.sells[a.good] = 40
 		"town_roofs", "town_food": put(r.town(a.town), "house" if a.key == "town_roofs" else "pier")
 		"no_trees":
-			if not v.move(v.site(a.site), Land.cell(Steward.wooded(v, "woodcutter")), 0):
+			if not v.move(v.site(a.site), Land.cell(Steward.wooded(v, v.site(a.site).type)), 0):
 				v.demolish(v.site(a.site))
 		"chop":
 			var cells: Array[Vector2i] = []
@@ -334,8 +345,23 @@ func obey(v: Village, a: Dictionary) -> void:
 			var can := Advice.teachable(r)
 			can.sort_custom(func(x: String, y: String) -> bool: return (PATH.find(x) if x in PATH else 99) < (PATH.find(y) if y in PATH else 99))
 			r.learn(can[0])
+		"befriend": r.give(a.of, r.gifts(a.of)[0])
 		"vote": r.propose(Advice.best_law(r))
-		"elect": r.elect()
+		"elect", "prince": r.elect()
+		"fate": r.abroad.decide("grow" if r.towns.size() < 5 else "tribute")
+		"request": if not r.court.answer(true): r.court.answer(false)
+		"office":
+			for post: String in Data.court.offices:
+				if not r.court.offices.has(post):
+					r.court.appoint(post, r.court.candidates(post)[0])
+					break
+		"steward": r.court.send_steward(r.town(a.of), r.court.candidates("steward:" + a.of)[0])
+		"journey": r.abroad.set_out()
+		"voyage": r.abroad.sail(r.abroad.good_cargo(), 8)
+		"treaty": r.abroad.treaty(a.of)
+		"tribe_gift": r.abroad.give(a.of, r.abroad.gift_for(a.of))
+		"steppe": r.settle(a.of)
+		"place": r.explore(a.of)
 		"shore": r.explore("shore")
 		"settle": r.settle("river")
 		"annex": v.add(v.site(a.site), "wing", v.spot_for(v.site(a.site), "wing"))
@@ -975,8 +1001,16 @@ func visit_test() -> void:
 
 
 ## The elders lead a people through many years: how it grows and when it reaches the next age.
+## From the first day, from a saved realm (load=file) or from the first day of the third age (age=3).
 func years_test() -> void:
 	var r := Realm.begin(arg("seed", 40))
+	if word("load") != "":
+		r = Realm.restore(FileAccess.open(word("load"), FileAccess.READ).get_var())
+	elif arg("age", 1) == 3:
+		r = prince(arg("seed", 40))
+		for id: String in Data.inventions:
+			if int(Data.inventions[id].age) == 3:
+				r.known.erase(id)
 	var v := r.home()
 	var last := -1
 	var led := -1
@@ -987,7 +1021,7 @@ func years_test() -> void:
 		if int(v.time / STEP) % 20 != 0:
 			continue
 		if not r.demand.is_empty():
-			r.answer("pay") if v.can_pay(r.demand.takes) else r.answer("refuse")
+			r.answer("pay" if r.demand.has("voyage") or r.town(r.demand.town).can_pay(r.demand.takes) else "refuse")
 		var a := Advice.of(v)
 		heard[a.key] = heard.get(a.key, 0) + 1
 		obey(v, a)
@@ -1006,10 +1040,13 @@ func years_test() -> void:
 			print("   year %d: age %d, %d families, %d homes, loyalty %.0f, %d inventions, %d sites, %d fields, food %d, record %s" % [last + 1, r.age, v.families, v.homes(), v.loyalty, r.known.size(), v.sites.size(), v.count("field"), v.food(), v.record.get("raid", "")])
 			print("      ", goods(v))
 			print("      heard ", heard)
+			if r.age >= 3:
+				print("      court ", Court.FACTIONS.map(func(f: String) -> String: return "%s %d/%d" % [f, r.court.might()[f] * 100, r.court.loyal(f)]), ", offices %d, bound %d, deeds %s, trust %s" % [r.court.offices.size(), r.abroad.bound(), r.deeds.keys(), r.relations])
+				print("      towns ", r.towns.slice(1).map(func(t: Village) -> String: return "%s %d fam %d homes %d sites loyal %d food %d %s" % [t.plot, t.families, t.homes(), t.sites.size(), t.loyalty, t.food(), t.record.get("raid", "")]))
 			heard = {}
 	print("   end: ", v.sites.map(func(s: Dictionary) -> String: return s.type), " ", r.goals())
 	check(v.over == "", "the people live through %d years" % arg("years", 6))
-	check(r.age == 2, "and reach the second age")
+	check(r.age >= mini(arg("age", 2), Realm.LAST_AGE), "and reach age %d" % r.age)
 
 
 func save_test() -> void:

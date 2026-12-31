@@ -242,6 +242,32 @@ func lathe(foot: Vector3, outline: Array, color: Color, stuff := Stuff.PLANK, si
 			link(q, q + sides + 2, q + sides + 1)
 
 
+## A round body that bends along points, each with a radius of its own: necks, tails, horns. side stays across the whole way along;
+## under is the colour of the belly, if it has one.
+func tube(points: Array[Vector3], radii: Array[float], color: Color, stuff := Stuff.LOG, sides := 10, under := Color(0, 0, 0, 0), side := Vector3.RIGHT) -> void:
+	_part += 1
+	if far:
+		sides = mini(sides, 5)
+	var k := _v.size()
+	var way := 0.0
+	for j in points.size():
+		var along := (points[mini(j + 1, points.size() - 1)] - points[maxi(j - 1, 0)]).normalized()
+		var x := (side - along * side.dot(along)).normalized()
+		var y := along.cross(x)       # the back; the belly lies opposite
+		way += points[j].distance_to(points[maxi(j - 1, 0)])
+		var steep := (radii[mini(j + 1, points.size() - 1)] - radii[maxi(j - 1, 0)]) / maxf(points[mini(j + 1, points.size() - 1)].distance_to(points[maxi(j - 1, 0)]), 0.01)
+		for i in sides + 1:
+			var a := TAU * i / sides
+			var d := x * cos(a) + y * sin(a)
+			var c := color if under.a == 0.0 else color.lerp(under, smoothstep(0.25, 0.75, -sin(a)))
+			vert(points[j] + d * radii[j], d - along * steep, c, Vector2(way, a * radii[j]) if stuff != Stuff.SCALE else Vector2(a * radii[0] * 0.5, -way * 0.6), stuff)
+	for j in points.size() - 1:
+		for i in sides:
+			var q := k + j * (sides + 1) + i
+			link(q, q + 1, q + sides + 2)
+			link(q, q + sides + 2, q + sides + 1)
+
+
 ## A board cut to an outline (x right, y up) standing at depth z. back also shows it from behind.
 func carve(outline: PackedVector2Array, depth: float, color: Color, z := 0.0, stuff := Stuff.PAINT, back := false) -> void:
 	_part += 1

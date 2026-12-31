@@ -10,12 +10,14 @@ const H := Crowd.Hand
 const JOBS := {
 	"carpenter": [A.STRIKE, H.HAMMER, "hammer"], "cooper": [A.STRIKE, H.HAMMER, "hammer"], "cartwright": [A.STRIKE, H.HAMMER, "hammer"], "shipyard": [A.STRIKE, H.HAMMER, "hammer"], "boatyard": [A.STRIKE, H.AXE, "chop"],
 	"smithy": [A.STRIKE, H.HAMMER, "anvil"], "armourer": [A.STRIKE, H.HAMMER, "anvil"], "goldsmith": [A.STRIKE, H.HAMMER, "hammer"], "barracks": [A.STRIKE, H.SWORD, "clash"], "sawpit": [A.STRIKE, H.AXE, "chop"],
+	"locksmith": [A.STRIKE, H.HAMMER, "hammer"], "ramyard": [A.STRIKE, H.AXE, "chop"], "ashburner": [A.WORK, H.HOE, ""], "harbour": [A.TALK, H.NOTHING, ""], "tollhouse": [A.TALK, H.NOTHING, ""], "chancery": [A.TALK, H.NOTHING, ""], "falconer": [A.STAND, H.NOTHING, ""], "elkyard": [A.WORK, H.NOTHING, ""],
 	"claypit": [A.WORK, H.HOE, ""], "bogpit": [A.WORK, H.HOE, ""], "collier": [A.WORK, H.HOE, ""], "tarkiln": [A.WORK, H.NOTHING, ""], "farmyard": [A.WORK, H.NOTHING, ""], "stable": [A.WORK, H.NOTHING, ""], "bath": [A.WORK, H.NOTHING, ""],
 	"market": [A.TALK, H.NOTHING, ""], "markethall": [A.TALK, H.NOTHING, ""], "beekeeper": [A.WORK, H.NOTHING, ""]}
-const MEETING := ["market", "markethall", "thing", "idol", "temple", "well", "bath", "pier", "landing", "field", "garden", "orchard"]     # where people go who have time
+const MEETING := ["market", "markethall", "thing", "idol", "temple", "well", "bath", "pier", "landing", "harbour", "suntower", "field", "garden", "orchard"]     # where people go who have time
 ## Animals that belong to a building: kind, how many, the piece of ground they keep to as seen from its front.
 const HERDS := {
 	"farmyard": [["cow", 3, Rect2(-3.6, 1.0, 8.6, 3.0)], ["sheep", 4, Rect2(-4.6, 0.9, 9.6, 3.3)], ["pig", 2, Rect2(1.0, -1.6, 4.0, 2.4)], ["hen", 4, Rect2(-5.2, 0.8, 4.0, 3.4)], ["goose", 3, Rect2(-4.0, 6.0, 8.0, 5.0)]],
+	"elkyard": [["elk", 3, Rect2(-3.6, -0.4, 7.4, 3.6)]], "falconer": [["dog", 1, Rect2(-2.6, 2.6, 5.0, 3.0)]],
 	"pen": [["pig", 1], ["hen", 3]], "stable": [["horse", 3, Rect2(-2.6, 0.6, 6.4, 2.4)]], "house": [["hen", 2, Rect2(-3.5, 4.8, 7.0, 3.0)]], "hunter": [["dog", 1, Rect2(-3.0, 3.2, 6.0, 4.0)]]}
 
 class Soul:
@@ -309,7 +311,7 @@ func _home(family: int) -> Vector2:
 
 ## Goods go to one of the stores, or to the heap by the fire while there is none.
 func _depot() -> Vector2:
-	var stores := village.sites.filter(func(q: Dictionary) -> bool: return q.type in ["store", "landing", "markethall"] and q.built >= 1.0)
+	var stores := village.sites.filter(func(q: Dictionary) -> bool: return q.type in ["store", "landing", "harbour", "markethall"] and q.built >= 1.0)
 	return _free(village.door(stores[rng.randi() % stores.size()]), 1.6) if stores else _free(Village.FIRE + Vector2(3.8, 2.6), 1.2)
 
 

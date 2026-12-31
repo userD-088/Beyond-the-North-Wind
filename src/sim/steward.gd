@@ -150,7 +150,7 @@ static func _facing(v: Village, type: String, c: Vector2i) -> int:
 static func wooded(v: Village, type: String) -> Vector2:
 	var most := 0
 	var best := Village.FIRE + Vector2(0, 1)
-	var far := 1 if v.year() == 0 else 2      # the forest draws back over the years
+	var far := mini(1 + ceili(v.year() / 4.0), 3)      # the forest draws back over the years
 	for y in range(-8, 27 * far, 3 * far):
 		for x in range(-33 * far, 34 * far, 3 * far):
 			var c := Land.cell(Village.FIRE) + Vector2i(x, y)

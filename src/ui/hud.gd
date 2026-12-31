@@ -4,8 +4,10 @@ class_name Hud extends CanvasLayer
 ## Goods in the row at the top, as far as the town knows them. "food" is everything that can be eaten.
 const CHIPS := ["wood", "planks", "food", "fur", "clothes", "mead", "tools", "iron", "silver", "spear"]
 const TABS := {"home": "house", "food": "bread", "wood": "axe", "craft": "linen", "metal": "iron", "trade": "silver", "war": "shield", "great": "greathall"}
-## The large pages with their pictures; F1 to F4 open the most important ones.
-const PAGES := {"goals": "banner", "learn": "idea", "thing": "thing", "gods": "idol", "talk": "horn", "realm": "map", "stores": "store"}
+## The large pages with their pictures; F1 to F4 and F6 open the most important ones. Only a prince holds court.
+const PAGES := {"goals": "banner", "learn": "idea", "thing": "thing", "court": "highfort", "gods": "idol", "talk": "horn", "realm": "map", "stores": "store"}
+## What each kind of warrior is known by.
+const ARMS := {"ram": "ram", "mailed": "mail", "lancer": "lamellar", "guard": "armour", "horsebow": "hornbow", "horseman": "horse", "axeman": "axe", "shield": "shield", "spear": "spear", "bow": "bow", "archer": "tower"}
 
 var play: Play
 var village: Village
@@ -13,8 +15,9 @@ var realm: Realm
 var advice_key := ""
 
 var _root := Control.new()
-var _live := {"top": [], "bar": [], "site": [], "work": [], "war": []}   # panel -> [[control, what keeps it up to date], ...]
+var _live := {"top": [], "bar": [], "site": [], "work": [], "war": [], "places": []}   # panel -> [[control, what keeps it up to date], ...]
 var _news := VBoxContainer.new()
+var _places := VBoxContainer.new()    # the towns of the realm
 var _tab := "wood"
 var _tabs := HBoxContainer.new()
 var _signs := HBoxContainer.new()     # the large pages
@@ -300,6 +303,7 @@ func _make_pages() -> void:
 			b.add_theme_stylebox_override(state[0], Look.skin(state[1], [1, 1, 1, 1], [0, 0, 0, 0], [11, 16, 11, 12]))
 		_signs.add_child(_keep("top", b, func(c: Button) -> void:
 			var calls := _calls(page)
+			c.visible = page != "court" or realm.age >= 3
 			c.set_meta("calls", calls)
 			c.tooltip_text = tr("page." + page) + "\n" + _wrap(tr("page.%s.d" % page)) + ("\n" + tr("page.%s.calls" % page) if calls else "")))
 	_root.add_child(_signs)
@@ -323,12 +327,13 @@ func _calls(page: String) -> bool:
 		"thing": return realm.why_no_vote() == "" and realm.laws.size() < realm.law_slots()
 		"talk": return not realm.demand.is_empty()
 		"realm": return realm.reached() != ""
+		"court": return realm.age >= 3 and (not realm.court.request.is_empty() or realm.known.has("court_offices") and realm.court.offices.size() < Data.court.offices.size())
 	return false
 
 
-## Somebody wants an answer.
+## Somebody wants an answer. Whoever only asks for a favour waits in the hall.
 func ask() -> void:
-	if play.menu == null and not village.battle.raiding():
+	if play.menu == null and not village.battle.raiding() and not realm.demand.is_empty():
 		play.open_page("talk")
 
 
@@ -349,22 +354,28 @@ func _make_left() -> void:
 	_work.hide()
 	_work.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(_work)
-	var places := VBoxContainer.new()
-	places.add_theme_constant_override("separation", 4)
-	places.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
-	for i in realm.towns.size():
-		var t := realm.towns[i]
+	_places.add_theme_constant_override("separation", 4)
+	_places.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	column.add_child(_places)
+
+
+## The towns of the realm at the edge, each with a click away. Made anew whenever one is founded, joins or leaves.
+func _fill_places() -> void:
+	_live.places.clear()
+	for c in _places.get_children():
+		_places.remove_child(c)
+		c.queue_free()
+	for t in realm.towns:
 		var b := Look.button("", func() -> void: realm.visit_town(t.plot))
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		places.add_child(_keep("top", b, func(c: Button) -> void:
+		_places.add_child(_keep("places", b, func(c: Button) -> void:
 			c.set_pressed_no_signal(t == village)
 			c.text = "%s  %d" % [tr("town." + t.plot), t.families]
 			c.icon = load("res://assets/icons/family.png")
 			c.add_theme_constant_override("icon_max_width", 26)
 			c.add_theme_color_override("font_color", Look.ALARM if t.battle.raiding() or t.want.values().any(func(w: float) -> bool: return w > 0.0) else Look.CREAM)))
-	places.visible = realm.towns.size() > 1 and not village.camp
-	column.add_child(places)
+	_places.visible = realm.towns.size() > 1 and not village.camp
 
 
 func _follow_advice() -> void:
@@ -492,7 +503,7 @@ func _fill_bar() -> void:
 	for t: String in types:
 		var wall := Village.is_wall(t)
 		var price := _first_price(t).duplicate()
-		if wall:
+		if wall and not Data.buildings[t].has("trap"):
 			for good: String in price:
 				price[good] *= 2      # it is laid by the metre, one cell is two
 		_keep("bar", _tile(t, price, func() -> void: play.take_building(t)), func(c: Button) -> void:
@@ -632,6 +643,8 @@ func refresh() -> void:
 		_work_shape = shape
 		_fill_work()
 	_refresh_war()
+	if _places.get_child_count() != realm.towns.size():
+		_fill_places()
 	var bar := _tab + " ".join(_types(_tab).map(func(t: String) -> String: return t + str(village.unlocked(t))))
 	if bar != _bar_shape and not village.camp:
 		_bar_shape = bar
@@ -660,6 +673,10 @@ func refresh() -> void:
 		facts = {"type": tr("b." + what), "about": _unwrapped(what), "lack": goods_text(lack), "n": Data.buildings[what].get("crew", 1)}
 	if a.has("town"):
 		facts = {"town": tr("town." + a.town)}
+	if a.has("of"):
+		facts = {"name": tr(Realm.called(a.of) if Data.peoples.has(a.of) or Data.tribes.has(a.of) else ("place." if Data.places.has(a.of) else "town.") + a.of)}
+	if a.has("good"):
+		facts.good = tr("good." + a.good)
 	_advice_text.text = Game.say("advice." + a.key, facts)
 
 
@@ -710,7 +727,7 @@ func show_site() -> void:
 		if def.has("stages"):
 			box.add_child(_stage_row(s, def))
 		elif def.has("crops") and def.crops.size() > 1:
-			box.add_child(_choices(s, "crop", def.crops.keys(), func(good: String) -> String: return tr("good." + good) + "\n" + Game.say("site.crop", {"n": int(def.crops[good] * s.soil * village.skill(s.type))})))
+			box.add_child(_choices(s, "crop", village.crops_of(s.type), func(good: String) -> String: return tr("good." + good) + "\n" + Game.say("site.crop", {"n": int(def.crops[good] * s.soil * village.skill(s.type))})))
 			box.add_child(_keep("site", Look.label("", 17, Look.DIM), func(l: Label) -> void: l.text = Game.say("site.soil", {"n": int(s.soil * 100)})))
 		elif def.has("recipes") and not def.recipes.is_empty():
 			box.add_child(_recipes(s, def))
@@ -726,8 +743,9 @@ func show_site() -> void:
 		_add_annexes(box, s)
 		if def.has("forest"):
 			box.add_child(Look.button(tr("site.move"), func() -> void: play.move_building(s)))
-		for link: Array in [["thing", "thing"], ["idol", "gods"], ["temple", "gods"], ["store", "stores"], ["landing", "stores"], ["market", "stores"], ["markethall", "stores"]]:
-			if link[0] == s.type:
+		for link: Array in [["thing", "thing"], ["idol", "gods"], ["temple", "gods"], ["store", "stores"], ["landing", "stores"], ["market", "stores"], ["markethall", "stores"], ["harbour", "stores"],
+				["shipyard", "realm"], ["chancery", "realm"], ["tollhouse", "talk"], ["highfort", "court"], ["boyarcourt", "court"]]:
+			if link[0] == s.type and (link[1] != "court" or realm.age >= 3):
 				box.add_child(Look.button(tr("page." + link[1]), func() -> void: play.open_page(link[1])))
 		box.add_child(_keep("site", Look.button("", func() -> void:
 			village.demolish(s)
@@ -935,10 +953,10 @@ func _status(s: Dictionary) -> String:
 	if s.has("fire"):
 		return tr("site.fire_on" if s.fire >= 1.0 else ("site.fire_low" if s.fire > 0.0 else ("site.fire_out" if village._lived_in(s) else "site.empty_house")))
 	match s.type:
-		"landing":
+		"landing", "harbour":
 			return tr("site.landing_now" if village.trader_docked() else ("site.landing_wait" if village.trader_time() > -INF and village.trader_time() < float(Data.rules.trader.sails_seconds) else "site.landing_past"))
-		"tower", "bastion":
-			return Game.say("site.tower", {"archers": def.archers})
+		"tower", "bastion", "highfort":
+			return Game.say("site.tower", {"archers": Village.posts_of(s)})
 		"store":
 			return tr("site.store")
 	if not def.has("work"):
@@ -1052,6 +1070,8 @@ func _fill_muster() -> void:
 			refresh())
 		b.toggle_mode = true
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.icon = load("res://assets/icons/%s.png" % ARMS[kind])
+		b.add_theme_constant_override("icon_max_width", 28)
 		box.add_child(_keep("war", b, func(c: Button) -> void:
 			var n: int = village.levy().get(kind, 0)
 			c.visible = n > 0
@@ -1087,6 +1107,8 @@ func _fill_war(bands: Array[Dictionary]) -> void:
 			Sound.ui("order"), _wrap(tr("war.captain.d"))))
 	if not village.battle.raiding() and not village.camp:
 		orders.add_child(Look.button(tr("war.dismiss"), play.dismiss, _wrap(tr("war.dismiss.d"))))
+	elif village.raid.get("way", "") == "fort":
+		orders.add_child(Look.button(tr("field.withdraw"), func() -> void: village.battle.finish(false), _wrap(tr("field.withdraw.d"))))
 	box.add_child(orders)
 	_war.add_child(box)
 
@@ -1099,7 +1121,7 @@ func _band_card(b: Dictionary) -> Control:
 				return now
 		return {}
 	var title := tr("war." + b.kind) if b.n == 0 else Game.say("war.group", {"n": b.n})
-	var head := Look.row([Look.label(title, 19, Look.ALARM if foe else Look.HONEY, true), _gap(), _keep("war", Look.label("", 18), func(l: Label) -> void:
+	var head := Look.row([Look.icon(ARMS.get(b.kind, "horn"), 26), Look.label(title, 19, Look.ALARM if foe else Look.HONEY, true), _gap(), _keep("war", Look.label("", 18), func(l: Label) -> void:
 		var now: Dictionary = find.call()
 		if not now.is_empty():
 			var fleeing: bool = village.battle.phase == "flee" if foe else village.battle.rally > 0.0 and b.kind != "archer"

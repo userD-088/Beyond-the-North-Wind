@@ -58,6 +58,7 @@ var land: Land
 var fighters: Array[Fighter] = []
 var rng := RandomNumberGenerator.new()
 var strength := {"men": 0, "foes": 0}   # heads when courage was last counted
+var came := {}                          # kind of foe -> how many there were at first
 var phase := ""        # what the foes are up to: "", sail, ride, camp, gather, charge, flee, leave, or hold in their own fort
 var clock := 0.0       # seconds in this phase
 var raging := 0.0      # seconds since the foes came near
@@ -145,6 +146,7 @@ func enlist(kind: String, pos: Vector2, post := -1) -> Fighter:
 	fighters.append(f)
 	if f.theirs:
 		_foes.append(f)
+		came[kind] = came.get(kind, 0) + 1
 		if post < 0:
 			strength.foes += 1
 	else:
@@ -197,6 +199,7 @@ func raid(r: Dictionary) -> void:
 
 
 func _arrive(r: Dictionary) -> void:
+	came = {}
 	var list: Array[String] = []
 	for kind: String in r.band:
 		for i in roundi(r.band[kind] * (float(Data.rules.raid.cozy_share) if village.cozy else 1.0)):
@@ -892,13 +895,14 @@ func save() -> Dictionary:
 		for key: String in Fighter.SAVED:
 			d[key] = f.get(key)
 		list.append(d)
-	return {"fighters": list, "strength": strength, "phase": phase, "clock": clock, "raging": raging,
+	return {"fighters": list, "strength": strength, "came": came, "phase": phase, "clock": clock, "raging": raging,
 		"target": target, "prizes": prizes, "gate": gate, "rally": rally, "next_id": next_id, "rng": rng.state}
 
 
 func restore(d: Dictionary) -> void:
 	for key: String in ["strength", "phase", "clock", "raging", "target", "prizes", "gate", "rally", "next_id"]:
 		set(key, d[key])
+	came = d.get("came", {})
 	rng.state = d.rng
 	for entry_of: Dictionary in d.fighters:
 		var f := Fighter.new()

@@ -49,6 +49,14 @@ func give(plot: String, good: String) -> bool:
 	return true
 
 
+## What they would like best of what can be spared, "" if nothing or if this season's gift is already on its way.
+func gift_for(plot: String) -> String:
+	if tribes[plot].gift == realm.season_count():
+		return ""
+	var can: Array = folk(plot).likes.filter(func(good: String) -> bool: return realm.home().stock[good] >= realm.gift_cost(good) + 4)
+	return can[0] if not can.is_empty() else ""
+
+
 func why_no_treaty(plot: String) -> String:
 	if not realm.known.has("envoys"):
 		return "why.tribe.envoys"
@@ -324,6 +332,21 @@ func price(good: String) -> float:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash([realm.home().land.rng_seed, realm.year(), good])
 	return float(Data.goods[good].worth) * float(Data.rules.voyage.margin) * dice.randf_range(Data.rules.voyage.prices[0], Data.rules.voyage.prices[1]) * (1.0 + realm.power("trade"))
+
+
+## What can be spared at home and brings the most down there.
+func good_cargo() -> Dictionary:
+	var stock := realm.home().stock
+	var cargo := {}
+	var left := hold()
+	var list: Array = Data.rules.voyage.wants.filter(func(good: String) -> bool: return stock[good] > 10)
+	list.sort_custom(func(a: String, b: String) -> bool: return price(a) > price(b))
+	for good: String in list:
+		var n := mini(stock[good] - 10, left)
+		if n > 0:
+			cargo[good] = n
+			left -= n
+	return cargo
 
 
 func why_no_voyage() -> String:

@@ -400,6 +400,16 @@ func why_no_gift(people: String) -> String:
 	return "talk.season" if pacts.get(people, {}).get("gift", -1) == season_count() else ""
 
 
+## What we have to give them: what they like first, then other fine things.
+func gifts(who: String) -> Array:
+	var v := home()
+	var goods: Array = (Data.peoples[who] if Data.peoples.has(who) else Abroad.folk(who)).likes.filter(func(g: String) -> bool: return v.stock[g] >= gift_cost(g))
+	for g: String in ["honey", "fur", "mead", "linen", "silver", "comb", "jewel", "amber", "coat"]:
+		if g not in goods and v.stock[g] >= gift_cost(g) and goods.size() < 4:
+			goods.append(g)
+	return goods
+
+
 func give(people: String, good: String) -> bool:
 	var v := home()
 	if why_no_gift(people) != "" or v.stock[good] < gift_cost(good):
@@ -487,11 +497,17 @@ func _merchants(t: Village) -> Array:
 	return list
 
 
-## What the merchants of a people have on board this time.
-func _wares(t: Village, people: String) -> Dictionary:
+## What the merchants of a people deal in, and how much of it a ship holds.
+func sells(people: String) -> Dictionary:
 	var has: Dictionary = Data.peoples[people].sells.duplicate()
 	if age >= LAST_AGE:
 		has.merge(Data.peoples[people].get("later", {}))
+	return has
+
+
+## What they have on board this time.
+func _wares(t: Village, people: String) -> Dictionary:
+	var has := sells(people)
 	for good: String in has:
 		has[good] = ceili(int(has[good]) * rng.randf_range(0.7, 1.2) * (1.0 + t.gifts.get("trade", 0.0)))
 	return has

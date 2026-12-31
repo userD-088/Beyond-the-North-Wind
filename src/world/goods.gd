@@ -314,7 +314,7 @@ static func draw(k: Kit, what: String) -> bool:
 			for e: Array in [[0.0, 0.0, 1.0], [-0.2, 0.1, 0.65], [0.22, 0.05, 0.7]]:
 				k.lathe(Vector3(e[0], 0.15, e[1]), [Vector2(0.10, 0) * e[2], Vector2(0.26, 0.28) * e[2], Vector2(0.16, 0.66) * e[2], Vector2(0.0, 1.12) * e[2]], Color(1.0, 0.55, 0.14), Kit.Stuff.EMBER, 11)
 		_:
-			return false
+			return Treasures.draw(k, what)
 	return true
 
 

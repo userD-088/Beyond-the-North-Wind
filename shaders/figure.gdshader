@@ -14,6 +14,7 @@ varying vec3 way;
 varying vec3 tint;
 varying vec3 second;
 varying flat int what;
+varying flat int armour;       // 1 rings, 2 plates
 varying float open;
 varying float dim;
 varying float lies;
@@ -23,6 +24,7 @@ const int COAT = 1, SKIN = 7, FUR = 15, FLAME = 30;
 void vertex() {
 	int piece = int(CUSTOM0.a * 255.0 + 0.5);
 	what = int(CUSTOM1.a * 255.0 + 0.5);
+	armour = person ? (int(INSTANCE_CUSTOM.y + 0.5) >> 21) & 3 : 0;
 	open = CUSTOM1.b;
 	at = VERTEX;
 	way = NORMAL;
@@ -72,6 +74,23 @@ void fragment() {
 		rough = 0.55;
 		SSS_STRENGTH = 0.0;
 		BACKLIGHT = vec3(0.10, 0.03, 0.02);
+	} else if (armour > 0 && place == COAT && at.y > (armour == 1 ? 0.64 : 0.78) && abs(at.x) < 0.46) {      // iron over the coat, down to elbows and thighs
+		vec2 q = (abs(way.z) > abs(way.x) ? at.xy : at.zy) / (armour == 1 ? vec2(0.017, 0.013) : vec2(0.030, 0.052));
+		float row = floor(q.y);
+		vec2 f = fract(vec2(q.x + 0.5 * mod(row, 2.0), q.y));
+		float seen = clamp(1.4 - max(fwidth(q.x), fwidth(q.y)) * 1.6, 0.0, 1.0);       // from afar only the shimmer is left
+		if (armour == 1) {
+			float ring = smoothstep(0.20, 0.06, abs(length(f - 0.5) - 0.34));
+			c = vec3(0.30, 0.31, 0.33) * mix(0.62, mix(0.16, 1.15, ring), seen);
+		} else {
+			float gap = smoothstep(0.0, 0.10, f.x) * smoothstep(1.0, 0.90, f.x) * smoothstep(0.0, 0.10, f.y);
+			float lace = smoothstep(0.16, 0.10, length((f - vec2(0.5, 0.80)) * vec2(1.0, 1.7)));
+			c = mix(vec3(0.42, 0.37, 0.29) * mix(0.72, (0.55 + 0.6 * f.y) * mix(0.18, 1.0, gap), seen), linear(second) * 0.8, lace * seen);
+			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(0.0, (f.y - 0.5) * 0.7 * seen, 0.0, 0.0)).xyz);
+		}
+		c *= mix(0.80, 1.16, cloud);
+		METALLIC = 0.75;
+		rough = 0.40;
 	} else {
 		vec3 blend = pow(abs(normalize(way)), vec3(4.0));
 		blend /= blend.x + blend.y + blend.z;

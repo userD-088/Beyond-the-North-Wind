@@ -4,7 +4,6 @@ class_name Play extends Node3D
 enum Tool { NONE, BUILD, PULL, CHOP, ADD }
 
 const STEP := 0.1
-const HEIGHTS := {"house": 7.5, "tower": 12.0, "field": 1.2, "landing": 3.0, "pier": 3.5}   # how tall buildings are for the mouse
 const FIRE_SITE := {"id": -1, "type": "hearth"}
 
 var realm: Realm
@@ -84,7 +83,9 @@ func _ready() -> void:
 		eye.go(Village.FIRE, 70.0)
 		var card := "field.storm" if village.raid.get("way", "") == "fort" else "field.begin"
 		hud.card.call_deferred(card, card + ".d")
-	if not realm.demand.is_empty():
+	if realm.abroad.fate != "" and not village.camp:
+		open_page.call_deferred("fate")
+	elif not realm.demand.is_empty():
 		hud.ask.call_deferred()
 	if village.time == 0.0:
 		_autosave = 0
@@ -300,6 +301,7 @@ func _key(e: InputEventKey) -> void:
 		KEY_G: muster() if not village.under_arms() else dismiss()
 		KEY_F5: save(Menu.default_name(realm))
 		KEY_F1, KEY_F2, KEY_F3, KEY_F4: open_page(["learn", "thing", "talk", "realm"][e.keycode - KEY_F1])
+		KEY_F6 when realm.age >= 3: open_page("court")
 		KEY_F9:
 			var list := Game.list_saves()
 			if not list.is_empty():
@@ -453,7 +455,7 @@ func _site_at(mouse: Vector2) -> Dictionary:
 	for s in village.sites:
 		var a := Village.area(s)
 		var low := Vector2(a.position) * Land.CELL + Land.CORNER
-		var room := AABB(Vector3(low.x, village.land.ground(Village.middle(s)).y - 0.5, low.y), Vector3(a.size.x * Land.CELL, HEIGHTS.get(s.type, 5.5), a.size.y * Land.CELL)).grow(-0.3)
+		var room := AABB(Vector3(low.x, village.land.ground(Village.middle(s)).y - 0.5, low.y), Vector3(a.size.x * Land.CELL, world.height_of(s), a.size.y * Land.CELL)).grow(-0.3)
 		var hit: Variant = room.intersects_ray(from, ray)
 		if hit != null and from.distance_to(hit) < near:
 			near = from.distance_to(hit)
@@ -486,8 +488,10 @@ static func trail(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 ## The pieces that can really be set between where the button went down and here.
 func _planned_fence(at: Vector2) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
+	var cost := Village.price(type)
+	var most: int = cost.keys().map(func(good: String) -> int: return village.stock[good] / int(cost[good])).min()
 	for c in trail(Land.cell(_left_ground), Land.cell(at)):
-		if cells.size() < village.stock.wood / int(Data.buildings[type].cost.wood) and village.why_not(type, c, 0) == "":
+		if cells.size() < most and village.why_not(type, c, 0) == "":
 			cells.append(c)
 	return cells
 
@@ -507,7 +511,10 @@ func _show_hand(mouse: Vector2) -> void:
 			var why := village.why_not(type, Land.cell(at), 0) if not _left else ""
 			for c in trail(Land.cell(_left_ground), Land.cell(at)) if _left else cells:
 				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.GREEN if why == "" and c in cells else Look.ALARM)
-			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "what": tr("b." + type), "cost": cells.size() * int(Data.buildings[type].cost.wood)}), why == "")
+			var cost := Village.price(type).duplicate()
+			for good: String in cost:
+				cost[good] *= cells.size()
+			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "what": tr("b." + type), "cost": Hud.goods_text(cost)}), why == "")
 		Tool.BUILD:
 			_show_ghost(at)
 		Tool.ADD:
@@ -630,8 +637,8 @@ func dismiss() -> void:
 func _new_groups() -> void:
 	selected.assign(village.battle.men())
 	groups = {}
-	# foot, bows and horses each march on their own
-	for kinds: Array in [["spear", "shield"], ["guard"], ["bow"], ["horseman"]]:
+	# foot, bows, horses and rams each march on their own
+	for kinds: Array in [["spear", "shield", "axeman"], ["guard", "mailed"], ["bow"], ["horseman", "lancer"], ["horsebow"], ["ram"]]:
 		var men: Array[Battle.Fighter] = selected.filter(func(f: Battle.Fighter) -> bool: return f.kind in kinds)
 		if not men.is_empty():
 			groups[groups.size() + 1] = _store(men)
@@ -660,10 +667,10 @@ func bands() -> Array[Dictionary]:
 	var watch := battle.alive("archer")
 	if not watch.is_empty():
 		list.append(_band("archer", 0, watch, watch.size(), 1.0))
-	for kind: String in ["rider", "bowrider", "raider"]:
+	for kind: String in Data.units.keys().filter(func(k: String) -> bool: return Data.units[k] is Dictionary and Data.units[k].has("foe")):
 		var foes := battle.alive(kind)
 		if not foes.is_empty():
-			list.append(_band(kind, 0, foes, int(village.raid.get("band", {}).get(kind, foes.size())), battle.courage(true)))
+			list.append(_band(kind, 0, foes, battle.came.get(kind, foes.size()), battle.courage(true)))
 	return list
 
 
@@ -759,7 +766,8 @@ func retreat() -> void:
 
 func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 	hud.tell("news." + key, args, at, key.get_slice(".", 0) in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied", "learned", "feast", "dance", "law_passed", "offered", "patron",
-		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "reached", "great_stage", "settlers_leave", "explorers_leave"])
+		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "reached", "great_stage", "settlers_leave", "explorers_leave", "treaty", "joined", "appointed", "steward_sent", "request", "granted",
+		"journey_leaves", "journey_home", "voyage_leaves", "voyage_there", "voyage_home", "rapids_paid", "rapids_won"] or key in ["fate.settle", "fate.grow", "fate.tribute"])
 	match key:
 		"alarm.ice", "alarm.land", "alarm.ship", "alarm.siege", "camp", "riders":
 			set_speed(0.5 if village.cozy and key == "riders" else 1.0)
@@ -782,8 +790,10 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 			selected.clear()
 			Sound.ui("gusli" if key == "raid_won" else "drum")
 			hud.card("news." + key, "", args)
-		"newcomers", "trader_docks", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3": Sound.ui("gusli")
-		"scouts.ice", "scouts.land", "scouts.ship", "scouts.siege", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost": Sound.ui("drum")
+		"newcomers", "trader_docks", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3", "treaty", "joined", "journey_home", "voyage_home", "rapids_won": Sound.ui("gusli")
+		"scouts.ice", "scouts.land", "scouts.ship", "scouts.siege", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost", "court_grumbles", "tribe_free", "rapids", "rapids_lost": Sound.ui("drum")
+		"request", "journey_leaves", "voyage_leaves": Sound.ui("horn")
+		_ when key.begins_with("rise."): Sound.ui("drum")
 		"frozen": Sound.ui("ice")
 	hud.refresh()
 

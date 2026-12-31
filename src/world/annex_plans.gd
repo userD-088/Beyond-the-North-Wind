@@ -5,12 +5,15 @@ class_name AnnexPlans extends RefCounted
 const C := preload("res://src/world/carpenter.gd")
 const V := preload("res://src/world/village_plans.gd")
 const F := preload("res://src/world/fort_plans.gd")
+const P := preload("res://src/world/prince_plans.gd")
+const G := preload("res://src/world/great_plans.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 
 static var PLANS := {
 	"wing": wing, "woodshed": woodshed, "patch": patch, "pen": pen, "hives": hives, "bench": bench, "pantry": pantry, "aisle": aisle, "turret": turret,
+	"gallery": gallery, "treasury": treasury, "guesthouse": guesthouse, "fort_wing": fort_wing, "fort_hall": fort_hall, "fort_tower": fort_tower,
 	"gable_deer": gable.bind("deer"), "gable_crane": gable.bind("crane"), "gable_horse": gable.bind("horse"), "gable_cock": gable.bind("cock"), "gable_owl": gable.bind("owl")}
 ## What lies on the second bench, by workshop.
 const WARES := {"weaver": "yarn", "tailor": "cloth", "tanner": "pelt", "furrier": "pelt", "smokehouse": "fish", "potter": "pots", "bakery": "bread", "brewery": "barrels", "cooper": "barrels", "smithy": "iron", "armourer": "iron", "goldsmith": "iron", "bloomery": "iron"}
@@ -27,15 +30,15 @@ static func draw(k: Kit, type: String, body: Dictionary, id: String, at: String)
 	w.second = body.get("second", Kit.TURQUOISE)
 	var frame := body.at as Transform3D
 	match at:
-		"left":
+		"left", "left_corner":
 			frame = C.turned(Vector3(g.position.x, 0, g.get_center().y), -PI / 2)
 			w.merge({"out": g.position.x + half.x + grow, "long": g.size.y, "fore": 1.0}, true)
-		"right":
+		"right", "right_corner":
 			frame = C.turned(Vector3(g.end.x, 0, g.get_center().y), PI / 2)
 			w.merge({"out": half.x + grow - g.end.x, "long": g.size.y, "fore": -1.0}, true)
-		"back":
+		"back", "back_left", "back_right":
 			frame = C.turned(Vector3(g.get_center().x, 0, g.position.y), PI)
-			w.merge({"out": g.position.y + half.y + grow, "long": g.size.x, "fore": 0.0}, true)
+			w.merge({"out": g.position.y + half.y + grow, "long": g.size.x, "fore": {"back": 0.0, "back_left": 1.0, "back_right": -1.0}[at]}, true)
 	k.inside(frame, func() -> void: PLANS[id].call(k, w))
 
 
@@ -216,6 +219,116 @@ static func turret(k: Kit, w: Dictionary) -> void:
 	k.inside(C.turned(Vector3(w.fore * (w.long * 0.5 - r), 0, w.out - r - 0.9)), func() -> void:
 		F.roundel(k, r, tall * 0.55, tall * 0.55 + 2.3, tall * 1.22, w.paint, w.second)
 		k.mark("top", Vector3(0, tall * 0.55, r + 0.35)))
+
+
+## Rooms and walks hung on to the side of a tall house, with a stair up to them.
+static func gallery(k: Kit, w: Dictionary) -> void:
+	var deep := clampf(w.out - 1.5, 1.6, 2.4)
+	var l: float = w.long - 0.5
+	var floor: float = w.base + w.get("each", 2.5)
+	for i in 4:
+		var x := lerpf(-l * 0.5 + 0.2, l * 0.5 - 0.2, i / 3.0)
+		k.beam(Vector3(x, -0.4, deep - 0.15), Vector3(x, floor, deep - 0.15), 0.15, k.tint(Kit.LOGWOOD), 8)
+		k.beam(Vector3(x, floor - 0.8, deep - 0.15), Vector3(x, floor - 0.05, deep - 0.75), 0.07, Kit.DARK, 6)
+	k.box(Vector3(0, floor, deep * 0.5), Vector3(l + 0.2, 0.16, deep + 0.2), Kit.DARK, Kit.Stuff.BOARDS)
+	k.inside(C.turned(Vector3(0, floor + 0.08, deep * 0.5 - 0.1)), func() -> void:       # the rooms
+		C.walls(k, l - 0.4, deep - 0.4, 2.3, 0.0, w.logs, 0.15)
+		var n := maxi(int(l / 1.7), 2)
+		for i in n:
+			C.window(k, Vector3((i - (n - 1) * 0.5) * (l - 0.8) / n, 1.30, deep * 0.5 - 0.03), w.second if i % 2 else w.paint, 0.52, 0.70, false)
+		C.lean_to(k, Vector3(-l * 0.5 - 0.3, 2.16, deep * 0.5 + 0.55), Vector3(l * 0.5 + 0.3, 2.16, deep * 0.5 + 0.55), Vector3(0, 1.55, -deep - 0.45))
+		k.frieze(Vector3(-l * 0.5 - 0.3, 2.10, deep * 0.5 + 0.58), Vector3(l * 0.5 + 0.3, 2.10, deep * 0.5 + 0.58), 0.28, Z, w.paint, 2))
+	k.frieze(Vector3(-l * 0.5, floor + 0.05, deep + 0.06), Vector3(l * 0.5, floor + 0.05, deep + 0.06), 0.36, Z, w.paint, 1)
+	P.stairway(k, -w.fore * l * 0.42, w.fore * l * 0.36, floor, deep - 0.05, w.second, w.paint)
+	C.woodpile(k, Vector3(-l * 0.5 + 0.3, 0, 0.65), int((l - 0.9) / 0.25), 5, 0.9)
+
+
+## Stone walls, a small barred window and a door with more iron than wood.
+static func treasury(k: Kit, w: Dictionary) -> void:
+	var d := clampf(w.out - 1.1, 2.6, 3.6)
+	var l := minf(w.long - 0.8, 4.4)
+	k.inside(C.turned(Vector3(0, 0, d * 0.5 + 0.1)), func() -> void:
+		C.plinth(k, l + 0.5, d + 0.4, 0.5)
+		k.box(Vector3(0, 1.75, 0), Vector3(l, 2.7, d), Kit.STONE, Kit.Stuff.WALL)
+		for s: float in [-1.0, 1.0]:       # props of stone at the corners
+			k.box(Vector3(s * l * 0.5, 1.2, d * 0.5), Vector3(0.55, 2.2, 0.55), Kit.STONE * 0.9, Kit.Stuff.WALL)
+			k.box(Vector3(s * l * 0.28, 2.2, d * 0.5 + 0.02), Vector3(0.44, 0.44, 0.06), Color(0.05, 0.04, 0.04))
+			for i in 3:
+				k.beam(Vector3(s * l * 0.28 - 0.12 + i * 0.12, 1.95, d * 0.5 + 0.07), Vector3(s * l * 0.28 - 0.12 + i * 0.12, 2.45, d * 0.5 + 0.07), 0.022, Kit.IRON, 5, Kit.Stuff.IRON)
+		C.door(k, Vector3(0, 0.5, d * 0.5 + 0.02), Kit.IRON * 1.5, 1.0, 1.7, w.second)
+		for y: float in [0.8, 1.15, 1.5, 1.85]:
+			k.box(Vector3(0, y, d * 0.5 + 0.10), Vector3(0.98, 0.07, 0.03), Kit.IRON, Kit.Stuff.IRON)
+		P.lock(k, Vector3(0.28, 1.12, d * 0.5 + 0.12), 0.6)
+		C.steps(k, Vector3(0, 0, d * 0.5 + 0.15), 1.4, 0.5)
+		k.inside(C.turned(Vector3.ZERO, PI / 2), func() -> void:
+			var line := C.saddle(k, d * 0.5 + 0.55, 2.85, 5.0, -l * 0.5 - 0.4, l * 0.5 + 0.4, Kit.SHINGLE, Kit.Stuff.SCALE)
+			for turn: float in [0.0, PI]:
+				k.inside(C.turned(Vector3.ZERO, turn), func() -> void:
+					C.gable(k, d * 0.5, 3.05, 4.8, l * 0.5 - 0.1, 1.0, w.logs, 0.15)
+					C.trim(k, line, l * 0.5 + 0.44, w.paint, 1, 0.24, 0)
+					C.finial(k, Vector3(0, 5.05, l * 0.5 + 0.4), "owl", 0.62, w.second)))
+		k.mark("glow", Vector3(0, 1.8, d * 0.5 + 1.8), [6.0, 1.2]))
+
+
+## A long low house beside the hall: a door for every guest and a walk before them.
+static func guesthouse(k: Kit, w: Dictionary) -> void:
+	var d := clampf(w.out - 2.3, 3.0, 4.6)
+	var l := minf(w.long * 0.62, 17.0)
+	k.inside(C.turned(Vector3(-w.fore * 2.0, 0, d * 0.5 + 0.7), PI / 2 * w.fore), func() -> void:       # its gable looks where that of the hall does
+		P.storeys(k, d, l, 2, 8.8, {"paint": w.second, "second": w.paint, "logs": w.logs, "base": 0.5, "each": 2.3, "head": "crane", "size": 1.0, "strip": 1, "wide": 0.32, "over": 0.9, "hang": 0.7, "blind": [1, 3]})
+		P.painted(k, d * 0.5, 5.2, 7.9, l * 0.5, w.second, Kit.GOLD, 1)
+		for z: float in [-l * 0.28, l * 0.22]:
+			C.chimney(k, Vector3(0, 8.4, z), 0.8, w.paint))
+	k.inside(C.turned(Vector3(-w.fore * 2.0, 0, d + 0.88)), func() -> void:       # the long side looks away from the hall
+		var n := maxi(int(l / 3.4), 2)
+		for i in n:
+			var x := (i - (n - 1) * 0.5) * l / n
+			C.door(k, Vector3(x - 0.6, 0.5, 0), w.second if i % 2 else w.paint, 0.85, 1.65, w.paint if i % 2 else w.second)
+			C.window(k, Vector3(x + 0.75, 1.75, 0), w.paint, 0.5, 0.62, false)
+			C.window(k, Vector3(x, 4.1, 0), w.second, 0.5, 0.66, false)
+		k.box(Vector3(0, 0.42, 0.55), Vector3(l + 0.3, 0.12, 1.2), Kit.OLD, Kit.Stuff.BOARDS)
+		for i in n + 1:
+			C.post(k, Vector3((i - n * 0.5) * l / n, 0.45, 1.0), 2.25, w.paint, 0.09)
+		C.lean_to(k, Vector3(-l * 0.5 - 0.3, 2.62, 1.35), Vector3(l * 0.5 + 0.3, 2.62, 1.35), Vector3(0, 0.55, -1.30))
+		k.mark("glow", Vector3(0, 1.9, 2.2), [9.0, 1.5]))
+
+
+## Another hall along the side of the castle, as high as the others.
+static func fort_wing(k: Kit, w: Dictionary) -> void:
+	var d: float = w.out - 1.7
+	k.inside(C.turned(Vector3(-w.fore * 1.4, 0, d * 0.5 + 0.35), PI / 2 * w.fore), func() -> void:
+		P.storeys(k, d, 14.0, 4, 19.6, {"paint": w.second if w.fore > 0.0 else w.paint, "second": Kit.GOLD, "base": 1.4, "each": 2.9, "head": "horse" if w.fore > 0.0 else "deer", "size": 1.7, "strip": 3, "belt": 3, "wide": 0.46, "walks": [1, 3], "over": 1.3, "hang": 0.9, "comb": true, "blind": [3 if w.fore > 0.0 else 1]})
+		P.painted(k, d * 0.5, 13.3, 18.4, 7.0, Kit.OXBLOOD, Kit.GOLD, 2 if w.fore > 0.0 else 1)
+		P.side_dormers(k, d, 13.1, 19.6, [-4.4, 0.0, 4.4], w.paint, w.second)
+		C.door(k, Vector3(0, 1.4, 7.17), w.second, 1.2, 2.1, w.paint)
+		C.steps(k, Vector3(0, 0, 7.3), 1.9, 1.4)
+		for z: float in [-3.0, 2.4]:
+			C.chimney(k, Vector3(0, 19.0, z), 1.1, w.paint, 0.62)
+		k.mark("glow", Vector3(0, 3.4, 10.0), [10.0, 1.8]))
+
+
+## The great room for feasts behind the castle: high windows, a round end, two rows of posts.
+static func fort_hall(k: Kit, w: Dictionary) -> void:
+	var d: float = w.out - 2.4
+	k.inside(C.turned(Vector3(0, 0, d * 0.5)), func() -> void:
+		P.storeys(k, 9.6, d + 0.4, 2, 18.0, {"paint": Kit.OXBLOOD, "second": Kit.GOLD, "base": 1.4, "each": 4.2, "head": "deer", "size": 2.0, "strip": 2, "belt": 2, "wide": 0.56, "over": 1.4, "hang": 1.2, "back": 1.6, "comb": true, "blind": [0, 1, 2, 3]})
+		P.painted(k, 4.8, 9.9, 16.8, d * 0.5 + 0.2, Kit.OXBLOOD, Kit.GOLD, 0)
+		for s: float in [-1.0, 1.0]:
+			k.inside(C.turned(Vector3(s * 4.97, 0, 0), s * PI / 2), func() -> void:
+				for x: float in [-1.6, 1.6]:
+					C.window(k, Vector3(x, 5.6, 0), w.second, 1.0, 3.2, false))
+			C.window(k, Vector3(s * 3.4, 5.6, d * 0.5 + 0.37), w.second, 1.0, 3.2, false)
+			C.post(k, Vector3(s * 4.7, 0, d * 0.5 + 0.9), 9.4, w.second, 0.20))
+	k.inside(C.turned(Vector3(0, 0, w.out - 2.2)), func() -> void: F.roundel(k, 2.1, 6.4, 8.8, 15.8, w.second, Kit.GOLD, 0.9))
+	k.mark("glow", Vector3(0, 3.6, w.out + 1.4), [11.0, 1.8])
+
+
+## A strong tower where two walls of the castle meet.
+static func fort_tower(k: Kit, w: Dictionary) -> void:
+	k.inside(C.turned(Vector3(w.fore * (w.long * 0.5 - 1.5), 0, w.out - 2.9)), func() -> void:
+		F.roundel(k, 2.2, 13.0, 16.0, 27.0, w.paint, Kit.GOLD, 1.2)
+		C.drum(k, 8, 2.34, 6.4, 6.9, w.second, 0.14)
+		k.mark("top", Vector3(0, 13.1, 2.9)))
 
 
 ## The owner has the front carved: a tall beast on the ridge, flames along it, a second board and a painted sign.

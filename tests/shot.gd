@@ -136,7 +136,7 @@ func gallery() -> void:
 				World._dye(m, Models.paint(name, int(parts[0].trim_prefix(name)), Models.look(add)), Kit.PAINTS[(int(opts.paint) + i) % Kit.PAINTS.size()])
 		else:
 			var name: String = list[i].rstrip("0123456789")
-			var m := put(Models.building(name, int(list[i].trim_prefix(name)), opts.has("far")), "wood", at)
+			var m := put(Models.building(name, int(list[i].trim_prefix(name)), opts.has("far")), "wood", at + Vector3(0, 1.6 if Data.buildings.get(name, {}).get("shore", false) else 0.0, 0))
 			m.set_instance_shader_parameter("built", float(opts.get("built", "1")))
 			m.rotation.y = deg_to_rad(float(opts.get("turn", "0")))
 			if i < 1 or opts.has("count"):
@@ -222,6 +222,8 @@ func people() -> void:
 			[["man", a.STRIKE, h.AXE], ["man", a.STRIKE, h.HAMMER], ["woman", a.KNEAD, 0], ["woman", a.WORK, h.HOE], ["man", a.WORK, 0], ["man", a.CHEER, 0], ["woman", a.CHEER, 0], ["child", a.CHEER, 0], ["man", a.KNEEL, 0], ["woman", a.KNEEL, 0], ["man", a.WALK, h.SACK], ["man", a.RUN, 0]]],
 		"fighters": [[["warrior", a.STAND, h.SPEAR], ["warrior", a.WALK, h.SPEAR], ["warrior", a.RUN, h.SPEAR], ["warrior", a.STRIKE, h.SPEAR], ["warrior", a.BRACE, h.SPEAR], ["warrior", a.STRIKE, h.SWORD], ["man", a.SHOOT, h.BOW], ["man", a.STAND, h.BOW], ["stranger", a.STAND, h.SWORD], ["stranger", a.WALK, 0], ["warrior", a.FALLEN, 0]],
 			[["rider", a.STAND, 0], ["", 0, 0], ["rider", a.WALK, 0], ["", 0, 0], ["rider", a.RUN, 0], ["", 0, 0], ["rider", a.STRIKE, 0], ["", 0, 0], ["rider", a.RUN, h.BOW], ["", 0, 0], ["rider", a.RUN, h.NO_RIDER]]],
+		"princes": [[["mailed", a.STAND, h.SWORD], ["mailed", a.WALK, h.SWORD], ["mailed", a.STRIKE, h.SWORD], ["guard", a.STAND, h.BATTLE_AXE], ["guard", a.STRIKE, h.BATTLE_AXE], ["footman", a.STAND, h.SPEAR], ["footman", a.BRACE, h.SPEAR], ["tribesman", a.STAND, h.SPEAR], ["tribesman", a.RUN, h.SPEAR], ["tribesman", a.SHOOT, h.BOW], ["footman", a.WALK, 0]],
+			[["lancer", a.STAND, 0], ["", 0, 0], ["lancer", a.RUN, 0], ["", 0, 0], ["knight", a.STAND, 0], ["", 0, 0], ["knight", a.RUN, 0], ["", 0, 0], ["horseman", a.RUN, h.BOW], ["", 0, 0], ["knight", a.STRIKE, 0]]],
 		"beasts": [[["dog", a.STAND, 0], ["dog", a.WALK, 0], ["wolf", a.STAND, 0], ["wolf", a.RUN, 0], ["sheep", a.GRAZE, 0], ["sheep", a.STAND, 0], ["pig", a.WALK, 0], ["pig", a.GRAZE, 0], ["goose", a.WALK, 0], ["goose", a.GRAZE, 0], ["hen", a.WALK, 0], ["hen", a.GRAZE, 0]],
 			[["elk", a.WALK, h.COLLAR], ["", 0, 0], ["elk", a.GRAZE, 0], ["", 0, 0], ["cow", a.GRAZE, 0], ["", 0, 0], ["cow", a.STAND, 0], ["", 0, 0], ["crane", a.STAND, 0], ["crane", a.WALK, 0], ["crane", a.GRAZE, 0]]]}[opts.get("set", "folk")]
 	for z in rows.size():
@@ -268,7 +270,7 @@ func village() -> void:
 
 
 ## Things one looks at from the front; everything else is seen a little from above.
-const UPRIGHT := ["fish", "smoked", "fur", "hide", "clothes", "coat", "comb", "bow", "shield", "sword", "spear", "tools", "axe", "banner", "horn", "horse", "idea", "map", "loyalty", "fence", "family", "herbs", "candle"]
+const UPRIGHT := ["fish", "smoked", "fur", "hide", "clothes", "coat", "comb", "bow", "shield", "sword", "spear", "tools", "axe", "banner", "horn", "horse", "idea", "map", "loyalty", "fence", "family", "herbs", "candle", "ermine", "seal", "lock", "hornbow", "sabre", "mail", "lamellar", "horseshoe", "wine", "oil"]
 
 
 ## Renders the pictures for the buttons from the models of the game into assets/icons:  icons list=fish,bread part=0/4 w=480 h=480
@@ -303,13 +305,13 @@ func icons() -> void:
 		var name: String = names[n]
 		var things: Array[Node3D] = []
 		var box := AABB(Vector3(-0.8, 0.0, -0.4), Vector3(1.6, 1.75, 0.8))
-		if name in ["family", "horse"]:
+		if name in ["family", "horse", "elk"]:
 			var crowd := Crowd.new()
 			add_child(crowd)
 			crowd.begin(0.0)
-			if name == "horse":
-				crowd.add("horse", Vector3.ZERO, Vector2(1.0, 0.55), 0.3, Crowd.Act.WALK)
-				box = AABB(Vector3(-1.3, 0, -0.9), Vector3(2.6, 2.1, 1.8))
+			if name != "family":
+				crowd.add(name, Vector3.ZERO, Vector2(1.0, 0.55), 0.3, Crowd.Act.WALK, Crowd.Hand.COLLAR if name == "elk" else Crowd.Hand.NOTHING)
+				box = AABB(Vector3(-1.3, 0, -0.9), Vector3(2.6, 2.1 if name == "horse" else 2.9, 1.8))
 			else:
 				crowd.add("man", Vector3(-0.40, 0, 0), Vector2(0.25, 1), 0, 0, 0, 1)
 				crowd.add("woman", Vector3(0.36, 0, 0), Vector2(-0.25, 1), 0, 0, 0, 5)
@@ -324,7 +326,7 @@ func icons() -> void:
 				k.beam(Vector3.ZERO, Vector3(0, 0, 0.13), 0.53, Kit.TURQUOISE, 24, Kit.Stuff.PAINT)
 				Carpenter.finial(k, Vector3(0, -0.42, 0.18), beast, 0.62, Kit.GOLD)
 			var on: String = Data.annexes[name].on[0]
-			var shape := k.mesh() if beast != name else Models.annex(on, 0, "", name, Data.annexes[name].at[-1])
+			var shape := k.mesh() if beast != name else Models.annex(on, 1 if name == "turret" else 0, "", name, Data.annexes[name].at[-1])
 			var m := put(_above(shape if shape else Models.building(on, 2 if on == "house" else 0, false, "u")) if beast == name else shape, "wood", Vector3.ZERO)
 			things.append(m)
 			box = m.mesh.get_aabb()
@@ -346,11 +348,11 @@ func icons() -> void:
 			var m := put(Models.rampart() if name == "rampart" else (Models.building(name) if Data.buildings.get(name, {"shore": true}).get("shore", false) else _above(Models.building(name))), "wood", Vector3.ZERO)
 			things.append(m)
 			box = m.mesh.get_aabb()
-			if name == "rampart":       # three stretches of it
+			if name in ["rampart", "earthwall"]:       # three stretches of it
 				for x: float in [-2.0, 2.0]:
 					things.append(put(m.mesh, "wood", Vector3(x, 0, 0)))
-				box = AABB(Vector3(-2.6, 0, -1), Vector3(5.2, 3.4, 2))
-			elif name in ["pier", "landing", "boatyard", "shipyard"]:      # without the posts under water
+				box = AABB(Vector3(-2.6, 0, -1), Vector3(5.2, 3.4 if name == "rampart" else 2.2, 2))
+			elif Data.buildings.get(name, {}).get("shore", false):      # without the posts under water
 				box = box.intersection(AABB(Vector3(-20, -1.4, -20), Vector3(40, 40, 40)))
 			elif name == "orchard":
 				var green := ShaderMaterial.new()
@@ -364,7 +366,9 @@ func icons() -> void:
 					things.append(put(Plants.small("rye" if name == "field" else "cabbage"), "plant", p, i * 1.3))
 		var look := box.get_center()
 		var front := name in UPRIGHT or name.begins_with("gable_")
-		var turn := deg_to_rad(6.0 if front else 28.0)
+		var behind := 180.0 if Data.annexes.get(name, {}).get("at", [""])[-1] == "back" and name not in ["patch", "pen", "hives"] else 0.0       # its front looks away from the house
+		sun.rotation_degrees.y = 38.0 + behind
+		var turn := deg_to_rad((6.0 if front else 28.0) + behind)
 		var pitch := deg_to_rad(8.0 if front else 27.0)
 		cam.position = look + Vector3(sin(turn) * cos(pitch), sin(pitch), cos(turn) * cos(pitch)) * 40.0
 		cam.look_at(look)
@@ -527,7 +531,7 @@ func game() -> void:
 		if ":" in page:
 			p.menu._chosen = page.get_slice(":", 1)
 			p.menu.open(page.get_slice(":", 0))
-		await snap("_" + page.get_slice(":", 0), 3)
+		await snap("_" + page.replace(":", "-"), 3)
 	if not opts.has("pages"):
 		await snap("", 3)
 

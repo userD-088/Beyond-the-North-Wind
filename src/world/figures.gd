@@ -74,6 +74,7 @@ static func of(kind: String) -> Dictionary:
 		var bits := {}
 		for i: int in head.pieces.size():
 			bits[head.pieces[i]] = 1 << i
+		bits.merge({"mail": 1 << 21, "lamellar": 1 << 22})       # no pieces of their own: the shader makes the coat into iron
 		_loaded[kind] = {"meshes": meshes, "material": material, "clips": head.clips, "strides": head.strides, "bits": bits}
 	return _loaded[kind]
 

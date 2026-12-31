@@ -130,6 +130,7 @@ static func clanhouse(k: Kit, v: int) -> void:
 ## The hall where all come together, forty metres long: a nave under a steep roof, aisles and dormers on both sides,
 ## a cross gable with a tower where the roofs meet, round towers beside the door and a round room for the elders behind.
 static func greathall(k: Kit, _v: int) -> void:
+	k.body = {"at": k.at, "w": 16.4, "d": 34.2, "h": 7.0, "ridge": 18.0, "base": 0.55, "paint": RED, "second": BLUE, "logs": Kit.LOGWOOD}
 	C.plinth(k, 15.0, 32.6, 1.3)
 	C.plinth(k, 16.4, 34.2, 0.55)
 	k.inside(C.turned(Vector3(0, 1.3, -1.2)), func() -> void:

@@ -5,7 +5,7 @@ const TOWER_TOP := 9.4
 const HOUSES := 6
 const C := preload("res://src/world/carpenter.gd")
 const NEAR := ["patch", "pen", "hives", "gable_deer", "gable_crane", "gable_horse", "gable_cock", "gable_owl"]       # too small to be seen from afar
-const VARIANTS := {"house": HOUSES, "clanhouse": 3, "boulder": 3}
+const VARIANTS := {"house": HOUSES, "clanhouse": 3, "tallhouse": 3, "pilehouse": 2, "boulder": 3}
 
 static var _made := {}
 static var _marks := {}
@@ -23,6 +23,15 @@ static func building(type: String, variant := 0, far := false, look := "") -> Ar
 			VillagePlans.PLANS[type].call(k, variant)
 		elif FortPlans.PLANS.has(type):
 			FortPlans.PLANS[type].call(k, variant)
+		elif PrincePlans.PLANS.has(type):
+			PrincePlans.PLANS[type].call(k, variant)
+		elif GreatPlans.PLANS.has(type):
+			GreatPlans.PLANS[type].call(k, variant)
+		elif type in ["earthwall", "caltrops"]:       # a sample for the sign in the building bar
+			_made[key] = earthwall() if type == "earthwall" else caltrops()
+			_marks[key] = {}
+			_bodies[key] = {}
+			return _made[key]
 		elif not Goods.draw(k, type):
 			push_error("no plan for " + type)
 		_made[key] = k.mesh()
@@ -35,7 +44,7 @@ static func building(type: String, variant := 0, far := false, look := "") -> Ar
 static func look(add: Array) -> String:
 	var letters := ""
 	for at: String in ["left", "right", "roof", "gable"]:
-		if add.any(func(a: Dictionary) -> bool: return a.at == at):
+		if add.any(func(a: Dictionary) -> bool: return a.at == at or a.at == at + "_corner"):
 			letters += {"left": "l", "right": "r", "roof": "u", "gable": "g"}[at]
 	return letters
 
@@ -104,6 +113,42 @@ static func rampart() -> ArrayMesh:
 		k.quad(Vector3(-1.02, 0.95, 0.90), Vector3(1.02, 0.95, 0.90), Vector3(1.02, -0.45, 2.45), Vector3(-1.02, -0.45, 2.45), Color(0.62, 0.72, 0.42), Kit.Stuff.MOSS)
 		_made["rampart"] = k.mesh()
 	return _made["rampart"]
+
+
+## One stretch of a bank of earth, 2 m long along x: grass over clay, short stakes that lean out, a ditch on the side of the enemy (+z).
+static func earthwall() -> ArrayMesh:
+	if not _made.has("earthwall"):
+		var k := Kit.new(80)
+		var line := [Vector2(-2.1, -0.35), Vector2(-1.35, 0.55), Vector2(-0.70, 1.42), Vector2(0.05, 1.52), Vector2(0.62, 1.02), Vector2(1.35, 0.05), Vector2(1.95, -0.42), Vector2(2.6, -0.30), Vector2(3.1, -0.02)]      # z, y from the back over the crest into the ditch
+		const COLUMNS := 4
+		var at := func(i: int, j: int) -> Vector3:       # bumpy in the middle, the same at both ends
+			var bump := 0.0 if i in [0, COLUMNS] else 0.10 * sin(i * 2.9 + j * 1.7)
+			return Vector3(-1.02 + 2.04 * i / COLUMNS, line[j].y + bump, line[j].x + bump * 0.6)
+		for j in line.size() - 1:
+			var slope: Vector2 = line[j + 1] - line[j]
+			var n := Vector3(0, slope.x, -slope.y).normalized()
+			for i in COLUMNS:
+				var worn := j == 2 or j == 5
+				k.quad(at.call(i, j), at.call(i + 1, j), at.call(i + 1, j + 1), at.call(i, j + 1), Color(0.66, 0.54, 0.38) if worn else Color(0.62, 0.72, 0.42), Kit.Stuff.CLAY if worn else Kit.Stuff.MOSS, [n, n, n, n])
+		for i in 5:
+			var x := -0.84 + i * 0.42 + k.rng.randf_range(-0.05, 0.05)
+			k.beam(Vector3(x, 0.55, 0.55), Vector3(x + k.rng.randf_range(-0.06, 0.06), 1.95, 1.55), 0.085, k.tint(Kit.OLD, 0.16), 6, Kit.Stuff.LOG, 0.014)
+		_made["earthwall"] = k.mesh()
+	return _made["earthwall"]
+
+
+## Iron spikes strewn over two metres by two; one always points up.
+static func caltrops() -> ArrayMesh:
+	if not _made.has("caltrops"):
+		var k := Kit.new(81)
+		k.crook = 0.0
+		for i in 13:
+			var p := Vector3(k.rng.randf_range(-0.95, 0.95), 0.09, k.rng.randf_range(-0.95, 0.95))
+			var turn := k.rng.randf() * TAU
+			for tip: Vector3 in [Vector3.UP, Vector3(0.94, -0.33, 0), Vector3(-0.47, -0.33, 0.82), Vector3(-0.47, -0.33, -0.82)]:
+				k.beam(p, p + tip.rotated(Vector3.UP, turn) * 0.23, 0.030, Kit.IRON * 1.5, 4, Kit.Stuff.IRON, 0.003, false)
+		_made["caltrops"] = k.mesh()
+	return _made["caltrops"]
 
 
 const STOREY := 2.4
