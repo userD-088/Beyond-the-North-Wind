@@ -865,6 +865,7 @@ func firewood() -> int:
 		return 20
 	return mini(ceili(families * float(Data.rules.burns_per_minute) * (1.0 - power("less_wood")) * (season_start(4) - maxf(clock(), season_start(WINTER))) / 60.0), room("wood") - 10)
 
+
 func homes() -> int:
 	return sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + (int(Data.buildings[s.type].get("homes", 0)) if s.built >= 1.0 else 0), 0)
 

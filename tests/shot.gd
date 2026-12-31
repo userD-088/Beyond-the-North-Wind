@@ -467,6 +467,8 @@ func game() -> void:
 		var men := v.battle.alive(opts.follow)
 		p.eye.go(p._centre(men))
 		p.eye.place()
+	if opts.has("bare"):
+		p.selected.clear()
 	RenderingServer.render_loop_enabled = true
 	for page: String in opts.get("pages", "").split(",", false):       # several of them in one go:  pages=goals,learn:bows
 		p.open_page(page.get_slice(":", 0))
@@ -508,6 +510,9 @@ func scene() -> void:
 		if key in n:
 			n.set(key, float(opts[key]) if opts[key].is_valid_float() else opts[key])
 	add_child(n)
+	if opts.has("bare"):
+		for layer: CanvasLayer in n.find_children("*", "CanvasLayer", true, false):
+			layer.hide()
 	Engine.time_scale = float(opts.get("haste", "1"))
 	if opts.has("page"):
 		(n.find_children("*", "Menu", true, false)[0] as Menu).open(opts.page)

@@ -533,7 +533,7 @@
 	"advice.flax": "The hall lacks linen. Sow flax on one of your fields, and the weaver will turn it into linen.",
 	"advice.great_goods": "Save up for the Great Hall. Still missing for the next stage: {lack}.",
 	"advice.no_trees": "There are no trees left around this woodcutter. Click it and move it to the edge of the forest, this costs nothing.",
-	"advice.learn": "A master is twiddling his thumbs. Give him a task: click here or press F1.",
+	"advice.learn": "A master is twiddling their thumbs. Give them a task: click here or press F1.",
 	"advice.wait_goods": "What we need next: {type}. Still missing: {lack}.",
 	"advice.house_more": "New families come in summer, but only if there are roofs to spare. Build more houses.",
 	"advice.more_food": "With so many mouths, the food will not last a whole year. Build: {type}.",

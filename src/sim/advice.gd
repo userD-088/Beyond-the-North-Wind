@@ -152,7 +152,7 @@ static func _great_work(v: Village) -> Dictionary:
 	if lack.is_empty():
 		return {}
 	if "linen" in lack and v.season() < Village.AUTUMN:
-		var fields := v.sites.filter(func(f: Dictionary) -> bool: return f.has("crop"))
+		var fields := v.sites.filter(func(f: Dictionary) -> bool: return Data.buildings[f.type].get("crops", {}).has("flax"))
 		var bare := fields.filter(func(f: Dictionary) -> bool: return f.sown < 0.0)
 		if not bare.is_empty() and not fields.any(func(f: Dictionary) -> bool: return f.crop == "flax"):
 			return {"key": "flax", "site": bare[0].id}

@@ -9,7 +9,7 @@ Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wir
 | | |
 |---|---|
 | ![Die Stadt im Sommer](docs/sommer.jpg) | ![Winterabend zwischen den Häusern](docs/winter.jpg) |
-| ![Speerträger halten die Reihe gegen Reiter mit Fackeln](docs/schlacht.jpg) | ![Das Uferheiligtum auf seiner Kuppe](docs/heiligtum.jpg) |
+| ![Vierhundert gegen vierhundert auf dem Eis, aus der Belastungsprobe](docs/schlacht.jpg) | ![Das Uferheiligtum auf seiner Kuppe](docs/heiligtum.jpg) |
 
 - **Wirtschaft:** 59 Gebäude und 51 Waren in geschlossenen Ketten, vom Flachs bis zum Mantel und vom Sumpferz bis zum Schwert. Eine Ware erscheint erst, wenn der passende Betrieb steht.
 - **Volk:** vier Stände mit eigener Stimmung, eine Versammlung, die über Gesetze abstimmt, vier Feste im Jahr und sechs alte Götter.
