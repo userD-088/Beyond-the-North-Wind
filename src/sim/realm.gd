@@ -769,7 +769,8 @@ func _arrive(p: Dictionary) -> void:
 	said.emit("town_founded", {"town": "town." + p.to}, Vector2.INF)
 
 
-## Waggons, boats and sleds carry from where there is plenty to where there is little.
+## Waggons, boats and sleds carry from where there is plenty to where there is little, food to the hungry and wood to the cold
+## first of all. No town gives away what it needs for itself.
 func _share(dt: float) -> void:
 	_share_wait -= dt
 	if _share_wait > 0.0 or towns.size() < 2:
@@ -785,10 +786,14 @@ func _share(dt: float) -> void:
 		return
 	var best := 0.3
 	var what := ""
+	var plenty := float(Data.rules.share.food_per_family)
 	for good: String in a.stock:
-		if a.stock[good] < 10 or good in ["cart", "feast"]:
+		var eaten: bool = Data.goods[good].has("eat")
+		if a.stock[good] < 10 or good in ["cart", "feast"] or eaten and a.food() < a.families * plenty or good == "wood" and a.stock.wood < a.firewood():
 			continue
 		var gap: float = a.stock[good] / float(a.room(good)) - b.stock[good] / float(b.room(good))
+		if eaten and b.food() < b.families * plenty or good == "wood" and b.stock.wood < b.firewood():
+			gap += 1.0
 		if gap > best:
 			best = gap
 			what = good

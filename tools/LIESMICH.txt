@@ -1,5 +1,5 @@
 JENSEITS DES NORDWINDES
-Ein Reich in Hyperborea  -  Ein Fluss, ein Winter (erste Version)
+Ein Reich in Hyperborea  -  Version 0.2: Vom Dorf zur Stammesburg
 
 (English below)
 
@@ -12,8 +12,9 @@ Starten
    dann "Trotzdem ausführen". Das Programm ist nicht signiert.
 
 Nötig sind Windows 10 oder 11 (64 Bit) und eine Grafikkarte mit Vulkan oder
-Direct3D 12. Ruckelt es, hilft im Menü unter Einstellungen die Grafik "Mittel"
-oder "Niedrig".
+Direct3D 12. Beim ersten Start richtet die Grafikkarte sich ein, das kann einen
+Augenblick dauern. Ruckelt es, hilft im Menü unter Einstellungen die Grafik
+"Mittel" oder "Niedrig" oder "Schärfe anpassen, damit es flüssig bleibt".
 
 
 Zuerst ausprobieren
@@ -27,10 +28,11 @@ Stimmungstest: Sommerabend und Winternacht zum Umschalten.
 
 Spielen
 -------
-Fünf Familien, 60 Holz, 40 Brote und ein Jahr von zwanzig Minuten. Gewonnen hat,
-wer noch ein Herdfeuer brennen hat, wenn der Fluss aufbricht. Der Rat der Alten
-oben links sagt, was als Nächstes hilft. Alle Tasten stehen im Menü unter
-Steuerung.
+Fünf Familien, 60 Holz, 40 Brote und ein Fluss. Ein Jahr dauert zwanzig Minuten.
+Verloren hat, wem das letzte Herdfeuer ausgeht. Der Rat der Alten oben links sagt,
+was als Nächstes hilft; ein Klick darauf öffnet die passende Tafel. F1 bis F4
+zeigen Erfindungen, Versammlung, Nachbarn und Reichskarte. Alle Tasten stehen im
+Menü unter Steuerung.
 
 
 Zahlen und Texte ändern
@@ -38,11 +40,18 @@ Zahlen und Texte ändern
 Die Ordner "data" und "lang" enthalten einfache Textdateien. Mit dem Editor
 öffnen, ändern, speichern, Spiel neu starten:
 
-   data/buildings.json   Kosten, Größe und Leistung der Gebäude
-   data/rules.json       Jahreszeiten, Vorräte am Anfang, Händler, Angriff
-   data/units.json       Speerträger, Bogenschützen, Reiter
-   lang/de.json          alle deutschen Texte
-   lang/en.json          alle englischen Texte
+   data/buildings.json    Kosten, Größe, Rezepte und Leistung der Gebäude
+   data/goods.json        Waren und ihre Gruppen
+   data/rules.json        Jahreszeiten, Vorräte am Anfang, Feste, Händler, Angriff
+   data/units.json        alle Kämpfer
+   data/inventions.json   Erfindungen
+   data/laws.json         Gesetze der Versammlung
+   data/gods.json         die alten Götter
+   data/peoples.json      Nachbarn
+   data/plots.json        Bauplätze auf der Reichskarte
+   data/places.json       alte Orte auf der Reichskarte
+   lang/de.json           alle deutschen Texte
+   lang/en.json           alle englischen Texte
 
 Fehlt eine Datei oder ist sie beschädigt, nimmt das Spiel die eingebaute.
 
@@ -51,11 +60,13 @@ Spielstände
 -----------
 %APPDATA%\BeyondTheNorthWind\saves   (eine Datei je Spielstand)
 
+Spielstände aus Version 0.1 passen nicht mehr: Die Karte ist mehr als viermal so groß.
+
 
 --------------------------------------------------------------------------------
 
 BEYOND THE NORTH WIND
-A Realm in Hyperborea  -  One River, One Winter (first version)
+A Realm in Hyperborea  -  version 0.2: From Village to Hillfort
 
 1. Unpack the whole ZIP file.
 2. Double-click "Jenseits des Nordwindes.exe". Nothing gets installed.
@@ -64,8 +75,8 @@ A Realm in Hyperborea  -  One River, One Winter (first version)
 
 It needs Windows 10 or 11 (64-bit) and a graphics card with Vulkan or Direct3D 12.
 You can switch to English at any time in the settings. If it stutters, set the
-graphics to "Medium" or "Low" there.
+graphics to "Medium" or "Low" there, or let the game lower the sharpness when needed.
 
 The folders "data" and "lang" hold all numbers and texts as plain text files. Edit
 them, save, restart the game. If a file is missing or broken, the game uses the
-built-in one.
+built-in one. Saves from version 0.1 no longer fit: the map is more than four times as large.

@@ -480,11 +480,11 @@ func visiting() -> void:
 	check(v.chop.size() > 12, "one stroke of the hand marks the way through the thicket (%d)" % v.chop.size())
 	for i in 600:
 		r.tick(0.1)
-	await frames(20)
+	play.hud.refresh()       # it looks five times a second by itself, frames may be faster here
 	await button(tr("visit.offer"))
 	for i in 200:
 		r.tick(0.1)
-	await frames(20)
+	play.hud.refresh()
 	check(r.found.has("shore"), "the offering brings the signs to light")
 	await button(tr("visit.home"))
 	await frames(10)

@@ -5,6 +5,7 @@ extends SceneTree
 func _init() -> void:
 	var f := FileAccess.open(OS.get_cmdline_user_args()[0], FileAccess.WRITE)
 	f.store_line("Jenseits des Nordwindes / Beyond the North Wind\n\nDas Spiel nutzt die Godot Engine und zwei freie Schriften. Hier stehen ihre Lizenzen.\nThe game uses the Godot Engine and two free typefaces. These are their licences.\n")
+	f.store_line("Oberflächen von Holz, Stein, Boden, Rinde und Blättern beruhen auf Fotos von Poly Haven (polyhaven.com) und ambientCG (ambientcg.com),\ndie Körper der Menschen auf Grundformen von MakeHuman (makehumancommunity.org). Alle drei sind unter CC0 1.0 freigegeben.\nSurfaces of wood, stone, soil, bark and leaves are based on photographs by Poly Haven and ambientCG, human bodies on base shapes by MakeHuman.\nAll three are released under CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/\n")
 	for file in ["OFL-alegreya-sans.txt", "OFL-nordwind-titel.txt"]:
 		f.store_line("%s\n%s\n" % ["=".repeat(78), FileAccess.get_file_as_string("res://assets/fonts/" + file).strip_edges()])
 	f.store_line("%s\nGodot Engine\n\n%s\n" % ["=".repeat(78), Engine.get_license_text().strip_edges()])

@@ -512,6 +512,14 @@ func realm_test() -> void:
 	for i in 3000:
 		r.tick(STEP)
 	check(r.towns.size() == 2 and r.towns[1].hearth > 0.0 and r.towns[1].families == 5, "and light a fire somewhere else")
+	var far := r.towns[1]
+	for good: String in far.stock:
+		far.stock[good] = 0
+	give(v, {"bread": 200, "silver": 40, "planks": 40})
+	r.parties.clear()
+	for i in 200:
+		r._share(STEP)
+	check(r.parties.size() == 1 and Data.goods[r.parties[0].load.keys()[0]].has("eat"), "the first waggon brings food to the hungry (%s)" % [r.parties.map(func(p: Dictionary) -> Dictionary: return p.load)])
 	r.demand = {"by": "khazars", "town": "home", "takes": {"fur": 99}, "until": r.now() + 100.0, "bargained": false}
 	give(v, {"spear": 20, "shield": 10, "bow": 6})
 	var arms: int = v.stock.spear
@@ -646,7 +654,7 @@ func battle_test() -> void:
 		var secs := 0.0
 		var fire := 0.0
 		var downs := Vector2.ZERO
-		for r in rounds:
+		for r in range(arg("from", 0), arg("from", 0) + rounds):
 			var v := battle_setup(r, level)
 			var began := v.time
 			var under_fire := 0.0

@@ -402,8 +402,12 @@ func game() -> void:
 	tests.free()
 	if opts.has("clock") and not opts.has("visit"):      # shows a saved town at another minute of its year
 		v.time = v.year() * 1200.0 + float(opts.clock) * 60.0
+	if opts.has("feast"):      # the people dance
+		v.feasting = 60.0
 	var p := Play.new(r)
 	add_child(p)
+	if opts.has("bare"):       # without the surface
+		p.hud.hide()
 	for key: String in ["far", "turn", "tilt"]:
 		if opts.has(key):
 			p.eye.set(key, float(opts[key]))
