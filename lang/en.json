@@ -532,7 +532,7 @@
 	"advice.great_hands": "The Great Hall needs {n} families. Send them as soon as you can spare them for a while.",
 	"advice.town_roofs": "In {town} not everyone has a roof yet. Click here, go there and build log houses before winter comes.",
 	"advice.town_food": "In {town} there is not enough food. Click here, go there and build fishing piers or fields.",
-	"advice.flax": "The hall lacks linen. Sow flax on one of your fields, and the weaver will turn it into linen.",
+	"advice.flax": "The hall lacks cloth. Sow flax on one of your fields, and the weaver will turn it into cloth.",
 	"advice.great_goods": "Save up for the Great Hall. Still missing for the next stage: {lack}.",
 	"advice.no_trees": "There are no trees left around this woodcutter. Click it and move it to the edge of the forest, this costs nothing.",
 	"advice.learn": "A master is twiddling their thumbs. Give them a task: click here or press F1.",
