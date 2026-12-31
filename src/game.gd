@@ -20,7 +20,7 @@ func _ready() -> void:
 	for code: String in LANGUAGES:
 		var t := Translation.new()
 		t.locale = code
-		var texts := Data.read("res://lang/%s.json" % code)
+		var texts := Data.read("lang/%s.json" % code)
 		for key: String in texts:
 			t.add_message(key, texts[key])
 		TranslationServer.add_translation(t)

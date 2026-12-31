@@ -12,10 +12,17 @@ const GREEN := Color(0.62, 0.80, 0.42)
 const ALARM := Color(1.0, 0.50, 0.36)
 
 const TITLE := preload("res://assets/fonts/nordwind-titel.woff2")
-const TEXT := preload("res://assets/fonts/alegreya-sans-500.woff2")
-const BOLD := preload("res://assets/fonts/alegreya-sans-800.woff2")
-
+static var TEXT := _airy(preload("res://assets/fonts/alegreya-sans-500.woff2"))
+static var BOLD := _airy(preload("res://assets/fonts/alegreya-sans-800.woff2"))
 static var _theme: Theme
+
+
+## The spaces of this font nearly vanish at small sizes.
+static func _airy(font: FontFile) -> FontVariation:
+	var v := FontVariation.new()
+	v.base_font = font
+	v.spacing_space = 2
+	return v
 
 
 static func flat(bg: Color, border := Color.TRANSPARENT, width := 0, radius := 8, pad := Vector2(14, 8)) -> StyleBoxFlat:

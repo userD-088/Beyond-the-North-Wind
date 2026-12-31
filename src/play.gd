@@ -426,7 +426,7 @@ func _show_hand(mouse: Vector2) -> void:
 			var why := village.why_not("fence", Land.cell(at), 0) if not _left else ""
 			for c in trail(Land.cell(_left_ground), Land.cell(at)) if _left else cells:
 				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.GREEN if why == "" and c in cells else Look.ALARM)
-			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": ceili(cells.size() / 2.0), "cost": cells.size()}), why == "")
+			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "cost": cells.size() * int(Data.buildings.fence.cost)}), why == "")
 		Tool.BUILD:
 			_show_ghost(at)
 		Tool.CHOP:

@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, land_test, plan_test, advice_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, land_test, plan_test, advice_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -71,8 +71,8 @@ func run(v: Village, seconds: float) -> void:
 
 ## Both languages say the same things with the same blanks, and every text the game asks for exists.
 func texts_test() -> void:
-	var de := Data.read("res://lang/de.json")
-	var en := Data.read("res://lang/en.json")
+	var de := Data.read("lang/de.json")
+	var en := Data.read("lang/en.json")
 	check(de.keys() == en.keys(), "both files have the same %d texts in the same order" % de.size())
 	var blank := RegEx.create_from_string("\\{(\\w+)\\}")
 	var blanks := func(text: String) -> Array:
@@ -107,6 +107,28 @@ func texts_test() -> void:
 	# these are put together while playing; advice_test hears the ones about the village
 	var spare := de.keys().filter(func(k: String) -> bool: return not wanted.has(k) and k.get_slice(".", 0) not in ["quality", "set", "key", "do", "group", "note", "tool", "war", "side", "news", "advice", "chron", "bench", "b"])
 	check(spare.is_empty(), "no text is left over %s" % [spare])
+	var letters := "".join(de.values() + en.values()).replace("\n", "")
+	var strange := range(letters.length()).filter(func(i: int) -> bool: return not Look.TEXT.has_char(letters.unicode_at(i))).map(func(i: int) -> String: return letters[i])
+	check(strange.is_empty(), "the typeface knows every letter %s" % [strange])
+
+
+## The number files lying next to the finished game: changes win, gaps and broken files fall back to the built-in ones.
+func files_test() -> void:
+	var folder := ProjectSettings.globalize_path("user://test_beside")
+	DirAccess.make_dir_recursive_absolute(folder.path_join("data"))
+	var file := folder.path_join("data/rules.json")
+	var inside := Data.read("data/rules.json")
+	var write := func(text: String) -> Dictionary:
+		var f := FileAccess.open(file, FileAccess.WRITE)
+		f.store_string(text)
+		f.close()
+		return Data.read("data/rules.json", folder)
+	var changed: Dictionary = write.call('{"scouts_minute": 3}')
+	check(changed.scouts_minute == 3.0 and changed.raid == inside.raid, "a changed number counts, the rest stays")
+	check(write.call('{"scouts_minute": 3,') == inside, "a broken file changes nothing")
+	check(write.call("\uFEFF" + JSON.stringify(inside)) == inside, "a file saved by the Windows editor is readable")
+	DirAccess.remove_absolute(file)
+	check(Data.read("data/rules.json", folder) == inside, "no file, no change")
 
 
 func land_test() -> void:
@@ -201,7 +223,7 @@ func advice_test() -> void:
 		var v := Village.new(40 + s)
 		var heard: Array[String] = []
 		var led := false
-		var texts := Data.read("res://lang/de.json")
+		var texts := Data.read("lang/de.json")
 		var mute := {}
 		v.said.connect(func(key: String, _args: Dictionary, _at: Vector2) -> void: if not texts.has("news." + key): mute["news." + key] = 1)
 		while v.over == "":

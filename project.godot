@@ -9,6 +9,8 @@ config/name_localized={
 }
 config/version="0.1.0"
 run/main_scene="res://src/main.tscn"
+config/icon="res://assets/icon.png"
+config/windows_native_icon="res://assets/icon.ico"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="BeyondTheNorthWind"
@@ -46,6 +48,10 @@ noise_tex={
 "value": "res://assets/noise.png"
 }
 world_time={
+"type": "float",
+"value": 0.0
+}
+eye_reach={
 "type": "float",
 "value": 0.0
 }

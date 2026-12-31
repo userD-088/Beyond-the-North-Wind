@@ -86,6 +86,11 @@ func _aim() -> void:
 	var at := look + Vector3(back.x * cos(pitch), sin(pitch), back.y * cos(pitch)) * _far
 	at.y = maxf(at.y, land.height(at.x, at.z) + 2.5)
 	camera.transform = Transform3D(Basis.looking_at(look - at), at)
+	RenderingServer.global_shader_parameter_set("eye_reach", at.distance_to(look))
+
+
+func _exit_tree() -> void:
+	RenderingServer.global_shader_parameter_set("eye_reach", 0.0)
 
 
 ## The place on the ground under a point of the screen.

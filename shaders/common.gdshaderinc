@@ -1,6 +1,7 @@
 // Shared by everything that shows the season, the time of day or the sky.
 global uniform sampler2D noise_tex : filter_linear_mipmap_anisotropic, repeat_enable; // r clouds, g cracks, b wood grain, a grit
 global uniform float world_time;
+global uniform float eye_reach;       // from the camera to what it looks at, 0 = leave the trees alone
 global uniform float snow_amount;
 global uniform float leaf_amount;
 global uniform float autumn_amount;

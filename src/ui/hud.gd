@@ -13,6 +13,8 @@ var _root := Control.new()
 var _live := {"top": [], "site": [], "work": [], "war": []}   # panel -> [[control, what keeps it up to date], ...]
 var _news := VBoxContainer.new()
 var _build := {}
+var _line := HBoxContainer.new()      # the row at the top
+var _work_frame: ScrollContainer
 var _bar: PanelContainer
 var _flow := HFlowContainer.new()
 var _advice: PanelContainer
@@ -150,8 +152,7 @@ func _make_top() -> void:
 	bar.add_theme_stylebox_override("panel", style)
 	_root.add_child(bar)
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
-	var line := HBoxContainer.new()
-	line.add_theme_constant_override("separation", 22)
+	var line := _line
 	bar.add_child(line)
 	var season := _keep("top", Look.title("", 24), func(l: Label) -> void: l.text = tr("season.%d" % village.season())) as Label
 	season.custom_minimum_size.x = 108
@@ -189,8 +190,7 @@ func _make_top() -> void:
 		l.text = "%d %%" % village.loyalty
 		l.add_theme_color_override("font_color", Look.CREAM if village.loyalty >= 60.0 else (Look.HONEY if village.loyalty >= 35.0 else Look.ALARM))
 		r.tooltip_text = Game.say("loyalty.tip", {"n": int(village.loyalty)})))
-	line.add_child(Look.button("menu.pause", func() -> void: play.open_menu()))
-	(line.get_child(-1) as Button).text = "≡"
+	line.add_child(Look.button("menu.open", func() -> void: play.open_menu()))
 	(line.get_child(-1) as Button).tooltip_text = "Esc"
 
 
@@ -333,15 +333,29 @@ func _make_hint_and_card() -> void:
 	_card.grow_horizontal = Control.GROW_DIRECTION_BOTH
 
 
-## Keeps the build bar inside the screen, in two rows if it has to be.
+## Nothing may leave the screen at any type size: the row at the top closes up, the build bar stays between the panels
+## in the corners, in two rows if it has to be, and a long work list scrolls.
 func _fit() -> void:
+	var gap := 22 if _root.size.x > 1600.0 else 9
+	if _line.get_theme_constant("separation") != gap:
+		_line.add_theme_constant_override("separation", gap)
+	var left := _war.size.x + 28.0 if _war.visible else 14.0
+	var right := _root.size.x - (_site.size.x + 28.0 if _site.visible else 14.0)
 	var tiles := _flow.get_children().filter(func(c: Control) -> bool: return c.visible)
-	var wide: float = tiles.size() * 80.0 - 6.0
-	_flow.custom_minimum_size.x = minf(wide, _root.size.x - 80.0)
+	_flow.custom_minimum_size.x = minf(tiles.size() * 80.0 - 6.0, right - left - 20.0)
 	_bar.size = Vector2.ZERO
 	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
 	_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	_bar.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	var middle := _root.size.x * 0.5
+	var half := _flow.custom_minimum_size.x * 0.5 + 10.0
+	var aside := clampf(middle, left + half, right - half) - middle
+	_bar.offset_left += aside
+	_bar.offset_right += aside
+	if _work.visible and _work.get_child_count() > 0:
+		var low := minf(_war.global_position.y if _war.visible else INF, _bar.global_position.y if _bar.visible else INF)
+		var rows: Control = _work_frame.get_child(0)
+		_work_frame.custom_minimum_size.y = clampf(low - 24.0 - _work_frame.global_position.y, 80.0, rows.get_combined_minimum_size().y)
 
 
 # --- keeping them up to date -------------------------------------------------
@@ -461,6 +475,8 @@ func _fill_work() -> void:
 	list.add_theme_constant_override("separation", 4)
 	list.add_child(Look.title(tr("work.title"), 19))
 	list.add_child(_keep("work", Look.label("", 18, Look.DIM), func(l: Label) -> void: l.text = Game.say("work.free", {"n": village.free_families()})))
+	var rows := VBoxContainer.new()
+	rows.add_theme_constant_override("separation", 4)
 	for s in village.sites:
 		if s.built < 1.0 or not Data.buildings[s.type].get("work", false):
 			continue
@@ -487,9 +503,14 @@ func _fill_work() -> void:
 		_keep("work", name, func(b: Button) -> void:
 			b.tooltip_text = tr("note." + s.note)
 			b.add_theme_color_override("font_color", Look.CREAM if s.note in ["", "sowing", "harvesting"] else Look.HONEY if s.staffed else Look.DIM))
-		list.add_child(Look.row([name, hands]))
-	if list.get_child_count() == 2:
-		list.add_child(Look.label(tr("work.none"), 18, Look.DIM))
+		rows.add_child(Look.row([name, hands]))
+	if rows.get_child_count() == 0:
+		rows.add_child(Look.label(tr("work.none"), 18, Look.DIM))
+	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_work_frame = ScrollContainer.new()
+	_work_frame.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_work_frame.add_child(rows)
+	list.add_child(_work_frame)
 	list.custom_minimum_size.x = 330
 	_work.add_child(list)
 

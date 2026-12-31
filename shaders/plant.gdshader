@@ -2,7 +2,7 @@ shader_type spatial;
 render_mode cull_disabled, diffuse_lambert_wrap, specular_disabled;
 #include "common.gdshaderinc"
 
-// UV2.x: 0 bark, 1 birch bark, 2 fir skirts, 3 leaves, 4 needles, 5 grass, 6 fireweed, 7 stone, 8 berries, 9 rye
+// UV2.x: 0 bark, 1 birch bark, 2 fir skirts, 3 leaves, 4 needles, 5 grass, 6 fireweed, 7 stone, 8 berries, 9 rye, 10 twigs
 uniform sampler2D sheet : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 instance uniform float grown : hint_range(0.0, 1.0) = 1.0;    // rye only
 varying flat int stuff;
@@ -11,6 +11,7 @@ varying vec3 up;
 varying flat float luck;
 varying float size;
 varying flat vec2 place;
+varying flat float veil;
 
 void vertex() {
 	stuff = int(UV2.x + 0.5);
@@ -32,7 +33,7 @@ void vertex() {
 		size *= 0.12 + 0.88 * grown;
 	}
 	VERTEX -= CUSTOM0.xyz * (1.0 - size);
-	float sway = stuff >= 5 && stuff != 8 ? VERTEX.y * 0.10 : VERTEX.y * VERTEX.y * 0.0011;
+	float sway = stuff >= 5 && stuff <= 9 && stuff != 8 ? VERTEX.y * 0.10 : VERTEX.y * VERTEX.y * 0.0011;
 	float gust = 0.6 + 0.4 * sin(world_time * 0.37 + root.x * 0.03);
 	if (stuff != 7) {
 		VERTEX.x += sway * gust * sin(world_time * (1.1 + luck * 0.5) + root.x * 0.21 + root.z * 0.17 + rnd * 3.0);
@@ -42,9 +43,19 @@ void vertex() {
 		VERTEX = vec3(0.0, -5.0, 0.0);
 	}
 	up = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
+	// from close up, trees between the camera and what it looks at step aside
+	veil = 0.0;
+	if (eye_reach > 0.0 && (stuff <= 4 || stuff == 8 || stuff == 10)) {
+		vec3 heart = (VIEW_MATRIX * vec4(root + vec3(0.0, 5.0, 0.0), 1.0)).xyz;
+		float side = length(heart.xy);
+		veil = max(1.0 - smoothstep(10.0, 13.0, -heart.z), (1.0 - smoothstep(6.0, 7.5, side)) * smoothstep(5.0, 7.0, eye_reach + heart.z) * (1.0 - smoothstep(46.0, 50.0, eye_reach)));
+	}
 }
 
 void fragment() {
+	if (!IN_SHADOW_PASS && veil * 1.02 > fract(52.9829189 * fract(dot(FRAGCOORD.xy, vec2(0.06711056, 0.00583715))))) {
+		discard;
+	}
 	vec3 c = linear(COLOR.rgb);
 	vec3 n = normalize(up);
 	float cloud = texture(noise_tex, at.xz * 0.23 + luck * 7.0).r;
@@ -67,11 +78,14 @@ void fragment() {
 	} else if (stuff == 8) {
 		c = linear(vec3(0.78, 0.13, 0.08));
 	} else {
-		int tile = stuff == 9 ? 2 : stuff - 3;
-		vec2 uv = vec2((UV.x + float(tile)) * 0.25, UV.y);
+		int tile = stuff == 9 ? 2 : (stuff == 10 ? 4 : stuff - 3);
+		vec2 uv = vec2((UV.x + float(tile)) * 0.2, UV.y);
 		vec4 t = texture(sheet, uv);
 		float lod = textureQueryLod(sheet, uv).x;
-		ALPHA = t.a * (1.0 + max(lod, 0.0) * 0.28);
+		ALPHA = t.a * (1.0 + max(lod, 0.0) * (stuff == 10 ? 0.35 : 0.28));
+		if (stuff == 10) {
+			ALPHA *= 1.0 - smoothstep(0.1, 0.6, leaf_amount);      // hidden by the leaves
+		}
 		ALPHA_SCISSOR_THRESHOLD = 0.42;
 		if (stuff == 3) {
 			vec3 gold = mix(linear(vec3(0.93, 0.68, 0.13)), linear(vec3(0.86, 0.42, 0.10)), luck * luck);
@@ -82,6 +96,8 @@ void fragment() {
 			c *= 0.4 + 0.8 * t.r;
 			c = mix(c, vec3(0.86, 0.91, 0.98), cover * smoothstep(0.35, 0.8, n.y * 0.6 + cloud * 0.5));
 			BACKLIGHT = c * 0.25;
+		} else if (stuff == 10) {
+			c = mix(c * t.r, vec3(0.74, 0.79, 0.90), cover * 0.55);      // hoarfrost
 		} else if (stuff == 6) {
 			float bloom = smoothstep(0.08, 0.25, t.r - t.g);
 			c = mix(c * (0.4 + 0.8 * t.r), t.rgb, bloom);

@@ -19,6 +19,7 @@ func _ready() -> void:
 	await fencing()
 	await looking()
 	await menus()
+	await sizes()
 	await fighting()
 	await ending()
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
@@ -262,6 +263,54 @@ func menus() -> void:
 	await frames(6)
 	play = get_tree().current_scene
 	check(play.village.stock.wood == 7, "F9 loads the last save")
+
+
+## Even with the largest type nothing leaves the screen and no panel covers another, in both languages.
+func sizes() -> void:
+	print("== the largest type")
+	var v := Showcase.village()
+	v.time = 1000.0
+	v.cozy = true
+	v.loyalty = 100.0
+	for good: String in v.stock:
+		v.stock[good] = 120
+	await begin(v)
+	play.muster()
+	play.pick(v.sites.filter(func(s: Dictionary) -> bool: return s.type == "landing")[0])
+	var hud := play.hud
+	hud._work.show()
+	for screen: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 800), Vector2i(2560, 1080)]:
+		get_window().size = screen
+		for code: String in Game.LANGUAGES:
+			Game.settings.language = code
+			Game.settings.size = 1.3
+			Game.apply()
+			hud.refresh()
+			await frames(4)
+			hud.refresh()
+			await frames(4)
+			var parts := {"top": hud._line.get_parent(), "advice": hud._advice, "work": hud._work, "war": hud._war, "site": hud._site, "bar": hud._bar}
+			var bad := []
+			for a: String in parts:
+				var r: Rect2 = parts[a].get_global_rect()
+				if not hud._root.get_global_rect().grow(0.5).encloses(r):
+					bad.append(a)
+				for b: String in parts:
+					if a < b and r.intersects(parts[b].get_global_rect()):
+						bad.append(a + " over " + b)
+			play.open_menu()
+			for page: String in ["main", "settings", "controls", "save", "load_page", "sure", "new"]:
+				play.menu.open(page)
+				await frames(2)
+				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
+					bad.append(page)
+			play.close_menu()
+			check(bad.is_empty(), "%d x %d, %s %s" % [screen.x, screen.y, code, bad])
+	get_window().size = Vector2i(1920, 1080)
+	Game.settings.size = 1.0
+	Game.settings.language = "de"
+	Game.settings.cozy = false
+	Game.apply()
 
 
 func fighting() -> void:

@@ -1,0 +1,71 @@
+JENSEITS DES NORDWINDES
+Ein Reich in Hyperborea  -  Ein Fluss, ein Winter (erste Version)
+
+(English below)
+
+
+Starten
+-------
+1. Die ZIP-Datei ganz entpacken.
+2. "Jenseits des Nordwindes.exe" doppelklicken. Installiert wird nichts.
+3. Warnt Windows vor einem unbekannten Herausgeber: "Weitere Informationen",
+   dann "Trotzdem ausführen". Das Programm ist nicht signiert.
+
+Nötig sind Windows 10 oder 11 (64 Bit) und eine Grafikkarte mit Vulkan oder
+Direct3D 12. Ruckelt es, hilft im Menü unter Einstellungen die Grafik "Mittel"
+oder "Niedrig".
+
+
+Zuerst ausprobieren
+-------------------
+Belastungsprobe: Sie baut 500 Häuser und 800 Figuren auf und misst eine halbe
+Minute lang die Bilder pro Sekunde. "Ergebnis kopieren" legt die Zahlen in die
+Zwischenablage.
+
+Stimmungstest: Sommerabend und Winternacht zum Umschalten.
+
+
+Spielen
+-------
+Fünf Familien, 60 Holz, 40 Brote und ein Jahr von zwanzig Minuten. Gewonnen hat,
+wer noch ein Herdfeuer brennen hat, wenn der Fluss aufbricht. Der Rat der Alten
+oben links sagt, was als Nächstes hilft. Alle Tasten stehen im Menü unter
+Steuerung.
+
+
+Zahlen und Texte ändern
+-----------------------
+Die Ordner "data" und "lang" enthalten einfache Textdateien. Mit dem Editor
+öffnen, ändern, speichern, Spiel neu starten:
+
+   data/buildings.json   Kosten, Größe und Leistung der Gebäude
+   data/rules.json       Jahreszeiten, Vorräte am Anfang, Händler, Angriff
+   data/units.json       Speerträger, Bogenschützen, Reiter
+   lang/de.json          alle deutschen Texte
+   lang/en.json          alle englischen Texte
+
+Fehlt eine Datei oder ist sie beschädigt, nimmt das Spiel die eingebaute.
+
+
+Spielstände
+-----------
+%APPDATA%\BeyondTheNorthWind\saves   (eine Datei je Spielstand)
+
+
+--------------------------------------------------------------------------------
+
+BEYOND THE NORTH WIND
+A Realm in Hyperborea  -  One River, One Winter (first version)
+
+1. Unpack the whole ZIP file.
+2. Double-click "Jenseits des Nordwindes.exe". Nothing gets installed.
+3. If Windows warns about an unknown publisher: "More info", then "Run anyway".
+   The program is not signed.
+
+It needs Windows 10 or 11 (64-bit) and a graphics card with Vulkan or Direct3D 12.
+You can switch to English at any time in the settings. If it stutters, set the
+graphics to "Medium" or "Low" there.
+
+The folders "data" and "lang" hold all numbers and texts as plain text files. Edit
+them, save, restart the game. If a file is missing or broken, the game uses the
+built-in one.

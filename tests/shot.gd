@@ -248,10 +248,20 @@ func icons() -> void:
 			second.queue_free()
 
 
+func _held(at: Vector2) -> InputEventMouseButton:
+	var e := InputEventMouseButton.new()
+	e.position = at
+	e.button_index = MOUSE_BUTTON_LEFT
+	e.pressed = true
+	e.button_mask = MOUSE_BUTTON_MASK_LEFT
+	return e
+
+
 ## The game with its surface:  game minute=12 do=tower|fence|chop|pick|muster|menu:settings lang=en
 func game() -> void:
 	Game.settings.language = opts.get("lang", "de")
 	Game.settings.size = float(opts.get("size", "1"))
+	Game.settings.quality = opts.get("quality", "high")
 	Game.settings.cozy = opts.has("cozy")
 	Game.apply()
 	var v := Village.new(int(opts.get("seed", "5")))
@@ -259,6 +269,8 @@ func game() -> void:
 	var tests: Node = load("res://tests/run.gd").new()
 	if float(opts.get("minute", "0")) > 0.0:
 		tests.play_year(v, 3, float(opts.minute) * 60.0)
+	elif opts.has("raid"):      # so many seconds into the attack
+		tests.play_year(v, 3, v.raid_at + float(opts.raid))
 	tests.free()
 	var p := Play.new(v)
 	add_child(p)
@@ -288,6 +300,12 @@ func game() -> void:
 		p.open_menu()
 		p.menu.open(what.get_slice(":", 1))
 	get_viewport().warp_mouse(mouse)
+	if opts.has("drag"):       # drag=x1,y1 to mx,my on the screen, button still held
+		p._left = true
+		var from: PackedStringArray = opts.drag.split(",")
+		p._left_from = Vector2(float(from[0]), float(from[1])) * get_window().content_scale_factor
+		p._left_ground = p.eye.ground_at(p._left_from)
+		Input.parse_input_event(_held(p._left_from))
 	if opts.has("news"):
 		for key: String in opts.news.split(","):
 			p._on_said(key, {"n": 6, "side": "east", "furs": 8, "iron": 10, "left": 3}, Vector2.ZERO)
@@ -304,6 +322,10 @@ func game() -> void:
 	Engine.time_scale = float(opts.get("haste", "1"))
 	RenderingServer.render_loop_enabled = false     # waiting needs no pictures
 	await get_tree().create_timer(float(opts.get("wait", "1.0"))).timeout
+	if opts.has("follow"):
+		var men := v.battle.alive(opts.follow)
+		p.eye.go(p._centre(men))
+		p.eye.place()
 	RenderingServer.render_loop_enabled = true
 	await snap("", 3)
 

@@ -818,6 +818,14 @@ class Shoot:
 				var o: Vector3 = (x * q[0] + y * q[1]) * s * 0.5
 				put(p + o, (dir + Vector3.UP * 0.35 + o * 0.25).normalized(), shade, Vector2(q[0] * 0.5 + 0.5, q[1] * 0.5 + 0.5), stuff, luck, o)
 
+	## Fine twigs hanging from a limb, two crossed cards.
+	func twigs(from: Vector3, card: float, turn: float) -> void:
+		for i in 2:
+			var x := Vector3(cos(turn + i * PI / 2), 0, sin(turn + i * PI / 2)) * card * 0.5
+			var low := Vector3(0, -card, 0)
+			for q: Array in [[-x, 0.0, 0.0], [x, 1.0, 0.0], [x + low, 1.0, 1.0], [-x, 0.0, 0.0], [x + low, 1.0, 1.0], [-x + low, 0.0, 1.0]]:
+				put(from + q[0], Vector3(x.x, card * 0.5, x.z).normalized(), Color(0.42, 0.30, 0.27), Vector2(q[1], q[2]), 10)
+
 	func mesh() -> ArrayMesh:
 		var arrays := []
 		arrays.resize(Mesh.ARRAY_MAX)
@@ -894,16 +902,21 @@ static func _birch(s: Shoot, far: bool) -> void:
 	if far:
 		for i in 3:
 			s.bunch(knots[1 + i] + Vector3(0, 0.7 + i * 0.5, 0), Vector3(1.9 - i * 0.35, 1.5, 1.9 - i * 0.35), 7, 2.3, leaf, 3)
+			s.twigs(knots[1 + i] + Vector3(0, 2.6 - i * 0.2, 0), 3.4 - i * 0.6, i * 1.1)
 		return
 	for i in 9:
 		var t := i / 8.0
 		var from := knots[1].lerp(knots[4], t)
 		var a := i * 2.4
-		var to := from + Vector3(cos(a), 0.55 + 0.5 * t, sin(a)) * lerpf(1.75, 0.75, t)
-		s.trunk(from, to, 0.055, 0.02, Color(0.6, 0.5, 0.45), 1 if i < 4 else 0, 3)
-		s.trunk(to, to + Vector3(cos(a) * 0.6, -0.5, sin(a) * 0.6), 0.02, 0.008, Color(0.35, 0.24, 0.20), 0, 3)
+		var to := from + Vector3(cos(a), 0.75 + 0.6 * t, sin(a)) * lerpf(1.65, 0.75, t)
+		var half := from.lerp(to, 0.55) + Vector3(0, -0.10, 0)      # limbs rise in a bow
+		s.trunk(from, half, 0.055, 0.034, Color(0.6, 0.5, 0.45), 1 if i < 4 else 0, 3)
+		s.trunk(half, to, 0.034, 0.012, Color(0.45, 0.34, 0.30), 0, 3)
+		s.twigs(half + Vector3(0, 0.05, 0), lerpf(1.25, 0.9, t), a)
+		s.twigs(to + Vector3(0, 0.12, 0), lerpf(1.7, 1.2, t), a + 0.8)
 		s.bunch(to + Vector3(0, -0.10, 0), Vector3(1.05, 0.85, 1.05) * lerpf(1.1, 0.8, t), 12, 1.05, leaf, 3)
 	s.bunch(knots[4] + Vector3(0, 0.3, 0), Vector3(0.8, 0.9, 0.8), 10, 0.95, leaf, 3)
+	s.twigs(knots[4] + Vector3(0, 0.75, 0), 1.3, 0.4)
 
 
 static func _pine(s: Shoot, far: bool) -> void:
@@ -929,6 +942,7 @@ static func _rowan(s: Shoot, far: bool) -> void:
 		var to := Vector3(cos(a) * 1.0, 3.2 + (i % 3) * 0.55, sin(a) * 1.0)
 		s.trunk(Vector3(0.1, 1.9, 0), to, 0.055, 0.02, Color(0.45, 0.38, 0.34), 0, 3)
 		s.bunch(to, Vector3(0.95, 0.75, 0.95) * (1.3 if far else 1.0), 6 if far else 11, 1.7 if far else 0.95, leaf, 3)
+		s.twigs(to + Vector3(0, 0.5, 0), 1.6, a)
 		if not far:
 			for b in 5:
 				var p := to + Vector3(s.rng.randf_range(-0.9, 0.9), s.rng.randf_range(-0.5, 0.4), s.rng.randf_range(-0.9, 0.9))
