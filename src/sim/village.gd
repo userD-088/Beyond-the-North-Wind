@@ -56,6 +56,7 @@ var appetite := 0.0
 var warmth := 0.0
 var done := {}                  # events of this year that have happened
 var tally := {}                 # counts of this year, for the chronicle
+var put_by := {}              # what the great work is waiting for; no workshop and no waggon touches it
 var record := {}                # last year's page
 var called: Array[int] = []     # sites whose families stand under arms
 var sells := {"fur": 0}         # good -> stock that is kept back when a trader calls
@@ -553,14 +554,17 @@ func _raise(dt: float) -> void:
 func _raise_great(s: Dictionary, def: Dictionary, dt: float) -> void:
 	var cost: Dictionary = def.stages[s.stage]
 	s.note = ""
+	put_by = cost if s.waiting and not s.paid else {}
+	if not s.paid and not can_pay(cost):
+		s.note = "lack:" + cost.keys().filter(func(good: String) -> bool: return stock[good] < int(cost[good]))[0]
+		if s.staffed:
+			staff(s, false)      # until the goods are there everybody goes back to the old work
+			s.waiting = true
+		return
 	if not s.staffed or s.id in called:
 		s.note = "unstaffed" if not s.staffed else "armed"
 		return
 	if not s.paid:
-		for good: String in cost:
-			if stock[good] < int(cost[good]):
-				s.note = "lack:" + good
-				return
 		pay(cost)
 		s.paid = true
 	s.work += dt * pace("craft") * (1.0 + power("great")) / float(def.stage_seconds)
@@ -595,15 +599,48 @@ func free_families() -> int:
 func staff(s: Dictionary, on: bool) -> bool:
 	if not Data.buildings[s.type].get("work", false):
 		return false
-	if on and free_families() < crew(s):
+	var ready: bool = not s.has("stage") or s.paid or can_pay(Data.buildings[s.type].stages[s.stage])
+	if on and s.has("stage") and ready:
+		_call_together(s)
+	if on and (free_families() < crew(s) or not ready):
 		s.waiting = true
 		return false
 	s.staffed = on
 	s.waiting = false
 	if not on:
 		called.erase(s.id)
+		var lent: Array = s.get("lent", [])
+		s.erase("lent")
+		for id: int in lent:
+			var old := site(id)
+			if not old.is_empty() and not old.staffed:
+				staff(old, true)
 	site_changed.emit(s)
 	return true
+
+
+## The hands for a great work come from the workshops that can best spare them: first those that stand idle, then those
+## whose goods are piled highest. Fields, forest and river keep theirs as long as there is something to do.
+func _call_together(great: Dictionary) -> void:
+	var need := crew(great) - free_families()
+	var spare := {}
+	for s in sites:
+		var def: Dictionary = Data.buildings[s.type]
+		if s.staffed and not s.has("stage") and s.id not in called and (s.note != "" or def.estate != "farm"):
+			var piled := 0.5
+			for r: Dictionary in recipes_of(s.type):
+				var good: String = r.makes.keys()[0]
+				piled = minf(piled, stock[good] / float(room(good)))
+			spare[s.id] = 2.0 if s.note != "" else piled
+	var ids := spare.keys()
+	if need <= 0 or ids.reduce(func(sum: int, id: int) -> int: return sum + crew(site(id)), 0) < need:
+		return
+	ids.sort_custom(func(a: int, b: int) -> bool: return spare[a] > spare[b])
+	great.lent = []
+	for id: int in ids:
+		if free_families() < crew(great):
+			staff(site(id), false)
+			great.lent.append(id)
 
 
 ## How many families of each estate live here. Whoever works neither at a craft nor in trade nor under arms is a farmer.
@@ -623,7 +660,7 @@ func pace(estate := "farm") -> float:
 
 func _work(dt: float) -> void:
 	for s in sites:
-		if s.waiting and free_families() >= crew(s):
+		if s.waiting and (free_families() >= crew(s) or s.has("stage")):
 			staff(s, true)
 		var def: Dictionary = Data.buildings[s.type]
 		if s.built < 1.0 or not def.get("work", false):
@@ -675,25 +712,34 @@ func recipes_of(type: String) -> Array:
 	return Data.buildings[type].get("recipes", []).filter(can_use)
 
 
+## "" or the note why not.
 func _can_make(r: Dictionary) -> String:
 	for good: String in r.get("takes", {}):
 		if stock[good] < int(r.takes[good]):
-			return good
+			return "lack:" + good
+		if stock[good] < int(r.takes[good]) + int(put_by.get(good, 0)):
+			return "put_by"
 	return ""
 
 
-## Chosen by the player, or the first there is material for.
+## Chosen by the player, or of all there is material for what is scarcest.
 func _next_recipe(s: Dictionary, def: Dictionary) -> int:
 	var missing := ""
+	var best := -1
+	var least := INF
 	for i in def.recipes.size():
 		if s.pick >= 0 and s.pick != i or not can_use(def.recipes[i]):
 			continue
 		var lack := _can_make(def.recipes[i])
-		if lack == "":
-			return i
-		missing = lack
-	s.note = "lack:" + missing
-	return -1
+		var good: String = def.recipes[i].makes.keys()[0]
+		if lack != "":
+			missing = lack
+		elif stock[good] / float(room(good)) < least:
+			least = stock[good] / float(room(good))
+			best = i
+	if best < 0:
+		s.note = missing
+	return best
 
 
 func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
@@ -1027,8 +1073,10 @@ func quench(id: int, dt: float) -> void:
 			return
 		s.fire = 0.0
 		site_changed.emit(s)
+	# the more hearths there are, the less lies beside each of them
+	var share := float(Data.rules.plunder.share) * minf(float(Data.rules.plunder.hearths) / hearth_ids().size(), 1.0) * (1.0 - power("less_plunder"))
 	for good: String in stock:
-		var gone := ceili(stock[good] * float(Data.rules.plunder.share) * (1.0 - power("less_plunder")))
+		var gone := ceili(stock[good] * share)
 		stock[good] -= gone
 		tally.plundered = tally.get("plundered", 0) + gone
 	said.emit("hearth_out", {"left": hearths_burning()}, hearth_centre(id))

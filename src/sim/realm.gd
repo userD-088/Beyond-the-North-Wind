@@ -789,7 +789,7 @@ func _share(dt: float) -> void:
 	var plenty := float(Data.rules.share.food_per_family)
 	for good: String in a.stock:
 		var eaten: bool = Data.goods[good].has("eat")
-		if a.stock[good] < 10 or good in ["cart", "feast"] or eaten and a.food() < a.families * plenty or good == "wood" and a.stock.wood < a.firewood():
+		if a.stock[good] < 10 or good in ["cart", "feast"] or a.put_by.has(good) or eaten and a.food() < a.families * plenty or good == "wood" and a.stock.wood < a.firewood():
 			continue
 		var gap: float = a.stock[good] / float(a.room(good)) - b.stock[good] / float(b.room(good))
 		if eaten and b.food() < b.families * plenty or good == "wood" and b.stock.wood < b.firewood():

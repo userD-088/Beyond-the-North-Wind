@@ -57,5 +57,5 @@
 	"bastion":      {"cost": {"wood": 50, "planks": 20}, "size": [3, 3], "seconds": 26, "tab": "war", "archers": 4, "needs": "rampart"},
 	"barracks":     {"cost": {"planks": 40, "tools": 6}, "size": [5, 4], "seconds": 26, "work": true, "estate": "war", "recipes": [], "tab": "war", "crew": 5, "needs": "retinue"},
 	"stable":       {"cost": {"planks": 30, "rope": 4}, "size": [5, 4], "seconds": 20, "work": true, "estate": "farm", "recipes": [{"makes": {"horse": 1}, "per_minute": 0.35, "takes": {"barley": 3}}], "tab": "war", "needs": "horses"},
-	"greathall":    {"cost": {}, "size": [10, 20], "seconds": 0, "tab": "great", "crew": 8, "work": true, "estate": "craft", "needs": "old_signs", "after": "carpenter", "gives": {"feast": 1.0, "mood": 6, "growth": 2, "room": 0.2}, "stages": [{"wood": 80, "clay": 40}, {"planks": 120, "tools": 10}, {"shingle": 120, "tar": 20}, {"linen": 20, "silver": 10, "jewel": 4}], "stage_seconds": 240}
+	"greathall":    {"cost": {}, "size": [10, 20], "seconds": 0, "tab": "great", "crew": 8, "work": true, "estate": "craft", "needs": "old_signs", "after": "carpenter", "gives": {"feast": 1.0, "mood": 6, "growth": 2, "room": 0.2}, "stages": [{"wood": 80, "clay": 40}, {"planks": 120, "tools": 10}, {"shingle": 120, "tar": 20}, {"linen": 15, "silver": 10, "woodware": 40}], "stage_seconds": 240}
 }

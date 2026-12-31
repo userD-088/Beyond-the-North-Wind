@@ -626,11 +626,12 @@ func refresh() -> void:
 	var facts := {}
 	if what != "":
 		var lack := {}
-		var cost := _first_price(what)
+		var great := village.site(a.get("site", -1))
+		var cost: Dictionary = Data.buildings[what].stages[great.stage] if a.key.begins_with("great_") else _first_price(what)
 		for good: String in cost:
 			if village.stock[good] < cost[good]:
 				lack[good] = cost[good] - village.stock[good]
-		facts = {"type": tr("b." + what), "about": _unwrapped(what), "lack": goods_text(lack)}
+		facts = {"type": tr("b." + what), "about": _unwrapped(what), "lack": goods_text(lack), "n": Data.buildings[what].get("crew", 1)}
 	_advice_text.text = Game.say("advice." + a.key, facts)
 
 
@@ -690,7 +691,7 @@ func show_site() -> void:
 					s.waiting = false
 				refresh()), func(b: Button) -> void:
 				b.visible = s.built >= 1.0 or def.has("stages")
-				b.text = tr("site.unstaff") if s.staffed else (tr("site.waiting") if s.waiting else Game.say("site.staff_n" if Village.crew(s) > 1 else "site.staff", {"n": Village.crew(s)}))))
+				b.text = tr("site.unstaff") if s.staffed else (tr("site.waiting_goods" if s.note.begins_with("lack:") else "site.waiting") if s.waiting else Game.say("site.staff_n" if Village.crew(s) > 1 else "site.staff", {"n": Village.crew(s)}))))
 		if def.has("forest"):
 			box.add_child(Look.button(tr("site.move"), func() -> void: play.move_building(s)))
 		for link: Array in [["thing", "thing"], ["idol", "gods"], ["temple", "gods"], ["store", "stores"], ["landing", "stores"], ["market", "stores"], ["markethall", "stores"]]:

@@ -15,7 +15,7 @@
 	"scouts_minute":        13.5,
 	"scouts_minute_cozy":   7.0,
 	"raid":                 {"earliest": 16.8, "latest": 17.3, "scouted_minutes": 2.0, "warning_seconds": 40, "riders": 12, "more_each_year": 4, "most": 60, "cozy_share": 0.67, "patience_seconds": 150},
-	"plunder":              {"seconds": 26, "share": 0.25},
+	"plunder":              {"seconds": 26, "share": 0.25, "hearths": 5},
 	"relight_seconds":      20,
 	"chop_seconds":         2.0,
 	"explorers_wait":       120,

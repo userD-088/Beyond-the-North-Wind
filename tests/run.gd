@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, realm_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, great_test, realm_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -332,15 +332,16 @@ func goods(v: Village) -> String:
 
 
 ## Which inventions somebody wants who follows the goals: first what the village needs, then what leads to the great hall.
-const PATH := ["tally_stick", "brewing", "wells", "herbs", "ropes", "tanning", "charcoal", "bloomery", "bows", "shields", "stars", "drying", "hook_plough", "elders", "horns", "seed_choice", "rampart", "owners_marks", "nails", "shingles", "guest_right", "pitch", "old_signs"]
+const PATH := ["tally_stick", "brewing", "wells", "herbs", "ropes", "tanning", "charcoal", "bloomery", "bows", "shields", "stars", "drying", "hook_plough", "elders", "horns", "seed_choice", "rampart", "owners_marks", "nails", "shingles", "guest_right", "pitch", "old_signs", "loom", "goldsmithing"]
 
 ## Does what the elders say, nothing else. Every second of play is enough.
 func obey(v: Village, a: Dictionary) -> void:
 	var r := v.realm
 	match a.key:
-		"staff": v.staff(v.site(a.site), true)
+		"staff", "great_hands": v.staff(v.site(a.site), true)
 		"leave": v.staff(v.site(a.site), false)
-		"wait_wood", "wait_goods": pass
+		"wait_wood", "wait_goods", "great_goods": pass
+		"flax": v.site(a.site).crop = "flax"
 		"no_trees":
 			if not v.move(v.site(a.site), Land.cell(wooded(v, "woodcutter")), 0):
 				v.demolish(v.site(a.site))
@@ -449,6 +450,38 @@ func chains_test() -> void:
 			if not def.recipes[i].makes.keys().all(func(g: String) -> bool: return v.tally.get(g, 0) > 0):
 				silent.append([type, i, s.note])
 	check(silent.is_empty(), "every recipe of every workshop works %s" % [silent])
+
+
+## The great work puts its goods by, calls hands from where they are missed least and sends them back.
+func great_test() -> void:
+	var v := Village.new(7)
+	v.visit = {}
+	v.raid = {}
+	v.families = 30
+	for type: String in ["store", "greathall", "sawpit", "potter", "potter", "carpenter", "weaver", "tailor", "tanner", "smithy", "bakery", "pier"]:
+		give(v, {"wood": 60, "clay": 20})
+		check(put(v, type), "room for " + type)
+	var hall: Dictionary = v.sites[1]
+	for s in v.sites:
+		if s != hall:
+			s.built = 1.0
+			v.staff(s, true)
+	v.families = v.staffed()
+	for good: String in v.stock:
+		v.stock[good] = 20
+	v.staff(hall, true)
+	run(v, 1.0)
+	check(hall.waiting and v.staffed() == v.families and v.put_by.has("clay"), "the great work waits for its goods and nobody leaves the old work")
+	run(v, 60.0)
+	check(v.stock.clay >= 18 and v.sites[3].note == "put_by", "no potter touches the clay (%d, %s)" % [v.stock.clay, v.sites[3].note])
+	v.stock.merge({"wood": 90, "clay": 45}, true)
+	run(v, 1.0)
+	check(hall.staffed and v.staffed() <= v.families and v.sites[11].staffed, "then the craftsmen come, and the fishermen stay (%s)" % [hall.get("lent")])
+	run(v, 250.0)
+	check(hall.stage == 1 and hall.waiting and v.staffed() == v.families and not hall.has("lent"), "after the first stage all are back at their work")
+	v.stock.merge({"iron": 20, "wood": 90, "spear": 30, "tools": 0}, true)
+	run(v, 90.0)
+	check(v.stock.tools > 0, "the smith makes what is scarcest")
 
 
 ## The decisions about the whole people, one after the other.
@@ -610,6 +643,10 @@ func years_test() -> void:
 		if v.battle.raiding() and led != v.year() and v.clock() > v.raid_at + 8.0:
 			led = v.year()
 			v.battle.let_captain_lead()
+		if arg("great", 0) and int(v.time / STEP) % 1200 == 0:
+			for s in v.sites:
+				if s.has("stage"):
+					print("      %.0f great work %.2f %s, %s" % [v.time / 60.0, s.built, s.note, Data.buildings[s.type].stages[mini(s.stage, 3)].keys().map(func(g: String) -> String: return "%s %d" % [g, v.stock[g]])])
 		if arg("trace", 0) == v.year() + 1 and int(v.time / STEP) % 600 == 0:
 			print("      %.0f wood %d of %d, needs %d, %d families, free %d, advice %s, cutters %s" % [v.clock() / 60.0, v.stock.wood, v.room("wood"), v.firewood(), v.families, v.free_families(), a.key,
 				v.sites.filter(func(s: Dictionary) -> bool: return s.type == "woodcutter").map(func(s: Dictionary) -> String: return "%s%d%s" % ["+" if s.staffed else "-", v.land.trees_near(Land.cell(Village.middle(s)), 26).size(), s.note])])
