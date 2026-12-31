@@ -627,6 +627,8 @@ func leave_field() -> void:
 		else:
 			v.please(-8.0)
 			_plan_raid(v, campaign.by)      # nobody is left to stop them
+	if campaign.has("place") and not found.has(campaign.place):      # those who stay finish it without the player
+		parties.append({"kind": "explorers", "from": home().plot, "to": campaign.place, "left": 0.0, "whole": 1.0, "load": Data.places[campaign.place].takes.duplicate(), "families": 0, "there": true})
 	campaign = {}
 	field = null
 	place_changed.emit()
@@ -698,17 +700,50 @@ func _travel(dt: float) -> void:
 		p.left -= dt * (1.0 + power("march"))
 		if p.left > 0.0:
 			continue
+		if p.kind == "explorers" and Data.places[p.to].get("overgrown", false) and p.left > -float(Data.rules.explorers_wait):
+			if not p.get("there", false):        # they wait for the player to come along, then they manage alone
+				p.there = true
+				said.emit("reached." + p.to, {}, Vector2.INF)
+			continue
 		parties.erase(p)
 		match p.kind:
 			"settlers": _arrive(p)
-			"explorers":
-				found[p.to] = true
-				said.emit("found." + p.to, {}, Vector2.INF)
+			"explorers": reveal(p.to)
 			"caravan":
 				var t := town(p.to)
 				for good: String in p.load:
 					if t:
 						t.gain(good, mini(p.load[good], maxi(t.room(good) - t.stock[good], 0)))
+
+
+## A mystic place gives its gift.
+func reveal(place_id: String) -> void:
+	found[place_id] = true
+	said.emit("found." + place_id, {}, Vector2.INF)
+
+
+## The mystic place where some of us stand and wait, "" if there is none.
+func reached() -> String:
+	for p in parties:
+		if p.get("there", false):
+			return p.to
+	return ""
+
+
+## The player goes with them.
+func go_along() -> void:
+	var to := reached()
+	if to == "" or field or place().battle.raiding():
+		return
+	parties = parties.filter(func(p: Dictionary) -> bool: return not p.get("there", false))
+	campaign = {"place": to}
+	field = Village.new(rng.randi() % 1000000, self, "river")
+	field.time = now()
+	field.families = 5
+	field.land.freeze(home().land.frozen)
+	field.overgrow(to)
+	_listen(field)
+	place_changed.emit()
 
 
 func _arrive(p: Dictionary) -> void:

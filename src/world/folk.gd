@@ -66,14 +66,14 @@ func _init(of: Village) -> void:
 
 func move(dt: float, dark: bool) -> void:
 	_drive(dt)
-	var out := village.families if not village.under_arms() and not village.camp else 0
+	var out := village.families if not village.under_arms() and (not village.camp or village.quest != "") else 0
 	var first := souls.is_empty()
 	while souls.size() < village.families * 3:
 		var s := Soul.new()
 		s.family = souls.size() / 3
 		s.role = souls.size() % 3
 		# whoever joins later walks in from the south
-		s.pos = _free(_home(s.family), 6.0) if first else Village.FIRE + Vector2(rng.randf_range(-6, 6), 60)
+		s.pos = (_free(_home(s.family), 6.0) if village.quest == "" else village.foot_of_hill() + Vector2.from_angle(rng.randf() * TAU) * 6.0) if first else Village.FIRE + Vector2(rng.randf_range(-6, 6), 60)
 		s.left = rng.randf() * 3.0
 		souls.append(s)
 	souls.resize(village.families * 3)
@@ -91,7 +91,7 @@ func move(dt: float, dark: bool) -> void:
 				jobs[i] = site
 				i += 1
 	for s in souls:
-		if s.family >= out:
+		if s.family >= out or s.role == 2 and village.quest != "":
 			s.inside = true
 			s.way.clear()
 			s.left = 0.0
@@ -140,6 +140,9 @@ func _go(s: Soul, to: Vector2, then: Crowd.Act, seconds: float, carry := H.NOTHI
 func _decide(s: Soul, job: Dictionary, dark: bool) -> void:
 	s.step += 1
 	s.trade = job.get("type", "") if s.role < 2 else ""
+	if village.quest != "":
+		_go_along(s)
+		return
 	if _merry:
 		_dance(s)
 		return
@@ -163,6 +166,23 @@ func _decide(s: Soul, job: Dictionary, dark: bool) -> void:
 		_labour(s, job)
 	else:
 		_raise(s, job)
+
+
+## With us at an old place: they cut the way free, stay close to where it has got to, and kneel when the offering is brought.
+func _go_along(s: Soul) -> void:
+	var i := s.family * 2 + s.role
+	var way := village.cleared
+	if village.done.has("offered"):
+		var at := village.land.hill + Vector2.from_angle(i * TAU / 10.0) * 7.6
+		_go(s, at, A.KNEEL, 20.0, H.NOTHING, H.NOTHING, village.land.hill - at)
+	elif village.chop.is_empty() or i >= 6:
+		var at := Land.centre(way[-1 - rng.randi() % mini(6, way.size())]) + Vector2.from_angle(rng.randf() * TAU) * (4.0 if way.size() < 4 else 0.9)
+		_go(s, at, [A.TALK, A.STAND, A.WORK][s.step % 3], 4.0, H.NOTHING, H.NOTHING, village.land.hill - at)
+	else:
+		var to := Land.centre(village.chop[mini(i / 2, village.chop.size() - 1)])
+		var from := Land.centre(way[-1 - mini(i / 3, way.size() - 1)])
+		_go(s, from.move_toward(to, 0.5) + Vector2.from_angle(i * 2.4) * 0.6, A.STRIKE, 2.6, H.AXE, H.AXE, to - from)
+		s.ring = "chop"
 
 
 ## Rings round the fire, every other one turning the other way.

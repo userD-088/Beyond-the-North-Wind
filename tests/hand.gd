@@ -18,7 +18,7 @@ func _ready() -> void:
 	await frames()
 	get_tree().current_scene = null      # the game may change scenes, the hand stays
 	var only := OS.get_cmdline_user_args().slice(1)      # some of them by name, or all
-	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "sizes", "fighting", "ending", "testing"]:
+	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "sizes", "fighting", "visiting", "ending", "testing"]:
 		if only.is_empty() or part in only:
 			await call(part)
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
@@ -460,6 +460,36 @@ func fighting() -> void:
 	check(half.all(func(f: Battle.Fighter) -> bool: return f.order == Battle.Order.RETREAT), "R calls them back")
 	await key(KEY_G)
 	check(not v.under_arms(), "G sends them home")
+
+
+func visiting() -> void:
+	print("\n== the old sanctuary")
+	var r := grown()
+	r.parties.append({"kind": "explorers", "from": "home", "to": "shore", "left": 0.0, "whole": 1.0, "load": {}, "families": 0, "there": true})
+	await begin(r)
+	await key(KEY_F4)
+	await button(tr("realm.along"), play.menu)
+	await frames(10)
+	play = get_tree().current_scene
+	var v := play.village
+	check(v.quest == "shore" and play.tool == Play.Tool.CHOP, "the map leads to the foot of the hill, axe in hand")
+	play.eye.go(v.foot_of_hill().lerp(v.land.hill, 0.5), 90.0)
+	play.eye.place()
+	await frames(5)
+	await drag(on_screen(v.foot_of_hill()), on_screen(v.land.hill))
+	check(v.chop.size() > 12, "one stroke of the hand marks the way through the thicket (%d)" % v.chop.size())
+	for i in 600:
+		r.tick(0.1)
+	await frames(20)
+	await button(tr("visit.offer"))
+	for i in 200:
+		r.tick(0.1)
+	await frames(20)
+	check(r.found.has("shore"), "the offering brings the signs to light")
+	await button(tr("visit.home"))
+	await frames(10)
+	play = get_tree().current_scene
+	check(play.village == r.home() and r.field == null, "and the way leads home again")
 
 
 func ending() -> void:

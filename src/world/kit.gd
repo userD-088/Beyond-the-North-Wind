@@ -286,6 +286,22 @@ func blob(centre: Vector3, size: Vector3, color: Color, stuff := Stuff.ROCK, rou
 			link(q, q + sides + 1, q + sides + 2)
 
 
+## A shape out of a file, as it is. The stuff is laid on from the side a face looks to.
+func graft(shape: Mesh, color: Color, stuff := Stuff.ROCK) -> void:
+	_part += 1
+	var data := shape.surface_get_arrays(0)
+	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
+	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
+	var index: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	for i in range(0, index.size(), 3):
+		var out := (normals[index[i]] + normals[index[i + 1]] + normals[index[i + 2]]).abs()
+		var k := _v.size()
+		for j in 3:
+			var p := points[index[i + j]]
+			vert(p, normals[index[i + j]], color, Vector2(p.z, p.y) if out.x > maxf(out.y, out.z) else (Vector2(p.x, p.z) if out.y > out.z else Vector2(p.x, p.y)), stuff)
+		link(k, k + 1, k + 2)
+
+
 ## Lapped rows on a sloping face: a, b the eave from left to right seen from outside, c, d the upper edge from right to left (c == d for a gore).
 func slope(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color := SHINGLE, stuff := Stuff.SHINGLE) -> void:
 	var thatch := stuff == Stuff.THATCH

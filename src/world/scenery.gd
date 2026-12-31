@@ -339,11 +339,15 @@ func _scatter(mesh: Mesh, where: Array, material: Material, looks := PackedByteA
 func _plant_forest() -> void:
 	var groves := {}
 	var regions := {}
+	var bushes := {}
 	for y in Land.N:
 		for x in Land.N:
 			var c := Vector2i(x, y)
 			var kind := land.tree(c)
-			if kind != Land.Plant.NONE:
+			if kind >= Land.Plant.HAZEL:
+				_trees[c] = {"where": _stand(Land.centre(c), luck(c, 3) * TAU, 0.95 + 0.5 * luck(c, 4), 1.15), "look": -kind, "at": []}
+				bushes.get_or_add(kind, []).append(c)
+			elif kind != Land.Plant.NONE:
 				var p := Land.centre(c) + Vector2(luck(c, 1) - 0.5, luck(c, 2) - 0.5) * 1.5
 				var look := Plants.look(kind, luck(c, 6))
 				_trees[c] = {"where": _stand(p, luck(c, 3) * TAU, 0.66 + 0.52 * luck(c, 4), 0.9 + 0.2 * luck(c, 5)), "look": look, "at": []}
@@ -357,6 +361,10 @@ func _plant_forest() -> void:
 			_shapes[far].append(node)
 			for i in where.size():
 				_trees[groves[key][i]].at.append([node.multimesh, i])
+	for kind: int in bushes:
+		var node := _scatter(Plants.small(_bush(-kind)), bushes[kind].map(func(c: Vector2i) -> Transform3D: return _trees[c].where), _bushes())
+		for i in bushes[kind].size():
+			_trees[bushes[kind][i]].at.append([node.multimesh, i])
 	_show_distant()
 	for key: Vector2i in regions:
 		var looks := PackedByteArray(regions[key].map(func(c: Vector2i) -> int: return _trees[c].look))
@@ -373,6 +381,15 @@ func _plant_forest() -> void:
 	node.material_override = _stone
 	node.custom_aabb = AABB(Vector3(Land.CORNER.x, -5, Land.CORNER.y), Vector3(Land.SIDE, 60, Land.SIDE))
 	add_child(node)
+
+
+static func _bush(look: int) -> String:
+	return "hazel" if look == -Land.Plant.HAZEL else "juniper"
+
+
+## The mesh of something that fell() has taken away, and what it is made of.
+func felled_shape(look: int) -> Array:
+	return [Plants.tree(look), plants] if look >= 0 else [Plants.small(_bush(look)), _bushes()]
 
 
 static func _card() -> QuadMesh:
@@ -434,7 +451,7 @@ func _strew_stones() -> void:
 			var roll := luck(c, 31)
 			var p := Land.centre(c)
 			var d := land.banks[y * (Land.N + 1) + x]
-			var woods := land.forest(c) if roll < 0.12 else 0.0
+			var woods := land.forest(c) if roll < 0.12 and land.tree(c) < Land.Plant.HAZEL else 0.0
 			var stony := _lie.get_pixel(x, y).b < -0.04
 			var what := ""
 			var size := 0.5 + 1.5 * luck(c, 32) * luck(c, 33)
@@ -591,6 +608,8 @@ func tread(village: Village) -> void:
 			_dab(last.lerp(p, 0.5), 1.3, 0.75, 0)
 			_dab(p, 1.3, 0.75, 0)
 			last = p
+	for c in village.cleared:
+		_dab(Land.centre(c), 1.9, 0.8, 0)
 	(ground.get_shader_parameter("mask") as ImageTexture).update(_mask)
 
 

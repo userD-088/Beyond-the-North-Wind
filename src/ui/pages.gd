@@ -542,7 +542,7 @@ func _realm() -> Control:
 	var side := VBoxContainer.new()
 	side.custom_minimum_size.x = 350
 	side.add_theme_constant_override("separation", 10)
-	var id := _chosen
+	var id := _chosen if _chosen != "" else realm.reached()
 	if Data.plots.has(id):
 		var town := realm.town(id)
 		side.add_child(Look.title(tr("town." + id) if town else tr("plot." + id), 26))
@@ -571,6 +571,12 @@ func _realm() -> Control:
 	elif Data.places.has(id):
 		side.add_child(Look.title(tr("place." + id), 26))
 		side.add_child(Look.note(tr("place.%s.d" % id), 350, 19))
+		if realm.reached() == id:
+			side.add_child(Look.note(tr("realm.along.d"), 350, 18, Look.TURQUOISE))
+			var along := Look.button(tr("realm.along"), realm.go_along)
+			along.disabled = village.battle.raiding()
+			side.add_child(along)
+			return Look.row([map, side], 18)
 		var why := realm.why_not_explore(id)
 		side.add_child(Look.note(Game.say("realm.explore.d", {"what": Hud.goods_text(Data.places[id].takes)}), 350, 18, Look.DIM))
 		var b := Look.button(tr("realm.explore"), func() -> void:

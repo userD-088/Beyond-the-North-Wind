@@ -60,7 +60,7 @@ func _draw() -> void:
 		var a := _at(p.from)
 		var b := _at(p.to)
 		draw_dashed_line(a, b, Color(0.45, 0.12, 0.08, 0.7), 2.5, 9.0)
-		var on := a.lerp(b, 1.0 - p.left / p.whole)
+		var on := a.lerp(b, 1.0 - maxf(p.left, 0.0) / p.whole)
 		draw_circle(on, 17.0, Color(0.96, 0.90, 0.76, 0.95))
 		_picture("cart" if p.kind == "caravan" else ("family" if p.kind == "settlers" else "sled"), on, 28.0)
 	for id: String in _spots():

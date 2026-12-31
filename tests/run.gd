@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, realm_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, realm_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -111,7 +111,7 @@ func texts_test() -> void:
 			if file.ends_with(".gd"):
 				code += FileAccess.get_file_as_string("res://%s/%s" % [folder, file])
 	var word := RegEx.create_from_string("\"([a-z_]+(?:\\.[a-z_0-9]+)+)\"")
-	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "chop_hint": 1, "pull_hint": 1, "turn_hint": 1, "trees_near": 1}
+	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "chop_hint": 1, "clear_hint": 1, "pull_hint": 1, "turn_hint": 1, "trees_near": 1}
 	for m in word.search_all(RegEx.create_from_string("power\\(\"[^\"]*\"").sub(code, "", true)):
 		if de.keys().any(func(k: String) -> bool: return k.begins_with(m.get_string(1).get_slice(".", 0) + ".")):
 			wanted[m.get_string(1)] = 1
@@ -140,6 +140,8 @@ func texts_test() -> void:
 	for place: String in Data.places:
 		want.call("place." + place, ["", ".d"])
 		want.call("news.found." + place, [""])
+		if Data.places[place].get("overgrown", false):
+			want.call("news.reached." + place, [""])
 		want.call("learn.place." + place, [""])
 	for kind: String in Data.units:
 		if Data.units[kind] is Dictionary:
@@ -528,6 +530,56 @@ func realm_test() -> void:
 	check(r.field.done.has("raid_result"), "the battle ends: %s, %s" % [r.field.done.get("raid_result", "-"), r.field.tally])
 	r.leave_field()
 	check(r.place() == v and v.stock.spear <= arms, "and those who are left come home")
+
+
+## The way up to the old sanctuary has to be cut free, by the player or by those who wait there.
+func visit_test() -> void:
+	for along: bool in [false, true]:
+		var r := Realm.begin(5)
+		r.age = 2
+		give(r.home(), {"bread": 30, "honey": 10})
+		check(r.explore("shore") and not r.explore("shore"), "some set out for the old sanctuary, once")
+		for i in 6000:
+			if r.reached() != "":
+				break
+			r.tick(STEP)
+		check(r.reached() == "shore" and not r.found.has("shore"), "they stand before an overgrown way")
+		if not along:
+			for i in int(Data.rules.explorers_wait / STEP) + 20:
+				r.tick(STEP)
+			check(r.found.has("shore") and r.reached() == "", "nobody comes along, so they manage alone")
+			continue
+		r.go_along()
+		var v := r.field
+		check(v != null and r.place() == v and not v.way_is_free() and not v.bring_offering(), "whoever goes along finds thicket all round the hill")
+		var foot := Land.cell(v.foot_of_hill())
+		var top := Land.cell(v.land.hill)
+		v.order_chop([top + Vector2i(0, -9)] as Array[Vector2i])
+		for i in 100:
+			r.tick(STEP)
+		check(v.cleared.size() == 1, "nobody can cut where nobody can get to")
+		v.order_chop(Play.trail(foot, top))
+		for i in 200:
+			r.tick(STEP)
+		r = Realm.restore(bytes_to_var(var_to_bytes(r.save())))
+		v = r.field
+		check(v.cleared.size() > 5 and not v.way_is_free(), "half of the way can be saved and loaded (%d cells)" % v.cleared.size())
+		r.leave_field()
+		check(r.reached() == "shore", "whoever turns back can come again")
+		r.go_along()
+		v = r.field
+		v.order_chop(Play.trail(Land.cell(v.foot_of_hill()), Land.cell(v.land.hill)))
+		var seconds := 0.0
+		while not v.way_is_free() and seconds < 200.0:
+			r.tick(STEP)
+			seconds += STEP
+		check(v.way_is_free() and seconds > 20.0, "the way is free after %d seconds" % seconds)
+		check(v.bring_offering() and not v.bring_offering(), "the offering is brought once")
+		for i in 200:
+			r.tick(STEP)
+		check(r.found.has("shore"), "and the signs are found")
+		r.leave_field()
+		check(r.place() == r.home() and r.reached() == "" and r.known.has("old_signs") == false and r.why_not_learn("old_signs") != "learn.place.shore", "at home the masters can learn to read them")
 
 
 ## The elders lead a people through many years: how it grows and when it reaches the next age.

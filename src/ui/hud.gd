@@ -125,6 +125,8 @@ func _ready() -> void:
 	_make_left()
 	_make_news()
 	_make_bar()
+	if village.quest != "":
+		_make_visit()
 	for p: Array in [[_site, Control.PRESET_BOTTOM_RIGHT, -1, "site"], [_war, Control.PRESET_BOTTOM_LEFT, 1, "war"]]:
 		var panel: PanelContainer = p[0]
 		_root.add_child(panel)
@@ -301,6 +303,7 @@ func _calls(page: String) -> bool:
 		"learn": return "" in realm.masters and Data.inventions.keys().any(func(id: String) -> bool: return realm.why_not_learn(id) == "" and realm.master_on(id) < 0)
 		"thing": return realm.why_no_vote() == "" and realm.laws.size() < realm.law_slots()
 		"talk": return not realm.demand.is_empty()
+		"realm": return realm.reached() != ""
 	return false
 
 
@@ -417,6 +420,39 @@ func _make_bar() -> void:
 	_bar = Look.panel(Look.column([_tabs, _flow], 7))
 	_bar.add_theme_stylebox_override("panel", Look.flat(Look.NIGHT, Color(Look.HONEY, 0.42), 1, 12, Vector2(10, 8)))
 	_root.add_child(_bar)
+
+
+## At an old place: what there is to do, one step after the other.
+func _make_visit() -> void:
+	var words := func() -> String:
+		if realm.found.has(village.quest):
+			return "visit.done.d"
+		if village.done.has("offered"):
+			return "visit.offered"
+		return "visit.free" if village.way_is_free() else "visit.clear"
+	var clear := Look.button(tr("visit.tool"), func() -> void: play.take_tool(Play.Tool.CHOP))
+	var offer := Look.button(tr("visit.offer"), func() -> void:
+		if village.bring_offering():
+			play.drop_tool()
+			Sound.ui("drum"))
+	var leave := Look.button(tr("visit.home"), realm.leave_field)
+	for icon: Array in [[clear, "axe"], [offer, "honey"], [leave, "family"]]:
+		icon[0].icon = load("res://assets/icons/%s.png" % icon[1])
+		icon[0].add_theme_constant_override("icon_max_width", 28)
+	_keep("top", clear, func(b: Button) -> void:
+		b.toggle_mode = true
+		b.set_pressed_no_signal(play.tool == Play.Tool.CHOP)
+		b.disabled = village.done.has("offered"))
+	_keep("top", offer, func(b: Button) -> void:
+		b.disabled = not village.way_is_free() or village.done.has("offered")
+		b.modulate = Color.WHITE if b.disabled else Color.WHITE.lerp(Color(1.5, 1.25, 0.8), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)))
+	var row := Look.row([clear, offer, leave], 10)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	var panel := Look.panel(Look.column([Look.title(tr("place." + village.quest), 24), _keep("top", Look.note("", 560, 20), func(l: Label) -> void: l.text = tr(words.call())), row], 9))
+	_root.add_child(panel)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
+	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 
 
 ## What stands in one drawer of the build bar: everything that can be built and whatever comes next.

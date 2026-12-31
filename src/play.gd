@@ -73,7 +73,14 @@ func _ready() -> void:
 	realm.asked.connect(func() -> void: hud.ask())
 	realm.age_began.connect(func(_index: int) -> void: open_page("age"))
 	village.site_gone.connect(func(s: Dictionary) -> void: if chosen.get("id", -9) == s.id: pick({}))
-	if village.camp:
+	if village.quest != "":
+		var up := (village.land.hill - village.foot_of_hill()).normalized()
+		eye.turn = atan2(up.x, -up.y)
+		eye.go(village.foot_of_hill() + up * 5.0, 50.0)
+		eye.place()
+		tool = Tool.CHOP
+		hud.card.call_deferred("place." + village.quest, "visit.begin.d")
+	elif village.camp:
 		eye.go(Village.FIRE, 70.0)
 		hud.card.call_deferred("field.begin", "field.begin.d", {"by": "people." + village.raid.get("by", "avars")})
 	if not realm.demand.is_empty():
@@ -467,8 +474,8 @@ func _show_hand(mouse: Vector2) -> void:
 		Tool.CHOP:
 			var cells := trail(Land.cell(_left_ground), Land.cell(at)) if _left else ([Land.cell(at)] as Array[Vector2i])
 			for c in cells:
-				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.TURQUOISE if land.is_river(c) and not land.holes.has(c) else Look.ALARM)
-			hud.hint(tr("chop_hint"))
+				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.TURQUOISE if village.can_chop(c) else Look.ALARM)
+			hud.hint(tr("chop_hint" if village.quest == "" else "clear_hint"))
 		Tool.PULL:
 			var s := _site_at(mouse)
 			var c := Land.cell(at)
@@ -698,7 +705,7 @@ func retreat() -> void:
 
 func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 	hud.tell("news." + key, args, at, key.get_slice(".", 0) in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied", "learned", "feast", "dance", "law_passed", "offered", "patron",
-		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "great_stage", "settlers_leave", "explorers_leave"])
+		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "reached", "great_stage", "settlers_leave", "explorers_leave"])
 	match key:
 		"alarm.ice", "alarm.land", "alarm.ship", "riders":
 			set_speed(0.5 if village.cozy and key == "riders" else 1.0)
@@ -707,6 +714,10 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 				_new_groups()
 			Sound.ui("horn")
 			hud.card("news." + key, "", args)
+		_ when key.begins_with("found") and village.quest != "":
+			drop_tool()
+			Sound.ui("gusli")
+			hud.card("visit.done", "visit.done.d")
 		"raid_won", "raid_left" when village.camp:
 			set_speed(1.0)
 			selected.clear()

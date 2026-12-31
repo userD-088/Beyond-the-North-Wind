@@ -27,6 +27,7 @@ var _ship: MeshInstance3D
 var _fleet: Array[MeshInstance3D] = []      # ships of raiders
 var _parted := INF               # seconds since the raiders pushed off again
 var _hearth: Node3D
+var _altar: MeshInstance3D       # the old sanctuary, while some of us are there
 var _torches: Array[Node3D] = []
 var _seen := {}                  # fighter id -> [shown position, stride]
 var _loose: Array[Array] = []    # riderless horses: [position, direction, seconds]
@@ -71,6 +72,8 @@ func _init(v: Village) -> void:
 		_burn(t, Vector3.ZERO, 0.34, 9.0, 2.2, false)
 		t.visible = false
 		_torches.append(t)
+	if v.quest != "":
+		_uncover()
 	v.site_changed.connect(_on_change)
 	v.site_gone.connect(_on_change)
 	v.ways_changed.connect(_on_change)
@@ -94,6 +97,22 @@ func _building(type: String, variant: int, at: Vector2, turn: float) -> MeshInst
 	m.rotation.y = turn
 	add_child(m)
 	return m
+
+
+## The old sanctuary with its ring of stones, the lion at the foot of the hill, the slabs of the way up and the fire of those who came.
+func _uncover() -> void:
+	var foot := village.foot_of_hill()
+	var out := (foot - village.land.hill).normalized()
+	var aside := out.orthogonal()
+	var turn := atan2(out.x, out.y)
+	_altar = _building("shoreshrine", 0, village.land.hill, turn)
+	for f: Array in Models.marks("shoreshrine", "fire"):
+		_burn(_altar, f[0], f[1], f[2], f[3], false)
+	for i in 2:
+		_building("lion", i, foot - out * 3.5 + aside * (2.7 - 5.4 * i), turn)
+	for i in int((foot.distance_to(village.land.hill) - 9.0) / 1.7):
+		_building("slab", i % 3, foot - out * i * 1.7 + aside * 0.5 * sin(i * 2.1), turn + 0.25 * sin(i * 3.7))
+	_burn(_building("hearth", 0, foot + out * 5.0 - aside * 4.5, turn), Vector3(0, 0.12, 0), 1.35, 13.0, 3.4, true)
 
 
 ## A building with a simpler twin that takes its place in the distance.
@@ -294,6 +313,9 @@ func show_frame(dt: float, live: float) -> void:
 	var flicker := 0.88 + 0.12 * sin(Time.get_ticks_msec() * 0.011) * sin(Time.get_ticks_msec() * 0.0067)
 	_tend(_hearth, village.hearth, flicker, 1.0)
 	ear.burning = village.hearth
+	if _altar:
+		tell(_altar, "hearth", float(village.done.has("offered")))
+		_tend(_altar, float(village.done.has("offered")), flicker, 1.0)
 	for s in village.sites:
 		var node: MeshInstance3D = _nodes[s.id]
 		tell(node, "built", s.built)
@@ -536,8 +558,9 @@ func _on_tree(c: Vector2i) -> void:
 	if t.is_empty():
 		return
 	var m := MeshInstance3D.new()
-	m.mesh = Plants.tree(t.look)
-	m.material_override = scenery.plants
+	var shape := scenery.felled_shape(t.look)
+	m.mesh = shape[0]
+	m.material_override = shape[1]
 	var pivot := Node3D.new()
 	pivot.position = t.where.origin
 	m.transform = Transform3D(t.where.basis, Vector3.ZERO)

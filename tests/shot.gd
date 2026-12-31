@@ -385,16 +385,30 @@ func game() -> void:
 		v.battle.let_captain_lead()
 		for i in int(float(opts.get("raid", "20")) * 10.0):
 			r.tick(0.1)
+	elif opts.has("visit"):     # at the old sanctuary, so many seconds after the first cut; offer=1 with the offering brought
+		v.time = float(opts.get("clock", "8")) * 60.0
+		r.parties.append({"kind": "explorers", "to": "shore", "there": true, "left": 0.0, "whole": 1.0, "load": {}, "from": "home", "families": 0})
+		r.go_along()
+		v = r.place()
+		v.order_chop(Play.trail(Land.cell(v.foot_of_hill()), Land.cell(v.land.hill)))
+		for i in int(float(opts.visit) * 10.0):
+			r.tick(0.1)
+		if opts.has("offer"):
+			v.bring_offering()
+			for i in 90:
+				r.tick(0.1)
 	elif opts.has("raid"):      # so many seconds into the attack
 		tests.play_year(v, 3, v.raid_at + float(opts.raid))
 	tests.free()
-	if opts.has("clock"):      # shows a saved town at another minute of its year
+	if opts.has("clock") and not opts.has("visit"):      # shows a saved town at another minute of its year
 		v.time = v.year() * 1200.0 + float(opts.clock) * 60.0
 	var p := Play.new(r)
 	add_child(p)
 	for key: String in ["far", "turn", "tilt"]:
 		if opts.has(key):
 			p.eye.set(key, float(opts[key]))
+	if opts.has("top"):        # up by the old stones
+		p.eye.spot = v.land.hill
 	if opts.has("x"):
 		p.eye.spot = Vector2(float(opts.x), float(opts.z))
 	p.eye.place()

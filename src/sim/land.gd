@@ -19,7 +19,7 @@ const GROUNDS := {
 	"north": {"pine": 0.2, "woods": 0.55, "roll": 1.1, "looks": [0.0, 1.0, 0.0, 0.0]}, "hills": {"roll": 2.0, "stony": 1.5, "oak": 0.25, "looks": [0.2, 0.0, 0.0, 0.2]},
 	"steppe": {"woods": 0.10, "roll": 0.7, "oak": 0.3, "looks": [1.0, 0.0, 0.0, 0.0]}, "coast": {"coast": 1.0, "pine": 0.3, "roll": 0.7, "looks": [0.2, 0.3, 0.0, 0.0]},
 }
-enum Plant { NONE, SPRUCE, BIRCH, PINE, ROWAN, OAK, WILLOW }
+enum Plant { NONE, SPRUCE, BIRCH, PINE, ROWAN, OAK, WILLOW, HAZEL, JUNIPER }      # the last two only where nobody has gone for ages
 
 var rng_seed: int
 var ground_kind := "river"
@@ -411,7 +411,7 @@ func _weigh(c: Vector2i) -> void:
 	var closed := solid[i] == 1 or steep[i] == 1 or holes.has(c)
 	var water := is_river(c) and not frozen
 	riders.set_point_solid(c, closed or water and not by_ice)
-	walkers.set_point_solid(c, closed or water)
+	walkers.set_point_solid(c, closed or water or trees[i] >= Plant.HAZEL)
 	var thick := forest(c)
 	riders.set_point_weight_scale(c, FENCE_COST if fences.has(c) else 1.0 + 3.0 * thick)
 	walkers.set_point_weight_scale(c, 3.0 if fences.has(c) and not gates.has(c) or brook[i] == 1 else 1.0 + 0.4 * thick)

@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/.." || exit 1
 out=$(mktemp -d)
 {
-	for t in "years_test seed=42 years=4" "chains_test" "plan_test cutters=3" "plan_test cutters=2" "advice_test seed=0" "advice_test seed=1" "advice_test seed=2" realm_test cozy_test save_test land_test texts_test files_test figures_test; do
+	for t in "years_test seed=42 years=4" "chains_test" "plan_test cutters=3" "plan_test cutters=2" "advice_test seed=0" "advice_test seed=1" "advice_test seed=2" realm_test visit_test cozy_test save_test land_test texts_test files_test figures_test; do
 		echo "run.tscn -- $t"
 	done
 	echo "hand.tscn -- test"

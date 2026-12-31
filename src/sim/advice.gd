@@ -3,6 +3,8 @@ class_name Advice extends RefCounted
 
 ## {"key": text key without "advice.", "type": building to place, "site": workshop to staff or to leave, "page": page to open, "what": name that goes into the text}
 static func of(v: Village) -> Dictionary:
+	if v.quest != "":
+		return {"key": "none"}       # its own panel says what to do
 	var minute := v.clock() / 60.0
 	var season := v.season()
 	if v.battle.raiding():
@@ -97,6 +99,8 @@ static func _beyond(v: Village) -> Dictionary:
 	var season := v.season()
 	if r.can_elect():
 		return {"key": "elect", "page": "goals"}
+	if r.reached() != "":
+		return {"key": "reached", "page": "realm"}
 	if _idle_master(v):
 		return {"key": "learn", "page": "learn"}
 	if v.homes() <= v.families + 2 and v.clock() < Village.season_start(Village.AUTUMN):

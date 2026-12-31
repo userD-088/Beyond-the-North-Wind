@@ -13,7 +13,7 @@ const Z := Vector3.BACK
 static var PLANS := {
 	"clanhouse": clanhouse, "greathall": greathall, "gate": gate, "bastion": bastion, "saltworks": saltworks, "goldsmith": goldsmith,
 	"stable": stable, "barracks": barracks, "cooper": cooper, "orchard": orchard, "shipyard": shipyard, "armourer": armourer,
-	"chandler": chandler, "markethall": markethall, "temple": temple, "shoreshrine": shoreshrine, "hall": greathall }
+	"chandler": chandler, "markethall": markethall, "temple": temple, "shoreshrine": shoreshrine, "lion": lion, "slab": slab, "hall": greathall }
 
 
 ## A window or anything else on each of the four sides of a square body.
@@ -490,6 +490,26 @@ static func temple(k: Kit, _v: int) -> void:
 		k.lathe(Vector3(s * 1.7, 0, 5.6), [Vector2(0.09, 0), Vector2(0.07, 0.7), Vector2(0.34, 0.9), Vector2(0.28, 0.9), Vector2(0, 0.8)], Kit.IRON, Kit.Stuff.IRON, 10)
 
 
+## He guards the way up to it. Of the one across from him only the block is left.
+static func lion(k: Kit, v: int) -> void:
+	k.box(Vector3(0, 0.05, 0), Vector3(1.75, 1.0, 3.2), Kit.STONE * 0.88, Kit.Stuff.WALL, Basis(Z, 0.03))
+	if v == 0:
+		k.inside(Transform3D(Basis(Z, 0.03), Vector3(0, 0.53, 0)), func() -> void: k.graft(preload("res://assets/lion.obj"), Kit.STONE * Color(1.0, 0.98, 0.92)))
+	else:
+		k.blob(Vector3(-0.25, 0.60, 1.05), Vector3(0.40, 0.34, 0.62), Kit.STONE, Kit.Stuff.ROCK, 0.10, 5, 9)
+		k.blob(Vector3(0.9, 0.05, 2.3), Vector3(1.1, 0.8, 0.9), Kit.STONE * 0.95, Kit.Stuff.ROCK, 0.16, 5, 9)
+	for i in 7:
+		var a := k.rng.randf() * TAU
+		k.blob(Vector3(cos(a) * 0.85, k.rng.randf_range(0.0, 0.5), sin(a) * 1.6), Vector3(0.5, 0.22, 0.6) * k.rng.randf_range(0.7, 1.4), k.tint(Color(0.40, 0.46, 0.24)), Kit.Stuff.MOSS, 0.2, 4, 8)
+
+
+## One of the flat stones the old way was laid with, sunk in and tilted.
+static func slab(k: Kit, _v: int) -> void:
+	k.inside(Transform3D(Basis(Z, k.rng.randf_range(-0.07, 0.07)) * Basis(X, k.rng.randf_range(-0.07, 0.07)), Vector3(k.rng.randf_range(-0.2, 0.2), 0, 0)), func() -> void:
+		k.blob(Vector3(0, -0.02, 0), Vector3(k.rng.randf_range(1.5, 1.9), 0.26, k.rng.randf_range(0.9, 1.2)), k.tint(Kit.STONE * 1.05), Kit.Stuff.ROCK, 0.14, 4, 8)
+		k.blob(Vector3(k.rng.randf_range(-0.7, 0.7), 0.02, k.rng.randf_range(-0.4, 0.4)), Vector3(0.6, 0.18, 0.5), k.tint(Color(0.40, 0.46, 0.24)), Kit.Stuff.MOSS, 0.2, 4, 7))
+
+
 ## The old holy place by the river: a ring of scratched stones, posts with faces, a stone table. Nobody knows who built it.
 static func shoreshrine(k: Kit, _v: int) -> void:
 	for i in 11:
@@ -503,6 +523,6 @@ static func shoreshrine(k: Kit, _v: int) -> void:
 	k.box(Vector3(0, 0.02, 0), Vector3(6.4, 0.10, 6.4), Kit.STONE * 0.9, Kit.Stuff.WALL)
 	for i in 5:
 		var a := -PI / 2 + (i - 2) * 0.62
-		k.inside(C.turned(Vector3(cos(a) * 3.3, 0, sin(a) * 3.3), -a - PI / 2 + PI), func() -> void: C.idol(k, Vector3.ZERO, 3.2 + (2.0 if i == 2 else 0.0), 0.28 + (0.1 if i == 2 else 0.0), RED * 0.75, "owl" if i % 2 else "god"))
+		k.inside(C.turned(Vector3(cos(a) * 3.3, 0, sin(a) * 3.3), -a - PI / 2), func() -> void: C.idol(k, Vector3.ZERO, 3.2 + (2.0 if i == 2 else 0.0), 0.28 + (0.1 if i == 2 else 0.0), RED * 0.75, "owl" if i % 2 else "god"))
 	for s: float in [-1.0, 1.0]:
 		k.mark("fire", Vector3(s * 1.2, 0.85, 0), [0.4, 8.0, 1.8])

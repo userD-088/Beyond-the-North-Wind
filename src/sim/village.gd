@@ -18,9 +18,10 @@ const VERSION := 3
 const FIRE := Vector2(1, 7)     # the fire the first families brought with them
 const SHORE_FAULTS := 3         # cells of a pier that may lie wrong
 const STEEPEST := 2.6           # metres a plot may rise from one corner to the other
+const THICKET := Vector2(13.0, 46.0)      # metres from the old stones: from here to there it has grown over
 const ESTATES := ["farm", "craft", "war", "trade"]
 const SAVED := ["time", "name", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
-	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind"]
+	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared"]
 
 var land: Land
 var battle: Battle
@@ -37,6 +38,8 @@ var name := "town.home"
 var plot := "home"              # which kind of place it lies on
 var gifts := {}                 # what this place gives more of: building -> share
 var camp := false               # only a fire on a battlefield: nobody eats, nothing grows
+var quest := ""                 # the mystic place a few of us have come to see, "" anywhere else
+var cleared: Array[Vector2i] = []   # the way that has been cut up to it, from the foot of the hill
 var stock := {}
 var seen := {}                  # goods that ever lay in the stores
 var families := 0
@@ -80,6 +83,7 @@ var raid_from: int:
 var _realm: WeakRef
 var _cozy := false
 var _used: Dictionary[Vector2i, int] = {}
+var _open := {}
 
 
 func _init(from_seed: int, of: Realm = null, ground := "home") -> void:
@@ -158,6 +162,14 @@ static func season_start(index: int) -> float:
 
 func tick(dt: float) -> void:
 	if over != "":
+		return
+	if quest != "":
+		time += dt
+		_chop(dt)
+		if feasting > 0.0:
+			feasting -= dt
+			if feasting <= 0.0 and realm:
+				realm.reveal(quest)
 		return
 	if camp:
 		time += dt
@@ -1226,23 +1238,102 @@ func _market_day() -> void:
 
 func order_chop(cells: Array[Vector2i]) -> int:
 	var added := 0
-	if land.frozen and not battle.raiding():
-		for c in cells:
-			if Land.inside(c) and land.is_river(c) and land.solid[c.y * Land.N + c.x] == 0 and not land.holes.has(c) and c not in chop:
-				chop.append(c)
-				added += 1
+	for c in cells:
+		if can_chop(c) and c not in chop:
+			chop.append(c)
+			added += 1
 	return added
 
 
+## Ice at home, thicket where the way to an old place has grown over.
+func can_chop(c: Vector2i) -> bool:
+	if quest != "":
+		return Land.inside(c) and land.tree(c) != Land.Plant.NONE
+	return Land.inside(c) and land.frozen and not battle.raiding() and land.is_river(c) and land.solid[c.y * Land.N + c.x] == 0 and not land.holes.has(c)
+
+
 func _chop(dt: float) -> void:
-	if chop.is_empty():
+	var next := chop.find_custom(_within_reach) if quest != "" else mini(chop.size(), 1) - 1
+	if next < 0:
 		chopping = 0.0
 		return
 	chopping += dt
-	if chopping >= float(Data.rules.chop_seconds):
-		chopping = 0.0
-		land.set_hole(chop.pop_front())
-		ways_changed.emit()
+	if chopping < float(Data.rules.chop_seconds):
+		return
+	chopping = 0.0
+	var c: Vector2i = chop.pop_at(next)
+	if quest != "":
+		land.fell(c)
+		cleared.append(c)
+		_open.clear()
+		tree_felled.emit(c)
+	else:
+		land.set_hole(c)
+	ways_changed.emit()
+
+
+# --- a visit to an old place -------------------------------------------------
+
+## The old sanctuary on its hill by the river, and a few of us at the foot of it. Hazel and juniper have closed over the way up.
+func overgrow(place: String) -> void:
+	quest = place
+	camp = true
+	visit = {}
+	raid = {}
+	var foot := foot_of_hill()
+	var top := Land.cell(land.hill)
+	for y in range(-32, 33):
+		for x in range(-32, 33):
+			var c := top + Vector2i(x, y)
+			var p := Land.centre(c)
+			var far := p.distance_to(land.hill)
+			var i := c.y * Land.N + c.x
+			if far < THICKET.x or p.distance_to(foot) < 11.0:
+				land.trees[i] = Land.Plant.NONE
+			elif far < THICKET.y and land.trees[i] == Land.Plant.NONE and land.shore(p.x, p.y) > 2.0:
+				land.trees[i] = Land.Plant.HAZEL if battle.rng.randf() < 0.7 else Land.Plant.JUNIPER
+	var stones := Rect2i(top - Vector2i(3, 3), Vector2i(6, 6))
+	land.level(stones)
+	land.set_solid(stones, true)
+	for y in range(-32, 33):
+		for x in range(-32, 33):
+			land._weigh(top + Vector2i(x, y))
+	cleared = [Land.cell(foot)]
+
+
+func foot_of_hill() -> Vector2:
+	return land.hill + (FIRE - land.hill).normalized() * (THICKET.y + 6.0)
+
+
+func _within_reach(c: Vector2i) -> bool:
+	return [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT].any(func(d: Vector2i) -> bool: return open_ways().has(c + d))
+
+
+## All the ground round the hill one can walk to from its foot.
+func open_ways() -> Dictionary:
+	var next: Array[Vector2i] = []
+	if _open.is_empty():
+		next.append(cleared[0])
+	while not next.is_empty():
+		var c: Vector2i = next.pop_back()
+		if _open.has(c) or not Land.inside(c) or land.walkers.is_point_solid(c) or Land.centre(c).distance_to(land.hill) > THICKET.y + 20.0:
+			continue
+		_open[c] = true
+		next.append_array([c + Vector2i.UP, c + Vector2i.DOWN, c + Vector2i.LEFT, c + Vector2i.RIGHT])
+	return _open
+
+
+func way_is_free() -> bool:
+	return open_ways().has(Land.cell(land.hill + Vector2(0.0, 10.0)))
+
+
+## The offering is brought to the stone table.
+func bring_offering() -> bool:
+	if quest == "" or not way_is_free() or not _once("offered"):
+		return false
+	chop.clear()
+	feasting = float(Data.rules.offering.seconds)
+	return true
 
 
 ## Where the woods are spared, they come back.
@@ -1366,7 +1457,8 @@ func save() -> Dictionary:
 static func restore(d: Dictionary, of: Realm = null) -> Village:
 	var v := Village.new(d.seed, of, d.plot)
 	for key: String in SAVED:
-		v.set(key, d[key])
+		if d.has(key):               # a save from before there was such a thing
+			v.set(key, d[key])
 	v.land.trees = Marshalls.base64_to_raw(d.trees).decompress(Land.N * Land.N, FileAccess.COMPRESSION_ZSTD)
 	for cut: Array in d.cuts:
 		v.land.level(cut[0], cut[1])
