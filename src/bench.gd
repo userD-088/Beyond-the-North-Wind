@@ -76,7 +76,7 @@ func _build() -> void:
 	add_child(Scenery.new(_land))
 	_light = Daylight.new()
 	add_child(_light)
-	_crowd = Crowd.new({"person": FIGURES, "rider": FIGURES / 2})
+	_crowd = Crowd.new({"man": FIGURES, "woman": FIGURES / 3, "child": FIGURES / 6, "horse": FIGURES / 2})
 	add_child(_crowd)
 	var spots: Array[Vector2] = []
 	for y in range(-13, 16):
@@ -120,7 +120,7 @@ func _build() -> void:
 	for i in FIGURES:       # everyone walks up and down a lane of their own
 		var home := spots[rng.randi() % HOUSES]
 		var along := Vector2.RIGHT if i % 2 else Vector2.DOWN
-		_walkers.append([home + along.orthogonal() * 6.1 + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), along, rng.randf_range(10.0, 26.0), rng.randf_range(1.2, 1.9), rng.randf() * 100.0, rng.randi() % 8])
+		_walkers.append([home + along.orthogonal() * 6.1 + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), along, rng.randf_range(10.0, 26.0), rng.randf_range(1.2, 1.9), rng.randf() * 100.0, rng.randi() % 240])
 
 
 # --- each frame --------------------------------------------------------------
@@ -136,7 +136,8 @@ func _process(dt: float) -> void:
 	_count.text = Game.say("bench.running", {"n": ceili((SCENES.size() - _scene) * seconds - maxf(_time, 0.0))})
 	_light.show_minute(SCENES[_scene][1])
 	var u := clampf(_time / seconds, 0.0, 1.0)
-	_crowd.begin()
+	_crowd.cold = _scene == 1
+	_crowd.begin(dt)
 	if _scene == 0:
 		_walk(_time)
 		var a := lerpf(-2.5, 0.9, u)
@@ -163,7 +164,7 @@ func _walk(t: float) -> void:
 		var far := fmod(t * w[3] + w[4], way * 2.0)
 		var back := far > way
 		var p: Vector2 = w[0] + (w[1] as Vector2) * ((way * 2.0 - far if back else far) - way * 0.5)
-		_crowd.add("person", _land.ground(p), -w[1] if back else w[1], (t * w[3] + w[4]) * 0.62, Crowd.Act.WALK, Crowd.Hand.SACK if w[5] == 3 else Crowd.Hand.NOTHING, w[5])
+		_crowd.add(["man", "woman", "man", "man", "woman", "child"][w[5] % 6], _land.ground(p), -w[1] if back else w[1], t * w[3] + w[4], Crowd.Act.WALK, Crowd.Hand.SACK if w[5] % 6 == 3 else Crowd.Hand.NOTHING, w[5])
 
 
 ## Twenty warbands on each side clash on the ice, fall back and come again.
@@ -175,10 +176,10 @@ func _fight(t: float) -> void:
 		var wave := 0.5 + 0.5 * sin(t * 0.55 + band * 0.9)
 		if k < 20:
 			var p := Vector2(x, _land.river_z(x) + 4.0 + (k / 10) * 1.2)
-			_crowd.add("person", _land.ground(p), Vector2.UP, 0.0, Crowd.Act.STRIKE if wave > 0.8 else Crowd.Act.BRACE, Crowd.Hand.SPEAR, i % 8, fmod(t * 0.5 + k * 0.13, 1.0))
+			_crowd.add("warrior", _land.ground(p), Vector2.UP, 0.0, Crowd.Act.STRIKE if wave > 0.8 else Crowd.Act.BRACE, Crowd.Hand.SPEAR, i, fmod(t * 0.5 + k * 0.13, 1.0))
 		else:
 			var p := Vector2(x + (k % 2) * 0.6, _land.river_z(x) + 1.4 - (1.0 - wave) * 13.0 - (k / 10 - 2) * 2.8)
-			_crowd.add("rider", _land.ground(p), Vector2.DOWN if cos(t * 0.55 + band * 0.9) > -0.2 else Vector2.UP, t * 1.6 + k * 0.21, Crowd.Act.STRIKE if wave > 0.9 else Crowd.Act.RUN, Crowd.Hand.NOTHING, 8 + i % 4, fmod(t * 0.5 + k * 0.17, 1.0))
+			_crowd.add("rider", _land.ground(p), Vector2.DOWN if cos(t * 0.55 + band * 0.9) > -0.2 else Vector2.UP, t * 7.0 + k * 0.9, Crowd.Act.STRIKE if wave > 0.9 else Crowd.Act.RUN, Crowd.Hand.NOTHING, i, fmod(t * 0.5 + k * 0.17, 1.0))
 
 
 # --- the result --------------------------------------------------------------

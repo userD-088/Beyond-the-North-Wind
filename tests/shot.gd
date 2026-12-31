@@ -77,6 +77,8 @@ func gallery() -> void:
 	var per := int(opts.get("per", "4"))
 	var gap := float(opts.get("gap", "12"))
 	for i in list.size():
+		if list[i] == "":
+			continue
 		var at := Vector3((i % per - (per - 1) * 0.5) * gap, 0, -int(i / float(per)) * gap)
 		if list[i].begins_with("tree"):
 			var m := put(Plants.tree(int(list[i].substr(4, 1)), list[i].ends_with("f")), "plant", at)
@@ -156,23 +158,30 @@ func eye(land: Land) -> Camera3D:
 	return cam
 
 
-## Everyone who walks through the game, in a row.
+## Everyone who walks through the game, in rows:  people set=folk|fighters|beasts cold=1 t=0.4
 func people() -> void:
-	opts.list = "hearth"
-	opts.merge({"dist": "13", "pitch": "20", "up": "1.2"})
+	opts.merge({"list": "", "dist": "13", "pitch": "14", "up": "1.0", "snow": "1" if opts.has("cold") else "0"})
 	var crowd := Crowd.new()
 	add_child(crowd)
-	crowd.begin()
-	var i := 0
-	for e: Array in [[Crowd.Act.STAND, 0], [Crowd.Act.WALK, 3], [Crowd.Act.RUN, 0], [Crowd.Act.STRIKE, 2], [Crowd.Act.BRACE, 1], [Crowd.Act.STRIKE, 1], [Crowd.Act.STAND, 1], [Crowd.Act.SHOOT, 4], [Crowd.Act.WALK, 5], [Crowd.Act.WORK, 0], [Crowd.Act.SIT, 0], [Crowd.Act.FALLEN, 0]]:
-		crowd.add("person", Vector3(-5.0 + i * 0.9, 0, 2.0), Vector2(0.4, 1), 0.2, e[0], e[1], i, 0.6 if e[0] == Crowd.Act.STRIKE and e[1] == 1 else 0.35)
-		i += 1
-	crowd.add("rider", Vector3(-3.5, 0, -1.5), Vector2(1, 0.5), 0.1, Crowd.Act.RUN, 0, 8)
-	crowd.add("rider", Vector3(-1.0, 0, -2.5), Vector2(1, 0.8), 0.3, Crowd.Act.WALK, 0, 10)
-	crowd.add("rider", Vector3(2.0, 0, -2.5), Vector2(1, 0.3), 0.4, Crowd.Act.RUN, Crowd.Hand.NO_RIDER, 9)
-	crowd.add("elk", Vector3(4.5, 0, -1.5), Vector2(-1, 0.6), 0.2, Crowd.Act.WALK, Crowd.Hand.COLLAR, 0)
-	crowd.add("wolf", Vector3(2.0, 0, 0.3), Vector2(1, 0.5), 0.2, Crowd.Act.WALK, 0, 12)
-	crowd.add("wolf", Vector3(4.0, 0, 0.5), Vector2(-1, 0.5), 0.2, Crowd.Act.RUN, 0, 13)
+	crowd.cold = opts.has("cold")
+	var t := float(opts.get("t", "0.4"))
+	crowd.begin(t * 5.0)
+	var front := Vector2(0.35, 1)
+	var a := Crowd.Act
+	var h := Crowd.Hand
+	var rows: Array = {
+		"folk": [[["man", a.STAND, 0], ["woman", a.STAND, 0], ["child", a.STAND, 0], ["man", a.TALK, 0], ["woman", a.TALK, 0], ["man", a.WALK, 0], ["woman", a.WALK, h.SACK], ["child", a.RUN, 0], ["man", a.WALK, h.TORCH], ["man", a.SIT, 0], ["woman", a.SIT, 0], ["child", a.SIT, 0]],
+			[["man", a.STRIKE, h.AXE], ["man", a.STRIKE, h.HAMMER], ["woman", a.KNEAD, 0], ["woman", a.WORK, h.HOE], ["man", a.WORK, 0], ["man", a.CHEER, 0], ["woman", a.CHEER, 0], ["child", a.CHEER, 0], ["man", a.KNEEL, 0], ["woman", a.KNEEL, 0], ["man", a.WALK, h.SACK], ["man", a.RUN, 0]]],
+		"fighters": [[["warrior", a.STAND, h.SPEAR], ["warrior", a.WALK, h.SPEAR], ["warrior", a.RUN, h.SPEAR], ["warrior", a.STRIKE, h.SPEAR], ["warrior", a.BRACE, h.SPEAR], ["warrior", a.STRIKE, h.SWORD], ["man", a.SHOOT, h.BOW], ["man", a.STAND, h.BOW], ["stranger", a.STAND, h.SWORD], ["stranger", a.WALK, 0], ["warrior", a.FALLEN, 0]],
+			[["rider", a.STAND, 0], ["", 0, 0], ["rider", a.WALK, 0], ["", 0, 0], ["rider", a.RUN, 0], ["", 0, 0], ["rider", a.STRIKE, 0], ["", 0, 0], ["rider", a.RUN, h.BOW], ["", 0, 0], ["rider", a.RUN, h.NO_RIDER]]],
+		"beasts": [[["dog", a.STAND, 0], ["dog", a.WALK, 0], ["wolf", a.STAND, 0], ["wolf", a.RUN, 0], ["sheep", a.GRAZE, 0], ["sheep", a.STAND, 0], ["pig", a.WALK, 0], ["pig", a.GRAZE, 0], ["goose", a.WALK, 0], ["goose", a.GRAZE, 0], ["hen", a.WALK, 0], ["hen", a.GRAZE, 0]],
+			[["elk", a.WALK, h.COLLAR], ["", 0, 0], ["elk", a.GRAZE, 0], ["", 0, 0], ["cow", a.GRAZE, 0], ["", 0, 0], ["cow", a.STAND, 0], ["", 0, 0], ["crane", a.STAND, 0], ["crane", a.WALK, 0], ["crane", a.GRAZE, 0]]]}[opts.get("set", "folk")]
+	for z in rows.size():
+		for i: int in rows[z].size():
+			var e: Array = rows[z][i]
+			if e[0]:
+				var at := Vector2(-5.4 + i * 0.98, 2.2 - z * 2.6)
+				crowd.add(e[0], Vector3(at.x, 0, at.y), front, 0.3 + i * 0.21, e[1], e[2], i * 5 + z + int(opts.get("dress", "0")), t)
 	crowd.finish()
 	await gallery()
 
@@ -224,15 +233,16 @@ func icons() -> void:
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	add_child(cam)
 	for name: String in ["house", "woodcutter", "pier", "field", "bakery", "hunter", "store", "landing", "smithy", "tower", "palisade", "wood", "fish", "rye", "bread", "fur", "iron", "spear", "loyalty", "axe", "ice", "family"]:
-		var m := put(Figures.shape("person") if name == "family" else Models.building(name), "wood", Vector3.ZERO)
+		var m := put(Models.building("well" if name == "family" else name), "wood", Vector3.ZERO)
 		var second: Node3D = null
 		if name == "family":
 			m.queue_free()
 			var crowd := Crowd.new()
 			add_child(crowd)
-			crowd.begin()
-			crowd.add("person", Vector3(-0.36, 0, 0), Vector2(0.25, 1), 0, 0, 0, 0)
-			crowd.add("person", Vector3(0.40, 0, 0.1), Vector2(-0.25, 1), 0, 0, 0, 1)
+			crowd.begin(0.0)
+			crowd.add("man", Vector3(-0.40, 0, 0), Vector2(0.25, 1), 0, 0, 0, 1)
+			crowd.add("woman", Vector3(0.36, 0, 0), Vector2(-0.25, 1), 0, 0, 0, 5)
+			crowd.add("child", Vector3(0.0, 0, 0.5), Vector2(0, 1), 0, 0, 0, 2)
 			crowd.finish()
 			second = crowd
 		var box := m.mesh.get_aabb()
@@ -362,7 +372,7 @@ func elk() -> void:
 	add_child(cam)
 	var crowd := Crowd.new()
 	add_child(crowd)
-	crowd.begin()
+	crowd.begin(0.0)
 	crowd.add("elk", Vector3.ZERO, Vector2(0, -1), 0.6, Crowd.Act.STAND)
 	crowd.finish()
 	for i in 4:

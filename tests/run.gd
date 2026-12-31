@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, land_test, plan_test, advice_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -135,6 +135,23 @@ func files_test() -> void:
 	check(write.call("\uFEFF" + JSON.stringify(inside)) == inside, "a file saved by the Windows editor is readable")
 	DirAccess.remove_absolute(file)
 	check(Data.read("data/rules.json", folder) == inside, "no file, no change")
+
+
+## Every kind can do every thing with everything in its hands, and lands on its own bone sheet.
+func figures_test() -> void:
+	var crowd := Crowd.new()
+	crowd.begin(0.1)
+	var lost := []
+	var beasts := Figures.BEASTS.keys()
+	for kind: String in ["man", "woman", "child", "warrior", "stranger", "rider"] + beasts:
+		for act: Crowd.Act in Crowd.Act.values():
+			for hand: Crowd.Hand in Crowd.Hand.values():
+				crowd.add(kind, Vector3.ZERO, Vector2.DOWN, 1.0, act, hand, act * 3 + hand, 0.5)
+				var way: Crowd.Way = crowd._ways[kind][act * 16 + hand]
+				if way == null or way.frames < 4 or way.length <= 0.0:
+					lost.append([kind, act, hand])
+	check(lost.is_empty(), "%d kinds know every motion %s" % [6 + beasts.size(), lost])
+	crowd.free()
 
 
 func land_test() -> void:

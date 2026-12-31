@@ -1,126 +1,113 @@
 shader_type spatial;
-render_mode diffuse_lambert_wrap, specular_disabled;
+render_mode diffuse_burley, specular_schlick_ggx;
 #include "common.gdshaderinc"
 
-// INSTANCE_CUSTOM: x = stride (turns of the walk), y = action, z = what is in hand, w = progress of the action or of falling.
-// The number in z counts hands up to 16 and dresses above.
-// Actions: 0 stand, 1 walk, 2 run, 3 chop or strike, 4 brace, 5 shoot, 6 fallen, 7 work bent over, 8 sit
-// In hand: 0 nothing, 1 spear and shield, 2 axe, 3 sack, 4 bow, 5 torch, 6 spear alone, 7 sledge collar, 8 rider lost
-const vec3 COATS[14] = {
-	vec3(0.80, 0.72, 0.58), vec3(0.42, 0.50, 0.62), vec3(0.66, 0.42, 0.28), vec3(0.48, 0.52, 0.36), vec3(0.72, 0.62, 0.42), vec3(0.55, 0.36, 0.40), vec3(0.60, 0.60, 0.62), vec3(0.36, 0.44, 0.50),
-	vec3(0.42, 0.25, 0.15), vec3(0.24, 0.18, 0.15), vec3(0.62, 0.58, 0.54), vec3(0.66, 0.50, 0.30),
-	vec3(0.42, 0.43, 0.46), vec3(0.25, 0.25, 0.28) };
-const vec3 TRIMS[4] = { vec3(0.66, 0.16, 0.12), vec3(0.16, 0.55, 0.54), vec3(0.85, 0.60, 0.20), vec3(0.30, 0.32, 0.52) };
-varying flat vec3 paint;
-varying float glow;
-varying float hide;
+// People and animals. CUSTOM0: three bones and the piece the vertex belongs to. CUSTOM1: weight of the first two bones, how open it lies to the sky,
+// and what it is made of (layer of made_tex + 32 * place in the palette).
+// INSTANCE_CUSTOM: x row of the bone sheet with the part between two rows, y which pieces are worn (bits), z row of the palette.
+uniform sampler2D bones : filter_nearest, repeat_disable;
+uniform sampler2D palette : filter_nearest, repeat_disable;
+uniform sampler2DArray skin_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform bool person = true;
+varying vec3 at;
+varying vec3 way;
+varying vec3 tint;
+varying vec3 second;
+varying flat int what;
+varying float open;
+varying float dim;
+varying float lies;
 
-vec3 turn_x(vec3 p, vec3 joint, float a) {
-	p -= joint;
-	float c = cos(a), s = sin(a);
-	return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c) + joint;
-}
-
-vec3 turn_z(vec3 p, vec3 joint, float a) {
-	p -= joint;
-	float c = cos(a), s = sin(a);
-	return vec3(p.x * c - p.y * s, p.x * s + p.y * c, p.z) + joint;
-}
+const int COAT = 1, SKIN = 7, FUR = 15, FLAME = 30;
 
 void vertex() {
-	int limb = int(UV2.x + 0.5);
-	int own = int(UV2.y + 0.5);
-	float stride = INSTANCE_CUSTOM.x * 6.2832;
-	int act = int(INSTANCE_CUSTOM.y + 0.5);
-	int hand = int(INSTANCE_CUSTOM.z + 0.5) % 16;
-	int dress = int(INSTANCE_CUSTOM.z + 0.5) / 16;
-	float t = INSTANCE_CUSTOM.w;
-	vec3 joint = CUSTOM0.xyz;
-	vec3 p = VERTEX;
-	vec3 n = NORMAL;
-	bool beast = limb >= 12 && limb <= 17;
-	hide = 0.0;
-	if ((limb == 6 && hand != 1 && hand != 6) || (limb == 11 && hand != 1) || (limb == 7 && hand != 2) || (limb == 8 && hand != 3) || (limb == 9 && hand != 4) || (limb == 10 && hand != 5)) {
-		hide = 1.0;
+	int piece = int(CUSTOM0.a * 255.0 + 0.5);
+	what = int(CUSTOM1.a * 255.0 + 0.5);
+	open = CUSTOM1.b;
+	at = VERTEX;
+	way = NORMAL;
+	int row = int(INSTANCE_CUSTOM.z + 0.5);
+	tint = texelFetch(palette, ivec2(what / 32, row), 0).rgb;
+	second = texelFetch(palette, ivec2(2, row), 0).rgb;
+	if (piece > 0 && ((int(INSTANCE_CUSTOM.y + 0.5) >> piece) & 1) == 0) {
+		VERTEX = vec3(0.0, -9.0, 0.0);
+	} else {
+		ivec3 b = ivec3(CUSTOM0.xyz * 255.0 + 0.5) * 3;
+		vec3 w = vec3(CUSTOM1.xy, max(1.0 - CUSTOM1.x - CUSTOM1.y, 0.0));
+		int now = int(INSTANCE_CUSTOM.x);
+		float k = fract(INSTANCE_CUSTOM.x);
+		vec4 m0 = vec4(0.0), m1 = vec4(0.0), m2 = vec4(0.0);
+		for (int i = 0; i < 3; i++) {
+			if (w[i] > 0.004) {
+				m0 += w[i] * mix(texelFetch(bones, ivec2(b[i], now), 0), texelFetch(bones, ivec2(b[i], now + 1), 0), k);
+				m1 += w[i] * mix(texelFetch(bones, ivec2(b[i] + 1, now), 0), texelFetch(bones, ivec2(b[i] + 1, now + 1), 0), k);
+				m2 += w[i] * mix(texelFetch(bones, ivec2(b[i] + 2, now), 0), texelFetch(bones, ivec2(b[i] + 2, now + 1), 0), k);
+			}
+		}
+		vec4 p = vec4(VERTEX, 1.0);
+		VERTEX = vec3(dot(m0, p), dot(m1, p), dot(m2, p));
+		NORMAL = normalize(vec3(dot(m0.xyz, NORMAL), dot(m1.xyz, NORMAL), dot(m2.xyz, NORMAL)));
 	}
-	if (hand == 8 && (limb == 17 || limb == 4)) {
-		hide = 1.0;
-	}
-	if (own == 5 && hand != 7) {
-		hide = 1.0;
-	}
-	float swing = act == 1 ? 0.55 : (act == 2 ? 0.95 : 0.0);
-	float a = 0.0;
-	float s = sin(stride);
-	if (limb == 1) a = s * swing;
-	else if (limb == 2) a = -s * swing;
-	else if (limb == 3 || limb == 9) a = -s * swing * 0.8;
-	else if (limb == 4 || limb == 6 || limb == 7 || limb == 10) a = s * swing * (hand == 1 || hand == 6 ? 0.15 : 0.8);
-	else if (limb == 12) a = sin(stride) * swing;
-	else if (limb == 13) a = sin(stride + (act == 2 ? 0.6 : 3.14)) * swing;
-	else if (limb == 14) a = sin(stride + (act == 2 ? 3.0 : 4.71)) * swing;
-	else if (limb == 15) a = sin(stride + (act == 2 ? 3.5 : 1.57)) * swing;
-	else if (limb == 16) a = 0.35 * swing + 0.12 * sin(stride * 0.5 + world_time);
-	bool right = limb == 4 || limb == 6 || limb == 7 || limb == 10;
-	if (act == 3) {
-		float blow = t < 0.45 ? smoothstep(0.0, 0.45, t) : 1.0 - smoothstep(0.45, 0.62, t);
-		if (right) a = hand == 2 ? -2.4 * blow - 0.3 : -0.9 - 0.7 * blow;
-		if (limb == 3 && hand == 2) a = -2.4 * blow - 0.3;
-		if (limb == 0 || limb == 5 || limb == 11) a = 0.22 * (1.0 - blow);
-	} else if (act == 4) {
-		if (right) a = -0.55;
-		if (limb == 1) a = -0.5;
-		if (limb == 2) a = 0.45;
-	} else if (act == 5) {
-		if (limb == 3 || limb == 9) a = -1.5;
-		if (limb == 4) a = -1.35 + 0.25 * smoothstep(0.6, 1.0, t);
-	} else if (act == 7) {
-		float bend = 0.55 + 0.15 * sin(world_time * 2.2 + stride);
-		if (limb == 0 || limb == 5 || limb == 8) a = bend;
-		if (limb == 3 || right) a = -0.7 + 0.5 * sin(world_time * 2.2 + stride);
-	} else if (act == 8) {
-		if (limb == 1 || limb == 2) a = -1.35;
-		if (limb == 3 || limb == 4) a = -0.7;
-	}
-	if (a != 0.0) {
-		p = turn_x(p, joint, a);
-		n = turn_x(n, vec3(0.0), a);
-	}
-	// the spear comes down against riders and thrusts in a strike
-	if (limb == 6 && (act == 3 || act == 4)) {
-		vec3 grip = vec3(0.32, 0.95, 0.10);
-		float low = 1.15;
-		p = turn_x(VERTEX, grip, low);
-		n = turn_x(NORMAL, vec3(0.0), low);
-		float push = act == 3 ? (t < 0.45 ? -0.35 * smoothstep(0.0, 0.45, t) : 0.75 * (1.0 - smoothstep(0.62, 1.0, t)) - 0.35 * (1.0 - smoothstep(0.45, 0.6, t))) : 0.0;
-		p += vec3(0.0, 0.05, push);
-	}
-	if (limb == 11) {        // the shield faces forward
-		p = turn_x(p, joint, 1.45);
-		n = turn_x(n, vec3(0.0), 1.45);
-	}
-	if (act == 8) {
-		p.y -= 0.42;
-	}
-	p.y += abs(cos(stride)) * swing * 0.07;
-	if (act == 6) {          // sinks down, then fades into the snow
-		float k = smoothstep(0.0, 0.12, t);
-		p = turn_x(p, vec3(0.0, 0.1, -0.2), -1.45 * k);
-		n = turn_x(n, vec3(0.0), -1.45 * k);
-		p.y += 0.12 * k;
-		p.y -= smoothstep(0.6, 1.0, t) * 0.7;
-	}
-	VERTEX = hide > 0.5 ? vec3(0.0, -30.0, 0.0) : p;
-	NORMAL = n;
-	paint = own == 1 ? COATS[dress % 14] : (own == 2 ? TRIMS[(dress + dress / 4) % 4] : COLOR.rgb);
-	glow = own == 3 ? 1.0 : 0.0;
+	lies = NORMAL.y;
+	dim = clouded(MODEL_MATRIX[3].xz);
+}
+
+// Cloth and fur wrap around the body: the picture is laid on from three sides, as the thing hung before anybody moved.
+vec4 wrapped(sampler2DArray pictures, vec3 p, vec3 blend, float layer) {
+	return texture(pictures, vec3(p.zy, layer)) * blend.x + texture(pictures, vec3(p.xz, layer)) * blend.y + texture(pictures, vec3(p.xy, layer)) * blend.z;
 }
 
 void fragment() {
-	vec3 c = linear(paint);
-	float grain = texture(noise_tex, UV2 + VERTEX.xy * 0.4).b;
-	c *= 0.85 + 0.25 * grain;
-	ALBEDO = c;
-	EMISSION = glow * linear(vec3(1.0, 0.55, 0.15)) * 5.0;
-	ROUGHNESS = 0.9;
+	int layer = what % 32, place = what / 32;
+	vec3 c;
+	float rough = 0.9;
+	float cloud = texture(noise_tex, at.xy * 0.35 + at.z * 0.2 + dim).r;
+	if (layer == FLAME) {
+		c = vec3(0.02);
+		float lick = 0.7 + 0.3 * sin(world_time * 17.0 + at.y * 30.0);
+		EMISSION = mix(linear(vec3(1.0, 0.75, 0.35)), linear(vec3(1.0, 0.35, 0.08)), smoothstep(0.42, 0.60, at.y)) * 6.0 * lick;
+	} else if (person && place == SKIN) {
+		c = texture(skin_tex, vec3(UV, floor(tint.r * 255.0 + 0.5))).rgb;
+		c *= vec3(1.02, 0.94, 0.90);
+		rough = 0.55;
+		SSS_STRENGTH = 0.0;
+		BACKLIGHT = vec3(0.10, 0.03, 0.02);
+	} else {
+		vec3 blend = pow(abs(normalize(way)), vec3(4.0));
+		blend /= blend.x + blend.y + blend.z;
+		vec3 dye = linear(tint);
+		vec3 p = at / (layer == FUR ? (person ? 0.30 : 0.55) : (layer == 13 ? 0.5 : 0.55));
+		if (person && layer == FUR) {
+			p.y *= 0.35;                 // locks hang down
+		}
+		if (person && place == COAT && UV.y < 0.042) {        // woven bands along hem, cuffs and throat
+			vec4 t = texture(made_tex, vec3(UV / 0.084, 21.0));
+			float stitched = clamp(1.25 - t.a * 1.25, 0.0, 1.0);
+			c = mix(t.rgb * 3.0 * linear(second), linear(vec3(0.88, 0.80, 0.62)), stitched);
+		} else {
+			vec4 t = wrapped(made_tex, p, blend, float(layer));
+			vec3 s = wrapped(made_shape, p, blend, float(layer)).rgb;
+			float dyed = clamp(t.a * 1.25 - 0.25, 0.0, 1.0);
+			c = t.rgb * 3.0 * mix(vec3(1.0), dye, layer == FUR ? 1.0 : dyed);
+			rough = s.b;
+			vec2 dent = (s.rg * 2.0 - 1.0) * (layer == FUR ? 0.9 : 0.6);
+			NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(dent.x, dent.y, -dent.x * 0.5, 0.0)).xyz * 0.7);
+			METALLIC = layer == 13 ? 0.8 : 0.0;
+			if (layer == 13) {
+				rough = 0.42;
+			}
+		}
+		c *= mix(0.82, 1.14, cloud);
+		if (person && place != 4) {      // hems and shoes gather dust
+			c *= mix(vec3(0.62, 0.57, 0.50), vec3(1.0), smoothstep(0.0, 0.45, at.y + cloud * 0.12));
+		}
+	}
+	if (at.y > (person ? 1.2 : 0.4) && layer != FLAME && !(person && place == SKIN)) {      // flakes on caps, shoulders and backs
+		c = mix(c, linear(vec3(0.90, 0.93, 0.98)), smoothstep(0.70, 1.0, lies + (cloud - 0.5) * 0.6) * smoothstep(0.35, 0.9, snow_amount) * 0.40);
+	}
+	ALBEDO = c * dim;
+	ROUGHNESS = rough;
+	SPECULAR = 0.3;
+	AO = open;
+	AO_LIGHT_AFFECT = 0.35;
 }

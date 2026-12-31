@@ -62,7 +62,7 @@ func move(dt: float, dark: bool) -> void:
 			continue
 		if not s.way.is_empty():
 			var go := PACE * dt * (1.25 if s.role == 2 else 1.0)
-			s.stride += go * 0.62
+			s.stride += go
 			var to := s.way[0] - s.pos
 			if to.length() <= go:
 				s.pos = s.way[0]
@@ -111,7 +111,7 @@ func _decide(s: Soul, job: Dictionary, dark: bool) -> void:
 	elif s.role < 2 and not job.is_empty() and job.note in ["sowing", "harvesting"]:
 		var a := Village.area(job)
 		var p := Land.centre(a.position) + Vector2(rng.randf() * (a.size.x - 1), rng.randf() * (a.size.y - 1)) * Land.CELL
-		_go(s, p, Crowd.Act.WORK, 6.0, Crowd.Hand.SACK if s.step % 3 == 0 else Crowd.Hand.NOTHING)
+		_go(s, p, Crowd.Act.WORK, 6.0, Crowd.Hand.SACK if s.step % 3 == 0 else Crowd.Hand.HOE, Crowd.Hand.HOE)
 	else:
 		_idle(s, home)
 
@@ -146,13 +146,13 @@ func _labour(s: Soul, job: Dictionary) -> void:
 			_go(s, post + Vector2(s.role * 0.9, 0), Crowd.Act.WORK, 6.0, Crowd.Hand.SACK if s.step % 3 == 2 else Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, Vector2(0.6, -0.6).rotated(-turn))
 		"smithy":
 			if s.role == 0:
-				_go(s, post, Crowd.Act.STRIKE if job.note == "" else Crowd.Act.STAND, 12.0, Crowd.Hand.NOTHING, Crowd.Hand.AXE, -front)
+				_go(s, post, Crowd.Act.STRIKE if job.note == "" else Crowd.Act.STAND, 12.0, Crowd.Hand.NOTHING, Crowd.Hand.HAMMER, -front)
 				s.ring = "anvil"
 			else:
 				_go(s, depot if s.step % 2 else post + Vector2(1.9, 0.4).rotated(-turn), Crowd.Act.WORK, 4.0, Crowd.Hand.SACK)
 		_:
 			if s.role == 0:
-				_go(s, post, Crowd.Act.WORK, 10.0, Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, -front)
+				_go(s, post, Crowd.Act.KNEAD, 10.0, Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, -front)
 			else:
 				_go(s, depot if s.step % 2 else post + Vector2(-0.7, 0.6).rotated(-turn), Crowd.Act.WORK, 3.0, Crowd.Hand.SACK if s.step % 2 else Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, -front)
 
@@ -176,7 +176,7 @@ func _idle(s: Soul, home: Vector2) -> void:
 		var at := Village.FIRE + Vector2(cos(seat), sin(seat)) * 2.75 + side
 		_go(s, at, Crowd.Act.SIT, 14.0, Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, Village.FIRE - at)
 	elif roll < 0.8:
-		_go(s, home + Vector2(rng.randf_range(-2, 2), rng.randf_range(0, 2)), Crowd.Act.STAND, 5.0)
+		_go(s, home + Vector2(rng.randf_range(-2, 2), rng.randf_range(0, 2)), Crowd.Act.TALK if roll < 0.65 else Crowd.Act.STAND, 5.0)
 	else:
 		_go(s, _depot(), Crowd.Act.WORK, 3.0, Crowd.Hand.SACK)
 
@@ -206,7 +206,7 @@ func draw(crowd: Crowd, land: Land) -> void:
 		elif not under.is_empty() and under.type != "field":
 			y += 0.1
 		var swing := s.family * 0.37 + s.role * 0.21
-		crowd.add("person", Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, (s.family * 3 + s.role) % 8, fmod(village.time * SWINGS + swing, 1.0), 0.62 if s.role == 2 else 1.0)
+		crowd.add(["man", "woman", "child"][s.role], Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, s.family * 7 + s.role * 3, fmod(village.time * SWINGS + swing, 1.0), 0.95 + fmod(s.family * 0.618 + s.role * 0.3, 1.0) * 0.09)
 		if s.act == Crowd.Act.STRIKE and floorf(village.time * SWINGS + swing - LANDS) > floorf(_drawn * SWINGS + swing - LANDS):
 			blows.append([s.ring, Vector3(s.pos.x, y + 1.0, s.pos.y)])
 	_drawn = village.time

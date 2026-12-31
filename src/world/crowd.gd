@@ -1,71 +1,203 @@
 class_name Crowd extends Node3D
 ## Draws every living thing. Each frame: begin(), add() for everyone who is out and about, finish().
 
-enum Act { STAND, WALK, RUN, STRIKE, BRACE, SHOOT, FALLEN, WORK, SIT }
-enum Hand { NOTHING, SPEAR, AXE, SACK, BOW, TORCH, LANCE, COLLAR, NO_RIDER }
+enum Act { STAND, WALK, RUN, STRIKE, BRACE, SHOOT, FALLEN, WORK, SIT, KNEAD, TALK, CHEER, KNEEL, GRAZE }
+enum Hand { NOTHING, SPEAR, AXE, SACK, BOW, TORCH, LANCE, COLLAR, NO_RIDER, HAMMER, HOE, SWORD }
 
 const FLOATS := 16
-var _sets := {}     # kind -> [MultiMesh, buffer, count]
+const NEAR := 24.0          # metres to the camera up to which every buckle shows
+const MIDDLE := 65.0
+## Which motion belongs to an act, and with something in hand to that instead.
+const CLIPS := {
+	Act.STAND: {0: "stand", Hand.SPEAR: "guard", Hand.SWORD: "guard"}, Act.WALK: {0: "walk", Hand.SPEAR: "march", Hand.SWORD: "march", Hand.SACK: "carry", Hand.TORCH: "torch"},
+	Act.RUN: {0: "run", Hand.SPEAR: "charge", Hand.SWORD: "charge"}, Act.STRIKE: {0: "hammer", Hand.SPEAR: "strike", Hand.SWORD: "strike", Hand.AXE: "chop"}, Act.BRACE: {0: "brace"}, Act.SHOOT: {0: "shoot"},
+	Act.FALLEN: {0: "fall"}, Act.WORK: {0: "stoop"}, Act.SIT: {0: "sit"}, Act.KNEAD: {0: "knead"}, Act.TALK: {0: "talk"}, Act.CHEER: {0: "cheer"}, Act.KNEEL: {0: "kneel"}, Act.GRAZE: {0: "stoop"}}
+const RIDING := {Act.STAND: "ride", Act.WALK: "ride", Act.RUN: "gallop", Act.STRIKE: "ride_strike", Act.SHOOT: "ride_shoot"}
+const GAITS := {Act.WALK: "walk", Act.RUN: "run", Act.FALLEN: "fall", Act.GRAZE: "graze"}      # of animals
+const TOOLS := {Hand.SPEAR: ["spear", "shield"], Hand.AXE: ["axe"], Hand.SACK: ["sack"], Hand.BOW: ["bow"], Hand.TORCH: ["torch"], Hand.LANCE: ["lance"], Hand.HAMMER: ["hammer"], Hand.HOE: ["hoe"], Hand.SWORD: ["sword", "shield"]}
+const STEPS := ["walk", "carry", "march", "torch"]                                              # go on with every metre walked
+const ONCE := ["strike", "shoot", "fall", "chop", "hammer", "ride_strike", "ride_shoot"]      # t says how far they are
+const SECONDS := {"stand": 6.0, "guard": 6.0, "talk": 5.0, "stoop": 2.6, "sit": 7.0, "knead": 1.7, "cheer": 1.1, "kneel": 6.0, "brace": 3.0, "graze": 7.0, "ride": 5.0}
+## What people wear: the first list in summer, the second in snow.
+const LOOKS := {
+	"man": [[["hair", "beard"], ["hair"], ["hair", "longbeard"], ["cap", "hair", "beard"], ["hood", "beard"], ["hair", "beard"], ["cap", "hair"]],
+		[["cap", "hair", "beard", "cloak"], ["hood", "cloak"], ["cap", "hair", "longbeard"], ["hood", "beard"], ["cap", "hair", "beard"], ["hood", "beard", "cloak"], ["cap", "hair", "cloak"]]],
+	"woman": [[["scarf"], ["hair", "braid"], ["scarf"], ["hair", "braid"], ["scarf"]], [["scarf", "cloak"], ["cap", "hair", "braid"], ["hood", "cloak"], ["cap", "hair", "braid", "cloak"], ["scarf", "cloak"]]],
+	"child": [[["hair"], ["hair", "braid"], ["hair"], ["cap", "hair"]], [["cap", "hair"], ["hood"], ["cap", "hair", "braid", "cloak"], ["hood", "cloak"]]],
+	"warrior": [[["helmet", "beard"], ["hair", "beard"], ["helmet", "longbeard"], ["hood", "beard"], ["helmet"]], [["helmet", "beard", "cloak"], ["cap", "hair", "beard"], ["helmet", "longbeard"], ["hood", "beard"], ["helmet", "cloak"]]],
+	"stranger": [[["cap", "hair", "beard"], ["cap", "hair", "longbeard"], ["helmet", "beard"]], [["cap", "hair", "beard", "cloak"], ["cap", "hair", "longbeard"], ["helmet", "beard", "cloak"]]]}
+
+## How one kind does one thing, looked up once and then only read.
+class Way:
+	enum { LOOP, STEP, ONCE }
+	var sets: Array            # near, middle and far of the body
+	var look := ""             # which list of LOOKS, "" for animals
+	var kind := ""
+	var pieces := 0            # what is worn besides the look
+	var first := 0.0
+	var frames := 0.0
+	var runs := LOOP
+	var length := 1.0          # seconds or metres of one round
+	var mount: Way = null      # the horse below
+
+class Batch:
+	var node := MultiMeshInstance3D.new()
+	var shade: MultiMeshInstance3D = null      # the same people in a plainer mesh throw the shadows
+	var buffer := PackedFloat32Array()
+	var count := 0
+
+var cold := false          # they put on what the snow asks for
+var _sets := {}            # kind -> [near, middle, far]
+var _ways := {}            # kind -> act * 16 + hand -> Way
+var _worn := {}            # look -> dress * 2 + cold -> pieces
+var _eye := Vector3.ZERO
+var _now := 0.0
 
 
-func _init(room := {"person": 64, "rider": 16, "elk": 8, "wolf": 16}) -> void:
-	var material := ShaderMaterial.new()
-	material.shader = preload("res://shaders/figure.gdshader")
+func _init(room := {"man": 80, "woman": 40, "child": 40, "horse": 24, "elk": 8, "wolf": 16, "dog": 6, "cow": 12, "sheep": 24, "pig": 8, "goose": 16, "hen": 24, "crane": 8}) -> void:
 	for kind: String in room:
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.use_custom_data = true
-		mm.mesh = Figures.shape(kind)
-		mm.instance_count = room[kind]
-		mm.visible_instance_count = 0
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		node.material_override = material
-		node.custom_aabb = World.WHOLE.grow(60.0)
-		add_child(node)
-		var buffer := PackedFloat32Array()
-		buffer.resize(room[kind] * FLOATS)
-		_sets[kind] = [mm, buffer, 0]
+		var figure := Figures.of(kind)
+		_sets[kind] = []
+		for lod in 3:
+			var b := Batch.new()
+			b.buffer.resize(room[kind] * FLOATS)
+			_dress(b.node, figure, lod, room[kind])
+			if lod < 2:
+				b.node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				b.shade = MultiMeshInstance3D.new()
+				_dress(b.shade, figure, lod + 1, room[kind])
+				b.shade.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			_sets[kind].append(b)
 
 
-func begin() -> void:
+func _dress(node: MultiMeshInstance3D, figure: Dictionary, lod: int, room: int) -> void:
+	node.multimesh = MultiMesh.new()
+	node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	node.multimesh.use_custom_data = true
+	node.multimesh.mesh = figure.meshes[lod]
+	node.multimesh.instance_count = room
+	node.material_override = figure.material
+	node.custom_aabb = World.WHOLE.grow(60.0)
+	node.visible = false
+	add_child(node)
+
+
+## dt: how much time went by for them since the last picture; 0 while the game waits.
+func begin(dt: float) -> void:
+	_now += dt
+	var camera := get_viewport().get_camera_3d() if is_inside_tree() else null
+	if camera:
+		_eye = camera.global_position
 	for kind: String in _sets:
-		_sets[kind][2] = 0
+		for b: Batch in _sets[kind]:
+			b.count = 0
 
 
-## face points where they look on the ground. t is the progress of a blow or of falling, 0..1.
-func add(kind: String, at: Vector3, face: Vector2, stride := 0.0, act := Act.STAND, hand := Hand.NOTHING, dress := 0, t := 0.0, size := 1.0) -> void:
-	var s: Array = _sets[kind]
-	var i: int = s[2] * FLOATS
-	var b: PackedFloat32Array = s[1]
-	if i >= b.size():
-		return
-	s[2] += 1
-	var l := face.length()
-	var fx := face.x / l * size if l > 0.0 else 0.0
-	var fz := face.y / l * size if l > 0.0 else size
-	b[i] = fz
-	b[i + 1] = 0.0
-	b[i + 2] = fx
-	b[i + 3] = at.x
-	b[i + 4] = 0.0
-	b[i + 5] = size
-	b[i + 6] = 0.0
-	b[i + 7] = at.y
-	b[i + 8] = -fx
-	b[i + 9] = 0.0
-	b[i + 10] = fz
-	b[i + 11] = at.z
-	b[i + 12] = stride
-	b[i + 13] = act
-	b[i + 14] = hand + 16 * dress
-	b[i + 15] = t
-	s[1] = b
+## face points where they look on the ground. metres: how far they have walked, so that no foot slides.
+## t is the progress of a blow or of falling, 0..1. kind also knows "warrior", "stranger" and "rider" (a stranger on his horse).
+func add(kind: String, at: Vector3, face: Vector2, metres := 0.0, act := Act.STAND, hand := Hand.NOTHING, dress := 0, t := 0.0, size := 1.0) -> void:
+	var book: Dictionary = _ways.get_or_add(kind, {})
+	var way: Way = book.get(act * 16 + hand)
+	if way == null:
+		way = _way(kind, act, hand)
+		book[act * 16 + hand] = way
+	if way.mount:
+		var beat := _phase(way.mount, metres, t, dress)
+		_put(way.mount, at, face, way.mount.first + beat * way.mount.frames, way.mount.pieces, Figures.row("horse", dress), size)
+		if hand != Hand.NO_RIDER:
+			# in a gallop the rider goes with the back of the horse
+			_put(way, at, face, way.first + (beat if way.runs == Way.STEP else _phase(way, metres, t, dress)) * way.frames, way.pieces | _wears(way.look, dress), Figures.stranger(dress), size)
+	elif way.look:
+		_put(way, at, face, way.first + _phase(way, metres / size, t, dress) * way.frames, way.pieces | _wears(way.look, dress), Figures.stranger(dress) if way.look == "stranger" else dress % Figures.FOLK, size)
+	else:
+		_put(way, at, face, way.first + _phase(way, metres / size, t, dress) * way.frames, way.pieces, Figures.row(kind, dress), size)
 
 
 func finish() -> void:
 	for kind: String in _sets:
-		var s: Array = _sets[kind]
-		s[0].visible_instance_count = s[2]
-		if s[2] > 0:
-			s[0].buffer = s[1]
+		for b: Batch in _sets[kind]:
+			b.node.visible = b.count > 0
+			if b.shade:
+				b.shade.visible = b.count > 0
+			if b.count > 0:
+				b.node.multimesh.visible_instance_count = b.count
+				b.node.multimesh.buffer = b.buffer
+				if b.shade:
+					b.shade.multimesh.visible_instance_count = b.count
+					b.shade.multimesh.buffer = b.buffer
+
+
+func _way(kind: String, act: Act, hand: Hand) -> Way:
+	var w := Way.new()
+	var clip := ""
+	if kind == "rider":
+		w.mount = _way("horse", act, Hand.NOTHING)
+		w.mount.pieces |= int(Figures.of("horse").bits.saddle)
+		w.look = "stranger"
+		w.kind = "man"
+		clip = RIDING.get(act, "ride")
+		w.pieces = Figures.of("man").bits[{Hand.BOW: "bow", Hand.SWORD: "sword"}.get(hand, "lance")]
+	elif LOOKS.has(kind):
+		w.look = kind
+		w.kind = "man" if kind in ["warrior", "stranger"] else kind
+		clip = CLIPS[act].get(hand, CLIPS[act][0])
+		for tool: String in TOOLS.get(Hand.HAMMER if act == Act.STRIKE and hand == Hand.NOTHING else hand, []):
+			w.pieces |= int(Figures.of(w.kind).bits[tool])
+	else:
+		w.kind = kind
+		clip = GAITS.get(act, "stand")
+		var bits: Dictionary = Figures.of(kind).bits
+		w.pieces = bits.mane | bits.horns | (bits.collar if hand == Hand.COLLAR else 0)
+	var figure := Figures.of(w.kind)
+	w.sets = _sets[w.kind]
+	w.first = figure.clips[clip][0]
+	w.frames = figure.clips[clip][1]
+	if clip in ONCE:
+		w.runs = Way.ONCE
+	elif clip in STEPS or clip in ["run", "charge", "gallop"]:
+		w.runs = Way.STEP
+		w.length = figure.strides.walk if clip in STEPS else figure.strides.run
+	else:
+		w.length = SECONDS[clip]
+	return w
+
+
+## How far through its motion somebody is, 0..1.
+func _phase(way: Way, metres: float, t: float, dress: int) -> float:
+	match way.runs:
+		Way.ONCE:
+			return clampf(t, 0.0, 0.9999)
+		Way.STEP:
+			return fposmod(metres / way.length, 1.0)
+	return fposmod(_now / way.length + dress * 0.618, 1.0)
+
+
+func _wears(look: String, dress: int) -> int:
+	var known: Dictionary = _worn.get_or_add(look, {})
+	var key := dress * 2 + int(cold)
+	if not known.has(key):
+		var styles: Array = LOOKS[look][int(cold)]
+		var bits: Dictionary = Figures.of(look if look in ["woman", "child"] else "man").bits
+		known[key] = styles[(dress * 5 + dress / 7) % styles.size()].reduce(func(m: int, piece: String) -> int: return m | int(bits[piece]), 0)
+	return known[key]
+
+
+func _put(way: Way, at: Vector3, face: Vector2, row: float, pieces: int, colours: int, size: float) -> void:
+	var far := at.distance_squared_to(_eye)
+	var b: Batch = way.sets[0 if far < NEAR * NEAR else (1 if far < MIDDLE * MIDDLE else 2)]
+	var i := b.count * FLOATS
+	if i >= b.buffer.size():
+		return
+	b.count += 1
+	var f := (face.normalized() if face else Vector2.DOWN) * size
+	b.buffer[i] = f.y
+	b.buffer[i + 2] = f.x
+	b.buffer[i + 3] = at.x
+	b.buffer[i + 5] = size
+	b.buffer[i + 7] = at.y
+	b.buffer[i + 8] = -f.x
+	b.buffer[i + 10] = f.y
+	b.buffer[i + 11] = at.z
+	b.buffer[i + 12] = row
+	b.buffer[i + 13] = pieces
+	b.buffer[i + 14] = colours

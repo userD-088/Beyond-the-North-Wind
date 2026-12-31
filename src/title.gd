@@ -6,7 +6,7 @@ const GAP := 23.0
 
 var land := Land.new(3)
 var light := Daylight.new()
-var crowd := Crowd.new({"person": 24, "elk": 8})
+var crowd := Crowd.new({"man": 16, "woman": 8, "elk": 8})
 var wood := ShaderMaterial.new()
 var camera := Camera3D.new()
 
@@ -121,10 +121,10 @@ func _process(dt: float) -> void:
 	camera.transform = Transform3D(Basis.looking_at(Vector3(-13, 12.6, land.river_z(-13) - 13.0) - at), at)
 	RenderingServer.global_shader_parameter_set("eye_spot", at + Vector3(-22, 0, -22))
 	var whole := _path.get_baked_length()
-	crowd.begin()
+	crowd.begin(dt)
 	for i in _sleds.size():
 		var far := fmod(_time * PACE + i * GAP, whole)
-		var stride := _time * PACE * 0.34 + i * 0.4
+		var stride := _time * PACE + i * 1.2
 		var elk := _path.sample_baked(far, true)
 		var face := (_path.sample_baked(far + 0.6, true) - _path.sample_baked(maxf(far - 0.6, 0.0), true)).normalized()
 		crowd.add("elk", land.ground(elk), face, stride, Crowd.Act.WALK, Crowd.Hand.COLLAR)
@@ -134,9 +134,9 @@ func _process(dt: float) -> void:
 		_sleds[i].position = land.ground(back) + Vector3(0, 0.03, 0)
 		_sleds[i].rotation.y = atan2(-turn.x, -turn.y)
 		var side := face.orthogonal() * (1.35 if i % 2 else -1.35)
-		crowd.add("person", land.ground(elk + side + face * 0.7), face, stride * 1.7, Crowd.Act.WALK, Crowd.Hand.TORCH if i % 2 else Crowd.Hand.NOTHING, i * 3 % 8)
+		crowd.add("man", land.ground(elk + side + face * 0.7), face, stride, Crowd.Act.WALK, Crowd.Hand.TORCH if i % 2 else Crowd.Hand.NOTHING, i * 3)
 		if i % 3 == 0:
-			crowd.add("person", land.ground(back - turn * 3.4 + side * 0.4), turn, stride * 1.7 + 0.5, Crowd.Act.WALK, Crowd.Hand.NOTHING, (i * 5 + 2) % 8)
+			crowd.add("woman", land.ground(back - turn * 3.4 + side * 0.4), turn, stride + 0.5, Crowd.Act.WALK, Crowd.Hand.NOTHING, i * 5 + 2)
 	crowd.finish()
 
 

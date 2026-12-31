@@ -266,7 +266,8 @@ func show_frame(dt: float, live: float) -> void:
 			"field":
 				_show_crop(s, node.get_node("Crop"))
 	_sail(live)
-	crowd.begin()
+	crowd.cold = light.snow > 0.3
+	crowd.begin(live)
 	if wolves:
 		_run_wolves(dt)
 	else:
@@ -332,6 +333,10 @@ func shown(f: Battle.Fighter) -> Vector2:
 	return _seen[f.id][0] if _seen.has(f.id) else f.pos
 
 
+static func _side(f: Battle.Fighter) -> String:
+	return "stranger" if f.kind == "rider" else ("man" if f.kind == "archer" else "warrior")
+
+
 func _draw_fighters(dt: float, live: float) -> void:
 	var land := village.land
 	var torch := 0
@@ -339,7 +344,7 @@ func _draw_fighters(dt: float, live: float) -> void:
 		var seen: Array = _seen.get_or_add(f.id, [f.pos, f.id * 0.37])
 		var was: Vector2 = seen[0]
 		seen[0] = was.lerp(f.pos, 1.0 - exp(-dt * 11.0)) if was.distance_to(f.pos) < 8.0 else f.pos
-		seen[1] += was.distance_to(seen[0]) * (0.24 if f.kind == "rider" else 0.5)
+		seen[1] += was.distance_to(seen[0])
 		var at := land.ground(seen[0])
 		var unit: Dictionary = Data.units[f.kind]
 		var blow := 1.0 - f.cool / float(unit.seconds) if f.foe else 0.0
@@ -350,9 +355,10 @@ func _draw_fighters(dt: float, live: float) -> void:
 			if f.id % 3 == 0:
 				var way := Vector2(village.raid_from, 0.1) if f.kind == "rider" else (Village.FIRE - f.pos).normalized()
 				var p: Vector2 = f.pos + way * maxf(f.down - 1.2, 0.0) * 0.9
-				crowd.add("person", land.ground(p), way, f.down * 0.5, Crowd.Act.FALLEN if f.down < 1.2 else Crowd.Act.WORK, 0, (f.id * 5) % 8, 0.12)
+				crowd.add(_side(f), land.ground(p), way, f.down * 0.9, Crowd.Act.KNEEL if f.down < 1.2 else Crowd.Act.WALK, 0, f.id * 5)
 			else:
-				crowd.add("person", at, f.face, 0.0, Crowd.Act.FALLEN, 0, (f.id * 5) % 8, f.down / FADE)
+				at.y -= smoothstep(0.6, 1.0, f.down / FADE) * 0.6      # the snow takes them
+				crowd.add(_side(f), at, f.face, 0.0, Crowd.Act.FALLEN, 0, f.id * 5, f.down / 9.0)
 			continue
 		match f.kind:
 			"rider":
@@ -363,7 +369,7 @@ func _draw_fighters(dt: float, live: float) -> void:
 					act = Crowd.Act.WALK
 				elif f.foe or blow > 0.0:
 					act = Crowd.Act.STRIKE
-				crowd.add("rider", at, f.face, seen[1], act, 0, 8 + f.id % 4, blow)
+				crowd.add("rider", at, f.face, seen[1], act, 0, f.id, blow)
 				if f.id % 3 == 0 and torch < _torches.size():
 					var side := f.face.orthogonal()
 					_torches[torch].position = at + Vector3(side.x * 0.45 + f.face.x * 0.35, 2.05, side.y * 0.45 + f.face.y * 0.35)
@@ -373,7 +379,7 @@ func _draw_fighters(dt: float, live: float) -> void:
 				var top := Vector3(at.x, 0, at.z)
 				if _nodes.has(f.post):
 					top = _nodes[f.post].position + Vector3((f.id % 2) * 1.2 - 0.6, Models.TOWER_TOP, 0)
-				crowd.add("person", top, f.face, 0.0, Crowd.Act.SHOOT if f.foe else Crowd.Act.STAND, Crowd.Hand.BOW, (f.id * 5) % 8, blow)
+				crowd.add("man", top, f.face, 0.0, Crowd.Act.SHOOT if f.foe else Crowd.Act.STAND, Crowd.Hand.BOW, f.id * 5, blow)
 			_:
 				var act := Crowd.Act.STAND
 				if f.speed > 0.3:
@@ -382,7 +388,7 @@ func _draw_fighters(dt: float, live: float) -> void:
 					act = Crowd.Act.STRIKE
 				elif f.order == Battle.Order.HOLD:
 					act = Crowd.Act.BRACE
-				crowd.add("person", at, f.face, seen[1], act, Crowd.Hand.SPEAR, (f.id * 5) % 8, blow)
+				crowd.add("warrior", at, f.face, seen[1], act, Crowd.Hand.SPEAR, f.id * 5, blow)
 	for i in range(torch, _torches.size()):
 		_torches[i].visible = false
 	var fast := village.battle.alive("rider").filter(func(f: Battle.Fighter) -> bool: return f.speed > 1.0)
@@ -392,7 +398,7 @@ func _draw_fighters(dt: float, live: float) -> void:
 	for h in _loose:
 		h[2] += live
 		h[0] += h[1] * 7.5 * live
-		crowd.add("rider", land.ground(h[0]), h[1], h[2] * 1.8, Crowd.Act.RUN, Crowd.Hand.NO_RIDER, h[3])
+		crowd.add("rider", land.ground(h[0]), h[1], h[2] * 7.5, Crowd.Act.RUN, Crowd.Hand.NO_RIDER, h[3])
 	_loose = _loose.filter(func(h: Array) -> bool: return h[2] < 14.0)
 	if village.battle.fighters.is_empty():
 		_seen.clear()
@@ -400,7 +406,7 @@ func _draw_fighters(dt: float, live: float) -> void:
 
 func _on_fell(f: Battle.Fighter) -> void:
 	if f.kind == "rider":
-		_loose.append([f.pos, Vector2(village.raid_from, -0.35).normalized(), 0.0, 8 + f.id % 4])
+		_loose.append([f.pos, Vector2(village.raid_from, -0.35).normalized(), 0.0, f.id])
 
 
 func _on_loosed(by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void:
@@ -482,5 +488,5 @@ func _run_wolves(dt: float) -> void:
 			continue
 		w[1] = (w[1] as Vector2).lerp(to.normalized(), 1.0 - exp(-dt * 6.0))
 		w[0] += to.normalized() * step
-		w[3] += step * 0.42
-		crowd.add("wolf", land.ground(w[0]), w[1], w[3], Crowd.Act.RUN, 0, 12 + int(w[4] * 2.0) % 2)
+		w[3] += step
+		crowd.add("wolf", land.ground(w[0]), w[1], w[3], Crowd.Act.RUN, 0, int(w[4] * 2.0) % 2)
