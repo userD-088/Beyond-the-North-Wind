@@ -1,19 +1,28 @@
 class_name Hud extends CanvasLayer
 ## Everything drawn over the village while playing. It only shows what Play and Village know and hands clicks on.
 
-const GOODS := ["wood", "fish", "rye", "bread", "fur", "iron", "spear"]
-const BUILDINGS := ["house", "woodcutter", "pier", "field", "hunter", "bakery", "landing", "smithy", "store", "tower", "fence"]
-const SHOWN_WITH := {"fish": ["pier"], "rye": ["field", "bakery"], "bread": ["bakery"], "fur": ["hunter"], "iron": ["landing", "smithy"], "spear": ["smithy"], "wood": []}
+## Goods in the row at the top, as far as the town knows them. "food" is everything that can be eaten.
+const CHIPS := ["wood", "planks", "food", "fur", "clothes", "mead", "tools", "iron", "silver", "spear"]
+const TABS := {"home": "house", "food": "bread", "wood": "axe", "craft": "linen", "metal": "iron", "trade": "silver", "war": "shield", "great": "greathall"}
+## The large pages with their pictures; F1 to F4 open the most important ones.
+const PAGES := {"goals": "banner", "learn": "idea", "thing": "thing", "gods": "idol", "talk": "horn", "realm": "map", "stores": "store"}
 
 var play: Play
 var village: Village
+var realm: Realm
 var advice_key := ""
 
 var _root := Control.new()
-var _live := {"top": [], "site": [], "work": [], "war": []}   # panel -> [[control, what keeps it up to date], ...]
+var _live := {"top": [], "bar": [], "site": [], "work": [], "war": []}   # panel -> [[control, what keeps it up to date], ...]
 var _news := VBoxContainer.new()
-var _build := {}
+var _tab := "wood"
+var _tabs := HBoxContainer.new()
+var _bar_shape := ""
+var _roomy := true                     # there is room for words on the tabs
+var _mustering := false
+var _levy_off := {}                   # kinds that shall stay at home
 var _line := HBoxContainer.new()      # the row at the top
+var _chips := {}                       # good -> its number up there
 var _work_frame: ScrollContainer
 var _bar: PanelContainer
 var _flow := HFlowContainer.new()
@@ -29,6 +38,7 @@ var _card := VBoxContainer.new()
 var _card_run: Tween
 var _wait := 0.0
 var _war_shape := ""
+var _shown_advice := ""
 var _work_shape := ""
 
 
@@ -66,7 +76,7 @@ class YearBar extends Control:
 	func _draw() -> void:
 		var x := 0.0
 		var whole := Village.season_start(4)
-		var now := size.x * minf(village.time / whole, 1.0)
+		var now := size.x * village.clock() / whole
 		for i in 4:
 			var w: float = size.x * Data.rules.season_minutes[i] * 60.0 / whole
 			draw_rect(Rect2(x, 5, w - 2, 6), COLORS[i].darkened(0.55))
@@ -80,8 +90,13 @@ class YearBar extends Control:
 		draw_line(Vector2(now, 4), Vector2(now, 13), Look.CREAM, 1.5)
 
 	func _marks() -> Array:
-		var list := [[float(Data.rules.trader.minute) * 60.0, Look.TURQUOISE, "year.trader"]]
-		if village.scouted():
+		var list := []
+		for v: Dictionary in [village.visit] + village.visits:
+			if not v.is_empty():
+				list.append([float(v.minute) * 60.0, Look.TURQUOISE, "year.trader"])
+		for i in 4:
+			list.append([float(Data.rules.feast.minutes[i]) * 60.0, Look.HONEY, "year.feast.%d" % i])
+		if village.scouted() and village.raid.has("way"):
 			list.append([village.raid_at, Look.ALARM, "year.raid"])
 		return list
 
@@ -95,6 +110,7 @@ class YearBar extends Control:
 func _init(of: Play) -> void:
 	play = of
 	village = of.village
+	realm = of.realm
 	layer = 5
 
 
@@ -105,6 +121,7 @@ func _ready() -> void:
 	add_child(_root)
 	_root.add_child(Overlay.new(play))
 	_make_top()
+	_make_pages()
 	_make_left()
 	_make_news()
 	_make_bar()
@@ -125,6 +142,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_TRANSLATION_CHANGED and is_node_ready():
 		_work_shape = ""
 		_war_shape = ""
+		_bar_shape = ""
 		show_site()
 		refresh()
 
@@ -154,8 +172,8 @@ func _make_top() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	var line := _line
 	bar.add_child(line)
-	var season := _keep("top", Look.title("", 24), func(l: Label) -> void: l.text = tr("season.%d" % village.season())) as Label
-	season.custom_minimum_size.x = 108
+	var season := _keep("top", Look.title("", 24), func(l: Label) -> void: l.text = Game.say("top.season", {"season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
+	season.custom_minimum_size.x = 190
 	var year := _keep("top", YearBar.new(village), func(y: YearBar) -> void: y.queue_redraw())
 	year.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(season)
@@ -171,8 +189,9 @@ func _make_top() -> void:
 			c.visible = s[0] != 0.5 or village.cozy))
 	line.add_child(speeds)
 	line.add_child(_gap())
-	for good: String in GOODS:
-		line.add_child(_chip(good))
+	for good: String in CHIPS:
+		_chips[good] = _chip(good)
+		line.add_child(_chips[good])
 	line.add_child(_gap())
 	var families := Look.button("", func() -> void:
 		_work.visible = not _work.visible
@@ -189,7 +208,7 @@ func _make_top() -> void:
 		var l: Label = r.get_child(1)
 		l.text = "%d %%" % village.loyalty
 		l.add_theme_color_override("font_color", Look.CREAM if village.loyalty >= 60.0 else (Look.HONEY if village.loyalty >= 35.0 else Look.ALARM))
-		r.tooltip_text = Game.say("loyalty.tip", {"n": int(village.loyalty)})))
+		r.tooltip_text = _loyalty_tip()))
 	line.add_child(Look.button("menu.open", func() -> void: play.open_menu()))
 	(line.get_child(-1) as Button).tooltip_text = "Esc"
 
@@ -201,23 +220,94 @@ func _gap() -> Control:
 	return c
 
 
-## A good only shows once there is a use for it.
+## What every estate thinks and why.
+func _loyalty_tip() -> String:
+	var lines: Array[String] = [Game.say("loyalty.tip", {"n": int(village.loyalty)})]
+	var heads := village.heads()
+	for e: String in Village.ESTATES:
+		if heads[e] > 0:
+			lines.append("%s (%d): %d %%" % [tr("estate." + e), heads[e], village.moods[e]])
+	return "\n".join(lines)
+
+
+## A good only shows once the town has seen it.
 func _chip(good: String) -> Control:
-	return _keep("top", Look.row([Look.icon(good), Look.label("", 22, Look.CREAM, true)], 6), func(r: HBoxContainer) -> void:
-		var group := village.group_of(good)
-		var full: bool = village.sites.any(func(s: Dictionary) -> bool: return s.note == "full" and village.group_of(Data.buildings[s.type].get("makes", "")) == group)
-		r.visible = good == "wood" or village.stock[good] > 0 or SHOWN_WITH[good].any(func(t: String) -> bool: return village.count(t) > 0)
-		if not r.visible:
+	var chip := _keep("top", Look.row([Look.icon("bread" if good == "food" else good), Look.label("", 22, Look.CREAM, true)], 6), func(r: HBoxContainer) -> void:
+		r.visible = good in ["wood", "food"] or village.seen.has(good)
+		if not r.visible or village.camp:
+			r.visible = false
 			return
+		var amount: int = village.food() if good == "food" else village.stock[good]
+		var full: bool = good != "food" and amount >= village.room(good)
 		var l: Label = r.get_child(1)
-		l.text = str(village.stock[good])
-		l.add_theme_color_override("font_color", Look.HONEY if full else (Look.ALARM if village.stock[good] == 0 and good == "wood" else Look.CREAM))
-		var tip := tr("good." + good) + "\n" + tr("good." + good + ".d") + "\n" + Game.say("good.room", {"group": tr("group." + group), "held": village.held(group), "room": village.room(group)})
-		if good in ["fish", "bread"]:
-			tip += "\n" + Game.say("good.lasts", {"n": "%.1f" % (village.food() / maxf(village.families, 1.0))})
-		elif good == "wood" and village.season() == Village.WINTER:
-			tip += "\n" + Game.say("good.lasts", {"n": "%.1f" % (village.stock.wood / maxf(village.families, 1.0))})
-		r.tooltip_text = tip)
+		l.text = str(amount)
+		l.add_theme_color_override("font_color", Look.HONEY if full else (Look.ALARM if amount == 0 and good in ["wood", "food"] else Look.CREAM))
+		var tip := ""
+		if good == "food":
+			tip = tr("group.food") + "\n" + _group_list("food") + "\n" + Game.say("good.lasts", {"n": village.food() / maxf(village.families * (1.0 - village.power("less_food")), 1.0)})
+		else:
+			tip = tr("good." + good) + "\n" + _wrap(tr("good." + good + ".d")) + "\n" + Game.say("good.room", {"held": amount, "room": village.room(good)})
+			if good == "wood" and village.season() == Village.WINTER:
+				tip += "\n" + Game.say("good.lasts", {"n": village.stock.wood / maxf(village.families * (1.0 - village.power("less_wood")), 1.0)})
+			tip += "\n\n" + tr("group." + Data.goods[good].group) + "\n" + _group_list(Data.goods[good].group)
+		r.tooltip_text = tip + "\n" + tr("good.click"))
+	chip.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
+			play.open_page("stores"))
+	return chip
+
+
+func _group_list(group: String) -> String:
+	var parts: Array[String] = []
+	for good: String in Data.goods:
+		if Data.goods[good].group == group and village.seen.has(good):
+			parts.append("%s %d" % [tr("good." + good), village.stock[good]])
+	return _wrap(", ".join(parts), 44)
+
+
+## Hangs from the row at the top: the pages about the whole people. A glowing one has something to decide.
+func _make_pages() -> void:
+	var strip := PanelContainer.new()
+	var style := Look.flat(Look.NIGHT, Color(Look.HONEY, 0.42), 1, 0, Vector2(10, 5))
+	style.corner_radius_bottom_left = 14
+	style.corner_radius_bottom_right = 14
+	style.border_width_top = 0
+	strip.add_theme_stylebox_override("panel", style)
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 5)
+	strip.add_child(row)
+	for page: String in PAGES:
+		var b := Look.button("", func() -> void:
+			Sound.ui("click")
+			play.open_page(page))
+		b.icon = load("res://assets/icons/%s.png" % PAGES[page])
+		b.expand_icon = true
+		b.custom_minimum_size = Vector2(52, 46)
+		row.add_child(_keep("top", b, func(c: Button) -> void:
+			var calls := _calls(page)
+			c.modulate = Color.WHITE.lerp(Color(1.7, 1.35, 0.75), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)) if calls else Color.WHITE
+			c.tooltip_text = tr("page." + page) + "\n" + _wrap(tr("page.%s.d" % page)) + ("\n" + tr("page.%s.calls" % page) if calls else "")))
+	_root.add_child(strip)
+	strip.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE)
+	strip.offset_top = 52
+	strip.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_keep("top", strip, func(p: PanelContainer) -> void: p.visible = not village.camp)
+
+
+## Is there something to decide on this page?
+func _calls(page: String) -> bool:
+	match page:
+		"goals": return realm.can_elect() or realm.all_done() and not realm.told_finish
+		"learn": return "" in realm.masters and Data.inventions.keys().any(func(id: String) -> bool: return realm.why_not_learn(id) == "" and realm.master_on(id) < 0)
+		"thing": return realm.why_no_vote() == "" and realm.laws.size() < realm.law_slots()
+		"talk": return not realm.demand.is_empty()
+	return false
+
+
+## Somebody wants an answer.
+func ask() -> void:
+	if play.menu == null and not village.battle.raiding():
+		play.open_page("talk")
 
 
 func _make_left() -> void:
@@ -237,6 +327,22 @@ func _make_left() -> void:
 	_work.hide()
 	_work.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	column.add_child(_work)
+	var places := VBoxContainer.new()
+	places.add_theme_constant_override("separation", 4)
+	places.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	for i in realm.towns.size():
+		var t := realm.towns[i]
+		var b := Look.button("", func() -> void: realm.visit_town(t.plot))
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		places.add_child(_keep("top", b, func(c: Button) -> void:
+			c.set_pressed_no_signal(t == village)
+			c.text = "%s  %d" % [tr("town." + t.plot), t.families]
+			c.icon = load("res://assets/icons/family.png")
+			c.add_theme_constant_override("icon_max_width", 26)
+			c.add_theme_color_override("font_color", Look.ALARM if t.battle.raiding() or t.want.values().any(func(w: float) -> bool: return w > 0.0) else Look.CREAM)))
+	places.visible = realm.towns.size() > 1 and not village.camp
+	column.add_child(places)
 
 
 func _follow_advice() -> void:
@@ -249,6 +355,8 @@ func _follow_advice() -> void:
 	elif advice_key == "chop":
 		play.take_tool(Play.Tool.CHOP)
 		play.eye.go(Vector2(Village.FIRE.x, village.land.river_z(Village.FIRE.x) + 8.0), 75.0)
+	elif _advice_now.has("page"):
+		play.open_page(_advice_now.page)
 	elif advice_key == "muster":
 		play.muster()
 	elif village.under_arms():
@@ -266,43 +374,124 @@ func _make_news() -> void:
 
 
 func _make_bar() -> void:
+	_tabs.alignment = BoxContainer.ALIGNMENT_CENTER
+	_tabs.add_theme_constant_override("separation", 4)
+	for tab: String in TABS:
+		var b := Look.button(tab, func() -> void:
+			Sound.ui("click")
+			_tab = tab
+			refresh())
+		b.toggle_mode = true
+		b.icon = load("res://assets/icons/%s.png" % TABS[tab])
+		b.add_theme_constant_override("icon_max_width", 26)
+		b.add_theme_font_size_override("font_size", 17)
+		_tabs.add_child(_keep("top", b, func(c: Button) -> void:
+			c.set_pressed_no_signal(_tab == tab)
+			c.text = tr("tab." + tab) if _roomy else ""
+			c.tooltip_text = tr("tab." + tab)
+			c.visible = _types(tab).size() > 0
+			var wanted: String = _advice_now.get("type", "")
+			c.modulate = Color(1.35, 1.18, 0.85) if wanted != "" and _tab != tab and Data.buildings[wanted].tab == tab and Game.settings.advice else Color.WHITE))
+	_tabs.add_child(_gap())
+	for tool: Array in [["pull", "axe", Play.Tool.PULL], ["chop", "ice", Play.Tool.CHOP]]:
+		var b := Look.button("", func() -> void: play.take_tool(tool[2]))
+		b.toggle_mode = true
+		b.icon = load("res://assets/icons/%s.png" % tool[1])
+		b.add_theme_constant_override("icon_max_width", 28)
+		_tabs.add_child(_keep("top", b, func(c: Button) -> void:
+			c.set_pressed_no_signal(play.tool == tool[2])
+			c.visible = tool[0] == "pull" or village.land.frozen
+			c.tooltip_text = tr("tool." + tool[0]) + "\n" + _wrap(tr("tool." + tool[0] + ".d"))))
+	var call_up := Look.button("", func() -> void:
+		_mustering = not _mustering
+		_war_shape = ""
+		refresh())
+	call_up.icon = load("res://assets/icons/spear.png")
+	call_up.add_theme_constant_override("icon_max_width", 28)
+	_tabs.add_child(_keep("top", call_up, func(c: Button) -> void:
+		c.visible = not village.under_arms() and village.levy().values().any(func(n: int) -> bool: return n > 0)
+		c.tooltip_text = tr("war.muster") + "\n" + _wrap(tr("war.muster.d"))))
 	_flow.alignment = FlowContainer.ALIGNMENT_CENTER
 	_flow.add_theme_constant_override("h_separation", 6)
 	_flow.add_theme_constant_override("v_separation", 6)
-	_bar = Look.panel(_flow)
+	_bar = Look.panel(Look.column([_tabs, _flow], 7))
 	_bar.add_theme_stylebox_override("panel", Look.flat(Look.NIGHT, Color(Look.HONEY, 0.42), 1, 12, Vector2(10, 8)))
 	_root.add_child(_bar)
-	for t: String in BUILDINGS:
-		var b := _tile(t, str(int(Data.buildings[t].cost) * (2 if t == "fence" else 1)), func() -> void: play.take_building(t))
-		_build[t] = b
-		_keep("top", b, func(c: Button) -> void:
-			var poor: bool = village.stock.wood < int(Data.buildings[t].cost)
+
+
+## What stands in one drawer of the build bar: everything that can be built and whatever comes next.
+func _types(tab: String) -> Array:
+	return Data.buildings.keys().filter(func(t: String) -> bool:
+		var def: Dictionary = Data.buildings[t]
+		return def.tab == tab and (village.unlocked(t) or int(def.get("age", 1)) <= realm.age and int(Data.inventions[def.get("needs", "clearing")].age) <= realm.age))
+
+
+func _fill_bar() -> void:
+	for c in _flow.get_children():
+		_flow.remove_child(c)
+		c.queue_free()
+	_live.bar.clear()
+	var types := _types(_tab)
+	types.sort_custom(func(a: String, b: String) -> bool: return village.unlocked(a) and not village.unlocked(b))
+	for t: String in types:
+		var wall := Village.is_wall(t)
+		var price := _first_price(t).duplicate()
+		if wall:
+			for good: String in price:
+				price[good] *= 2      # it is laid by the metre, one cell is two
+		_keep("bar", _tile(t, price, func() -> void: play.take_building(t)), func(c: Button) -> void:
+			var open := village.unlocked(t)
+			var poor := not village.can_pay(Village.price(t))
 			c.set_pressed_no_signal(play.type == t)
-			c.get_child(0).modulate.a = 0.45 if poor else 1.0
-			c.modulate = Color.WHITE.lerp(Color(1.5, 1.25, 0.8), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)) if _advice_now.get("type", "") == t and advice_key != "wait_wood" and Game.settings.advice else Color.WHITE
-			c.tooltip_text = tr("b." + t) + "\n" + _describe(t) + "\n" + Game.say("cost", {"n": int(Data.buildings[t].cost) * (2 if t == "fence" else 1)}) + ("\n" + tr("why.wood") if poor else ""))
-	for tool: Array in [["pull", "axe", Play.Tool.PULL], ["chop", "ice", Play.Tool.CHOP]]:
-		_keep("top", _tile(tool[1], "", func() -> void: play.take_tool(tool[2])), func(c: Button) -> void:
-			c.set_pressed_no_signal(play.tool == tool[2])
-			c.visible = tool[0] == "pull" or village.land.frozen
-			c.tooltip_text = tr("tool." + tool[0]) + "\n" + tr("tool." + tool[0] + ".d"))
-	_keep("top", _tile("spear", "", func() -> void: play.muster()), func(c: Button) -> void:
-		c.visible = not village.under_arms() and (village.stock.spear > 0 or village.has("tower"))
-		c.tooltip_text = tr("war.muster") + "\n" + _wrap(tr("war.muster.d")))
+			c.disabled = not open
+			c.get_child(0).modulate = Color(1, 1, 1, 1.0 if open and not poor else (0.5 if open else 0.22))
+			c.modulate = Color.WHITE.lerp(Color(1.5, 1.25, 0.8), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)) if _advice_now.get("type", "") == t and advice_key not in ["wait_wood", "wait_goods"] and Game.settings.advice else Color.WHITE
+			c.tooltip_text = tr("b." + t) + "\n" + _describe(t) + _made_of(t) + ("" if open else "\n" + _locked(t)) + ("\n" + tr("why.goods") if open and poor else ""))
 
 
-func _tile(picture: String, below: String, action: Callable) -> Button:
+## Why it cannot be built yet.
+func _locked(type: String) -> String:
+	var def: Dictionary = Data.buildings[type]
+	if not village.knows(def.get("needs", "")):
+		return Game.say("locked.needs", {"what": tr("inv." + def.needs)})
+	return Game.say("locked.after", {"what": tr("b." + def.after)}) if def.has("after") and village.count(def.after) == 0 else tr("why.unknown")
+
+
+## The price and what the workshop turns into what, in words.
+func _made_of(type: String) -> String:
+	var def: Dictionary = Data.buildings[type]
+	var text := "\n" + tr("cost") + " " + goods_text(_first_price(type))
+	for r: Dictionary in village.recipes_of(type) if def.has("recipes") else []:
+		text += "\n" + recipe_text(r)
+	return text
+
+
+static func goods_text(goods: Dictionary) -> String:
+	var parts: Array[String] = []
+	for good: String in goods:
+		parts.append("%d %s" % [goods[good], Game.tr("good." + good)])
+	return ", ".join(parts)
+
+
+static func recipe_text(r: Dictionary) -> String:
+	return (goods_text(r.takes) + " → " if r.has("takes") else "→ ") + goods_text(r.makes) + Game.say("recipe.rate", {"n": r.per_minute})
+
+
+func _tile(picture: String, price: Dictionary, action: Callable) -> Button:
 	var b := Look.button("", action)
 	b.toggle_mode = true
-	b.custom_minimum_size = Vector2(74, 84)
-	var inside := Look.column([Look.icon(picture, 52)], 0)
+	b.custom_minimum_size = Vector2(maxf(78.0, 10.0 + price.size() * 40.0), 82)
+	var inside := Look.column([Look.icon(picture, 50)], 0)
 	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inside.alignment = BoxContainer.ALIGNMENT_CENTER
-	if below != "":
-		var cost := Look.row([Look.label(below, 18, Look.CREAM, true), Look.icon("wood", 18)], 3)
-		cost.alignment = BoxContainer.ALIGNMENT_CENTER
-		cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		inside.add_child(cost)
+	var cost := HBoxContainer.new()
+	cost.add_theme_constant_override("separation", 1)
+	for good: String in price:
+		cost.add_child(Look.label(str(int(price[good])), 16, Look.CREAM, true))
+		cost.add_child(Look.icon(good, 18))
+	cost.alignment = BoxContainer.ALIGNMENT_CENTER
+	cost.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inside.add_child(cost)
 	b.add_child(inside)
 	inside.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_flow.add_child(b)
@@ -339,10 +528,15 @@ func _fit() -> void:
 	var gap := 22 if _root.size.x > 1600.0 else 9
 	if _line.get_theme_constant("separation") != gap:
 		_line.add_theme_constant_override("separation", gap)
+	for good: String in ["tools", "mead", "clothes", "fur", "planks", "silver", "iron", "spear"]:      # what one needs least at a glance makes room first
+		if _line.get_combined_minimum_size().x + 36.0 <= _root.size.x:
+			break
+		_chips[good].hide()
 	var left := _war.size.x + 28.0 if _war.visible else 14.0
 	var right := _root.size.x - (_site.size.x + 28.0 if _site.visible else 14.0)
-	var tiles := _flow.get_children().filter(func(c: Control) -> bool: return c.visible)
-	_flow.custom_minimum_size.x = minf(tiles.size() * 80.0 - 6.0, right - left - 20.0)
+	_roomy = right - left > 1260.0
+	var wide := _flow.get_children().reduce(func(sum: float, c: Control) -> float: return sum + c.custom_minimum_size.x + 6.0, -6.0) as float
+	_flow.custom_minimum_size.x = maxf(minf(wide, right - left - 20.0), _tabs.get_combined_minimum_size().x)
 	_bar.size = Vector2.ZERO
 	_bar.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
 	_bar.grow_horizontal = Control.GROW_DIRECTION_BOTH
@@ -376,22 +570,43 @@ func refresh() -> void:
 		_work_shape = shape
 		_fill_work()
 	_refresh_war()
+	var bar := _tab + " ".join(_types(_tab).map(func(t: String) -> String: return t + str(village.unlocked(t))))
+	if bar != _bar_shape and not village.camp:
+		_bar_shape = bar
+		_fill_bar()
 	for panel: String in _live:
 		for entry: Array in _live[panel]:
 			entry[1].call(entry[0])
-	_bar.visible = not village.battle.raiding()
+	_bar.visible = not village.battle.raiding() and not village.camp
 	_fit()
 	var a := Advice.of(village)
 	_advice_now = a
 	advice_key = a.key
-	_advice.visible = Game.settings.advice
+	_advice.visible = Game.settings.advice and a.key != "none"
 	var what: String = a.get("type", village.site(a.site).type if a.has("site") else "")
-	_advice_text.text = Game.say("advice." + a.key, {"type": tr("b." + what) if what != "" else ""})
+	if what != "" and advice_key != _shown_advice and Data.buildings[what].tab != _tab and a.has("type"):
+		_tab = Data.buildings[what].tab      # opens the right drawer once, then the choice is the player's
+	_shown_advice = advice_key
+	var facts := {}
+	if what != "":
+		var lack := {}
+		var cost := _first_price(what)
+		for good: String in cost:
+			if village.stock[good] < cost[good]:
+				lack[good] = cost[good] - village.stock[good]
+		facts = {"type": tr("b." + what), "about": _unwrapped(what), "lack": goods_text(lack)}
+	_advice_text.text = Game.say("advice." + a.key, facts)
+
+
+## What one has to have to begin with it.
+func _first_price(type: String) -> Dictionary:
+	return Data.buildings[type].stages[0] if Data.buildings[type].has("stages") else Village.price(type)
 
 
 func _describe(type: String) -> String:
 	var facts: Dictionary = Data.buildings[type].duplicate()
-	facts.merge(facts.get("room", {}))
+	if facts.has("room"):
+		facts.merge(facts.room)
 	return _wrap(Game.say("b.%s.d" % type, facts))
 
 
@@ -420,25 +635,103 @@ func show_site() -> void:
 	if s.is_empty():
 		return
 	var head := Look.row([Look.icon("loyalty" if s.type == "hearth" else s.type, 68), Look.column([Look.title(tr("b." + s.type), 23),
-		_keep("site", Look.note("", 250), func(l: Label) -> void: l.text = _status(s))], 2)], 12)
-	var box := Look.column([head, Look.note(_unwrapped(s.type), 330, 18, Look.DIM)], 10)
+		_keep("site", Look.note("", 270), func(l: Label) -> void: l.text = _status(s))], 2)], 12)
+	var box := Look.column([head, Look.note(_unwrapped(s.type), 350, 18, Look.DIM)], 10)
 	if s.type != "hearth":
-		if Data.buildings[s.type].get("work", false):
+		var def: Dictionary = Data.buildings[s.type]
+		if def.has("stages"):
+			box.add_child(_stage_row(s, def))
+		elif def.has("crops") and def.crops.size() > 1:
+			box.add_child(_choices(s, "crop", def.crops.keys(), func(good: String) -> String: return tr("good." + good) + "\n" + Game.say("site.crop", {"n": int(def.crops[good] * s.soil * village.skill(s.type))})))
+			box.add_child(_keep("site", Look.label("", 17, Look.DIM), func(l: Label) -> void: l.text = Game.say("site.soil", {"n": int(s.soil * 100)})))
+		elif def.has("recipes") and not def.recipes.is_empty():
+			box.add_child(_recipes(s, def))
+		if def.has("work"):
 			box.add_child(_keep("site", Look.button("", func() -> void:
-				if village.staff(s, not s.staffed):
+				if village.staff(s, not s.staffed and not s.waiting):
 					Sound.ui("click")
+				elif s.waiting and s.staffed:
+					s.waiting = false
 				refresh()), func(b: Button) -> void:
-				b.visible = s.built >= 1.0
-				b.disabled = not s.staffed and village.free_families() <= 0
-				b.text = tr("site.unstaff") if s.staffed else tr("site.no_hands" if b.disabled else "site.staff")))
-		var back := func() -> int: return int(Data.buildings[s.type].cost * (0.5 if s.built >= 1.0 else 1.0))
+				b.visible = s.built >= 1.0 or def.has("stages")
+				b.text = tr("site.unstaff") if s.staffed else (tr("site.waiting") if s.waiting else Game.say("site.staff_n" if Village.crew(s) > 1 else "site.staff", {"n": Village.crew(s)}))))
+		if def.has("forest"):
+			box.add_child(Look.button(tr("site.move"), func() -> void: play.move_building(s)))
+		for link: Array in [["thing", "thing"], ["idol", "gods"], ["temple", "gods"], ["store", "stores"], ["landing", "stores"], ["market", "stores"], ["markethall", "stores"]]:
+			if link[0] == s.type:
+				box.add_child(Look.button(tr("page." + link[1]), func() -> void: play.open_page(link[1])))
 		box.add_child(_keep("site", Look.button("", func() -> void:
 			village.demolish(s)
 			Sound.ui("build")), func(b: Button) -> void:
 			b.disabled = village.battle.raiding()
-			b.text = Game.say("site.demolish", {"n": back.call()})))
+			var back := village.refund(s)
+			b.text = tr("site.demolish_free") if back.is_empty() else Game.say("site.demolish", {"what": goods_text(back)})))
 	_site.add_child(box)
 	refresh()
+
+
+## Buttons with pictures of which one is chosen.
+func _choices(s: Dictionary, key: String, options: Array, tip: Callable) -> Control:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 6)
+	for o: Variant in options:
+		var b := Look.button("", func() -> void:
+			s[key] = o
+			Sound.ui("click")
+			refresh())
+		b.toggle_mode = true
+		b.icon = load("res://assets/icons/%s.png" % o)
+		b.add_theme_constant_override("icon_max_width", 34)
+		row.add_child(_keep("site", b, func(c: Button) -> void:
+			c.set_pressed_no_signal(s[key] == o)
+			c.disabled = key == "crop" and s.sown >= 0.0 and s[key] != o
+			c.tooltip_text = tip.call(o)))
+	return row
+
+
+## What the workshop turns into what. With several ways the town takes the first it has the goods for, or the one that was chosen.
+func _recipes(s: Dictionary, def: Dictionary) -> Control:
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 4)
+	var usable := range(def.recipes.size()).filter(func(i: int) -> bool: return village.can_use(def.recipes[i]))
+	for i: int in usable:
+		var r: Dictionary = def.recipes[i]
+		var line := HBoxContainer.new()
+		line.add_theme_constant_override("separation", 3)
+		line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for part: Dictionary in [r.get("takes", {}), r.makes]:
+			if part == r.makes:
+				line.add_child(Look.label("→", 20, Look.HONEY, true))
+			for good: String in part:
+				line.add_child(Look.label(str(int(part[good])), 18, Look.CREAM, true))
+				line.add_child(Look.icon(good, 26))
+		if usable.size() == 1:
+			line.tooltip_text = recipe_text(r)
+			line.mouse_filter = Control.MOUSE_FILTER_PASS
+			list.add_child(line)
+			continue
+		var b := Look.button("", func() -> void:
+			s.pick = -1 if s.pick == i else i
+			Sound.ui("click")
+			refresh())
+		b.toggle_mode = true
+		b.custom_minimum_size.y = 38
+		b.add_child(line)
+		line.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 6)
+		line.alignment = BoxContainer.ALIGNMENT_CENTER
+		list.add_child(_keep("site", b, func(c: Button) -> void:
+			c.set_pressed_no_signal(s.pick == i)
+			c.tooltip_text = recipe_text(r) + "\n" + tr("site.pick_off" if s.pick == i else "site.pick")))
+	return list
+
+
+## The four stages of a great work and what the next one takes.
+func _stage_row(s: Dictionary, def: Dictionary) -> Control:
+	return _keep("site", Look.note("", 350, 18), func(l: Label) -> void:
+		var lines: Array[String] = []
+		for i in def.stages.size():
+			lines.append(("✓ " if i < s.stage else "• ") + tr("stage.%d" % i) + ": " + goods_text(def.stages[i]))
+		l.text = "\n".join(lines))
 
 
 func _unwrapped(type: String) -> String:
@@ -448,23 +741,34 @@ func _unwrapped(type: String) -> String:
 func _status(s: Dictionary) -> String:
 	if s.type == "hearth":
 		return tr("site.fire_on" if village.hearth >= 1.0 else ("site.fire_low" if village.hearth > 0.0 else "site.fire_out"))
+	var def: Dictionary = Data.buildings[s.type]
+	if def.has("stages") and s.built < 1.0:
+		return Game.say("site.stage", {"n": s.stage + 1, "part": int(s.work * 100)}) + "\n" + note_text(s)
 	if s.built < 1.0:
 		return Game.say("site.rising", {"n": int(s.built * 100)})
+	if s.has("fire"):
+		return tr("site.fire_on" if s.fire >= 1.0 else ("site.fire_low" if s.fire > 0.0 else ("site.fire_out" if village._lived_in(s) else "site.empty_house")))
 	match s.type:
-		"house":
-			return tr("site.fire_on" if s.fire >= 1.0 else ("site.fire_low" if s.fire > 0.0 else ("site.fire_out" if village._lived_in(s) else "site.empty_house")))
 		"landing":
-			return tr("site.landing_now" if village.trader_docked() else ("site.landing_wait" if village.trader_time() < float(Data.rules.trader.sails_seconds) else "site.landing_past"))
-		"tower":
-			return Game.say("site.tower", {"archers": Data.buildings.tower.archers})
+			return tr("site.landing_now" if village.trader_docked() else ("site.landing_wait" if village.trader_time() > -INF and village.trader_time() < float(Data.rules.trader.sails_seconds) else "site.landing_past"))
+		"tower", "bastion":
+			return Game.say("site.tower", {"archers": def.archers})
 		"store":
-			return "\n".join(["wood", "food", "wares"].map(func(g: String) -> String: return Game.say("good.room", {"group": tr("group." + g), "held": village.held(g), "room": village.room(g)})))
-	var text := tr("note." + s.note)
-	if s.type == "field" and s.note == "growing":
+			return tr("site.store")
+	if not def.has("work"):
+		return tr("site.stands")
+	var text := note_text(s)
+	if def.has("crops") and s.note == "growing":
 		text = Game.say("site.ripe", {"n": int(s.ripe * 100)}) + " " + text
-	elif s.type == "hunter" and s.has("game"):
+	elif def.has("forest") and s.has("game"):
 		text += "\n" + Game.say("site.game", {"n": int(s.game * 100)})
 	return text
+
+
+static func note_text(s: Dictionary) -> String:
+	if s.note.begins_with("lack:"):
+		return Game.say("note.lack", {"what": Game.tr("good." + s.note.get_slice(":", 1))})
+	return Game.tr("note." + s.note)
 
 
 # --- all workshops -----------------------------------------------------------
@@ -477,50 +781,70 @@ func _fill_work() -> void:
 	list.add_child(_keep("work", Look.label("", 18, Look.DIM), func(l: Label) -> void: l.text = Game.say("work.free", {"n": village.free_families()})))
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 4)
+	var types := []
 	for s in village.sites:
-		if s.built < 1.0 or not Data.buildings[s.type].get("work", false):
-			continue
-		var name := Look.button(tr("b." + s.type), func() -> void:
-			play.pick(s)
-			play.eye.go(Village.middle(s)))
+		if s.built >= 1.0 and Data.buildings[s.type].has("work") and s.type not in types:
+			types.append(s.type)
+	for t: String in types:
+		var all := func() -> Array: return village.sites.filter(func(s: Dictionary) -> bool: return s.type == t and s.built >= 1.0)
+		var name := Look.button(tr("b." + t), func() -> void:
+			var list_of: Array = all.call()
+			var next: int = (list_of.find(play.chosen) + 1) % list_of.size()      # one after the other
+			play.pick(list_of[next])
+			play.eye.go(Village.middle(list_of[next])))
 		name.flat = true
 		name.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		name.icon = load("res://assets/icons/%s.png" % s.type)
-		name.add_theme_constant_override("icon_max_width", 34)
-		var hands := Look.button("", func() -> void:
-			village.staff(s, not s.staffed)
-			refresh())
-		hands.icon = load("res://assets/icons/family.png")
-		hands.add_theme_constant_override("icon_max_width", 30)
-		hands.toggle_mode = true
-		_keep("work", hands, func(b: Button) -> void:
-			b.set_pressed_no_signal(s.staffed)
-			b.self_modulate.a = 1.0
-			b.add_theme_color_override("icon_normal_color", Color(1, 1, 1, 0.35))
-			b.disabled = not s.staffed and village.free_families() <= 0
-			b.tooltip_text = tr("site.unstaff" if s.staffed else ("site.no_hands" if b.disabled else "site.staff")) + "\n" + tr("note." + s.note))
+		name.icon = load("res://assets/icons/%s.png" % t)
+		name.add_theme_constant_override("icon_max_width", 32)
 		_keep("work", name, func(b: Button) -> void:
-			b.tooltip_text = tr("note." + s.note)
-			b.add_theme_color_override("font_color", Look.CREAM if s.note in ["", "sowing", "harvesting"] else Look.HONEY if s.staffed else Look.DIM))
-		rows.add_child(Look.row([name, hands]))
-	if rows.get_child_count() == 0:
+			var stuck: Array = all.call().filter(func(s: Dictionary) -> bool: return s.staffed and s.note not in ["", "sowing", "harvesting"])
+			b.tooltip_text = "\n".join(all.call().map(func(s: Dictionary) -> String: return note_text(s)))
+			b.add_theme_color_override("font_color", Look.HONEY if not stuck.is_empty() else Look.CREAM))
+		var less := Look.button("–", func() -> void:
+			for s: Dictionary in all.call():
+				if s.staffed:
+					village.staff(s, false)
+					break
+			refresh())
+		var number := _keep("work", Look.label("", 18, Look.CREAM, true), func(l: Label) -> void:
+			var here: Array = all.call()
+			l.text = "%d / %d" % [here.filter(func(s: Dictionary) -> bool: return s.staffed).size(), here.size()])
+		number.custom_minimum_size.x = 48
+		(number as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		var more := Look.button("+", func() -> void:
+			for s: Dictionary in all.call():
+				if not s.staffed:
+					village.staff(s, true)
+					break
+			refresh())
+		_keep("work", more, func(b: Button) -> void: b.disabled = village.free_families() <= 0 or all.call().all(func(s: Dictionary) -> bool: return s.staffed))
+		for b: Button in [less, more]:
+			b.custom_minimum_size.x = 34
+		rows.add_child(Look.row([name, less, number, more], 4))
+	if types.is_empty():
 		rows.add_child(Look.label(tr("work.none"), 18, Look.DIM))
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_work_frame = ScrollContainer.new()
 	_work_frame.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_work_frame.add_child(rows)
 	list.add_child(_work_frame)
-	list.custom_minimum_size.x = 330
+	list.custom_minimum_size.x = 350
 	_work.add_child(list)
 
 
 # --- under arms --------------------------------------------------------------
 
 func _refresh_war() -> void:
-	_war.visible = village.under_arms() or village.battle.raiding()
+	_mustering = _mustering and not village.under_arms() and not village.battle.raiding()
+	_war.visible = village.under_arms() or village.battle.raiding() or _mustering
 	if not _war.visible:
 		_war_shape = ""
+		return
+	if _mustering:
+		if _war_shape != "muster":
+			_war_shape = "muster"
+			_fill_muster()
 		return
 	var bands := play.bands()
 	var shape := "%s %s %s" % [bands.map(func(b: Dictionary) -> String: return "%s%d" % [b.kind, b.n]), village.battle.raiding(), village.cozy]
@@ -529,12 +853,38 @@ func _refresh_war() -> void:
 		_fill_war(bands)
 
 
+## Who shall come: everybody, or only some of them, so that work goes on.
+func _fill_muster() -> void:
+	_empty(_war, "war")
+	var box := Look.column([Look.title(tr("war.muster"), 21), Look.note(tr("war.muster.d"), 340, 17, Look.DIM)], 8)
+	for kind: String in Data.units.levy:
+		var b := Look.button("", func() -> void:
+			if _levy_off.has(kind):
+				_levy_off.erase(kind)
+			else:
+				_levy_off[kind] = 0
+			refresh())
+		b.toggle_mode = true
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		box.add_child(_keep("war", b, func(c: Button) -> void:
+			var n: int = village.levy().get(kind, 0)
+			c.visible = n > 0
+			c.set_pressed_no_signal(not _levy_off.has(kind))
+			c.text = "%d  %s" % [n, tr("war." + kind)]))
+	box.add_child(Look.row([Look.button(tr("war.call"), func() -> void:
+		_mustering = false
+		play.muster(_levy_off)), Look.button(tr("menu.cancel"), func() -> void:
+		_mustering = false
+		refresh())]))
+	_war.add_child(box)
+
+
 func _fill_war(bands: Array[Dictionary]) -> void:
 	_empty(_war, "war")
 	var box := VBoxContainer.new()
 	box.add_theme_constant_override("separation", 8)
 	for b in bands:
-		if b.kind != "rider" or village.done.has("seen"):
+		if not Data.units[b.kind].has("foe") or village.done.has("seen"):
 			box.add_child(_band_card(b))
 	var orders := HFlowContainer.new()
 	orders.custom_minimum_size.x = 340
@@ -549,23 +899,24 @@ func _fill_war(bands: Array[Dictionary]) -> void:
 		orders.add_child(Look.button(tr("war.captain"), func() -> void:
 			village.battle.let_captain_lead()
 			Sound.ui("order"), _wrap(tr("war.captain.d"))))
-	if not village.battle.raiding():
+	if not village.battle.raiding() and not village.camp:
 		orders.add_child(Look.button(tr("war.dismiss"), play.dismiss, _wrap(tr("war.dismiss.d"))))
 	box.add_child(orders)
 	_war.add_child(box)
 
 
 func _band_card(b: Dictionary) -> Control:
+	var foe: bool = Data.units[b.kind].has("foe")
 	var find := func() -> Dictionary:
 		for now in play.bands():
 			if now.kind == b.kind and now.n == b.n:
 				return now
 		return {}
 	var title := tr("war." + b.kind) if b.n == 0 else Game.say("war.group", {"n": b.n})
-	var head := Look.row([Look.label(title, 19, Look.ALARM if b.kind == "rider" else Look.HONEY, true), _gap(), _keep("war", Look.label("", 18), func(l: Label) -> void:
+	var head := Look.row([Look.label(title, 19, Look.ALARM if foe else Look.HONEY, true), _gap(), _keep("war", Look.label("", 18), func(l: Label) -> void:
 		var now: Dictionary = find.call()
 		if not now.is_empty():
-			var fleeing: bool = b.kind == "spear" and village.battle.rally > 0.0 or b.kind == "rider" and village.battle.phase == "flee"
+			var fleeing: bool = village.battle.phase == "flee" if foe else village.battle.rally > 0.0 and b.kind != "archer"
 			l.text = tr("war.fleeing") if fleeing else ("%d %s" % [now.men.size(), tr("war." + b.kind)] if b.n > 0 else str(now.men.size())))])
 	var bars := GridContainer.new()
 	bars.columns = 2
@@ -582,9 +933,9 @@ func _band_card(b: Dictionary) -> Control:
 	card.add_child(Look.column([head, bars], 3))
 	_keep("war", card, func(p: PanelContainer) -> void:
 		var now: Dictionary = find.call()
-		var on: bool = b.kind == "spear" and not now.is_empty() and now.men.any(func(f: Battle.Fighter) -> bool: return f in play.selected)
+		var on: bool = not foe and b.kind != "archer" and not now.is_empty() and now.men.any(func(f: Battle.Fighter) -> bool: return f in play.selected)
 		p.add_theme_stylebox_override("panel", Look.flat(Color(0.13, 0.32, 0.34, 0.9) if on else Look.SLATE, Look.TURQUOISE if on else Color(Look.HONEY, 0.2), 1, 8, Vector2(12, 7))))
-	if b.kind == "spear":
+	if not foe and b.kind != "archer":
 		card.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
 		card.gui_input.connect(func(e: InputEvent) -> void:
 			if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
@@ -603,6 +954,11 @@ func _filled(key: String, args: Dictionary) -> String:
 	var facts := args.duplicate()
 	if facts.has("side"):
 		facts.side = tr("side." + facts.side)
+	if facts.has("news"):
+		facts.news = _filled("news." + facts.news, facts.args)
+	for k: String in facts:
+		if facts[k] is String:
+			facts[k] = tr(facts[k])      # names come as keys
 	return Game.say(key, facts)
 
 

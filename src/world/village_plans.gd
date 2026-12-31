@@ -739,6 +739,7 @@ static func tower(k: Kit, _v: int) -> void:
 		var a := TAU * i / 7.0
 		k.beam(Vector3(2.35 + cos(a) * 0.18, top + 1.2, 2.35 + sin(a) * 0.18), Vector3(2.35 + cos(a) * 0.36, top + 1.72, 2.35 + sin(a) * 0.36), 0.03, Kit.IRON, 4, Kit.Stuff.IRON)
 	k.mark("fire", Vector3(2.35, top + 1.5, 2.35), [0.95, 22.0, 4.0])
+	k.mark("top", Vector3(0, 9.4, 0))
 
 
 static func well(k: Kit, _v: int) -> void:
@@ -1011,8 +1012,8 @@ static func hearth(k: Kit, _v: int) -> void:
 		k.beam(p - side + Y * 0.22, p + side + Y * 0.22, 0.22, k.tint(Kit.OLD), 9, Kit.Stuff.BARK)
 
 
-## The merchant's boat, bow at -z.
-static func ship(k: Kit, _v: int) -> void:
+## The merchant's boat, bow at -z. The second look is the ship of raiders: a dark sail, no cargo, shields all along.
+static func ship(k: Kit, look: int) -> void:
 	C.hull(k, 11.0, 3.0, 1.7, Kit.HONEY, 1.0)
 	for i in 9:
 		k.box(Vector3(0, 0.12, -3.6 + i * 0.9), Vector3(2.3 - absf(i - 4) * 0.22, 0.07, 0.85), k.tint(Kit.OLD, 0.1), Kit.Stuff.BOARDS)
@@ -1020,7 +1021,7 @@ static func ship(k: Kit, _v: int) -> void:
 	k.beam(Vector3(-2.7, 6.4, -0.5), Vector3(2.7, 6.4, -0.5), 0.08, k.tint(Kit.DARK), 7)
 	for i in 8:       # a full sail in stripes
 		k._part += 1
-		var c: Color = RED if i % 2 else Color(0.86, 0.80, 0.68)
+		var c: Color = (RED if i % 2 else Color(0.86, 0.80, 0.68)) if look == 0 else (Color(0.20, 0.21, 0.24) if i % 2 else Color(0.62, 0.55, 0.42))
 		for j in 5:
 			var p := func(a: int, b: int) -> Vector3:
 				var u := a / 8.0 * 2.0 - 1.0
@@ -1029,11 +1030,13 @@ static func ship(k: Kit, _v: int) -> void:
 			var q := [p.call(i, j), p.call(i + 1, j), p.call(i + 1, j + 1), p.call(i, j + 1)]
 			k.quad(q[0], q[1], q[2], q[3], c, Kit.Stuff.CLOTH)
 			k.quad(q[1], q[0], q[3], q[2], c * 0.85, Kit.Stuff.CLOTH)
-	k.inside(Transform3D(Basis(Y, PI / 2), Vector3(0, 1.55, -5.2)), func() -> void: C._head(k, Vector3.ZERO, "crane", 1.7, BLUE, 1.0))
+	k.inside(Transform3D(Basis(Y, PI / 2), Vector3(0, 1.55, -5.2)), func() -> void: C._head(k, Vector3.ZERO, "crane" if look == 0 else "horse", 1.7, BLUE if look == 0 else Kit.DARK, 1.0))
 	for s: float in [-1.0, 1.0]:
 		k.beam(Vector3(0, 7.0, -0.4), Vector3(s * 1.4, 0.75, 1.6), 0.02, Color(0.66, 0.56, 0.40), 4, Kit.Stuff.WICKER, -1.0, false)
 		for i in 4:
-			k.inside(Transform3D(Basis(Y, s * PI / 2), Vector3(s * (1.50 - 0.05 * i * i), 0.80, 1.4 - i * 1.0 + 0.4)), func() -> void: shield(k, [RED, GOLD, BLUE, RED][i], i))
+			k.inside(Transform3D(Basis(Y, s * PI / 2), Vector3(s * (1.50 - 0.05 * i * i), 0.80, 1.4 - i * 1.0 + 0.4)), func() -> void: shield(k, [RED, GOLD, BLUE, RED][i] if look == 0 else [Kit.DARK, GOLD, Kit.DARK, RED][i], i))
+	if look == 1:
+		return
 	crate(k, Vector3(0.45, 0.15, 2.0), 0.75)
 	C.sack(k, Vector3(-0.5, 0.15, 1.9), 0.6)
 	C.barrel(k, Vector3(0.2, 0.15, 3.0), 0.3, 0.75)

@@ -66,23 +66,25 @@ func _fit() -> void:
 func say(key: String, args := {}) -> String:
 	var facts := {}
 	for k: String in args:
-		facts[k] = int(args[k]) if args[k] is float and args[k] == int(args[k]) else args[k]
+		facts[k] = args[k]
+		if args[k] is float:
+			facts[k] = str(snappedf(args[k], 0.1)).trim_suffix(".0").replace(".", tr("decimal"))
 	return tr(key).format(facts)
 
 
 # --- saved games: one file each ----------------------------------------------
 
-## The file keeps a short note for the list first, then the village.
-func save_game(title: String, village: Village, mark := "") -> bool:
+## The file keeps a short note for the list first, then everything else.
+func save_game(title: String, realm: Realm, mark := "") -> bool:
 	var file: String = mark if mark != "" else title.validate_filename().strip_edges().left(60)
 	if file == "":
 		file = str(int(Time.get_unix_time_from_system()))
 	var f := FileAccess.open(saves + file + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_var({"title": title, "mark": mark, "season": village.season(), "families": village.families, "hearths": village.hearths_burning(), "cozy": village.cozy,
-		"when": Time.get_unix_time_from_system(), "version": Village.VERSION})
-	f.store_var(village.save())
+	f.store_var({"title": title, "mark": mark, "season": realm.home().season(), "year": realm.year() + 1, "age": realm.age, "families": realm.families(), "cozy": realm.cozy,
+		"when": Time.get_unix_time_from_system(), "version": Realm.VERSION})
+	f.store_var(realm.save())
 	var fine := f.get_error() == OK
 	f.close()
 	# only a complete file replaces the old one
@@ -96,20 +98,20 @@ func list_saves() -> Array[Dictionary]:
 		if file.ends_with(".save"):
 			var f := FileAccess.open(saves + file, FileAccess.READ)
 			var note: Variant = f.get_var() if f and f.get_length() > 8 else null
-			if note is Dictionary and note.get("version", 0) == Village.VERSION:
+			if note is Dictionary and note.get("version", 0) == Realm.VERSION:
 				note.file = file
 				list.append(note)
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.when > b.when)
 	return list
 
 
-func load_game(file: String) -> Village:
+func load_game(file: String) -> Realm:
 	var f := FileAccess.open(saves + file, FileAccess.READ)
 	if f == null:
 		return null
 	f.get_var()
 	var d: Variant = f.get_var()
-	return Village.restore(d) if d is Dictionary and d.get("version", 0) == Village.VERSION else null
+	return Realm.restore(d) if d is Dictionary and d.get("version", 0) == Realm.VERSION else null
 
 
 func delete_save(file: String) -> void:
@@ -136,11 +138,9 @@ func open_title() -> void:
 	open("res://src/title.gd")
 
 
-func start(village: Village) -> void:
-	_switch(Play.new(village))
+func start(realm: Realm) -> void:
+	_switch(Play.new(realm))
 
 
 func new_game() -> void:
-	var v := Village.new(randi() % 1000000)
-	v.cozy = settings.cozy
-	start(v)
+	start(Realm.begin(randi() % 1000000, settings.cozy))

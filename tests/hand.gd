@@ -15,14 +15,12 @@ func _ready() -> void:
 	Game.apply()
 	for file in DirAccess.get_files_at(Game.saves):
 		DirAccess.remove_absolute(Game.saves + file)
-	await building()
-	await fencing()
-	await looking()
-	await menus()
-	await sizes()
-	await fighting()
-	await ending()
-	await testing()
+	await frames()
+	get_tree().current_scene = null      # the game may change scenes, the hand stays
+	var only := OS.get_cmdline_user_args().slice(1)      # some of them by name, or all
+	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "sizes", "fighting", "ending", "testing"]:
+		if only.is_empty() or part in only:
+			await call(part)
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -89,11 +87,13 @@ func key(code: Key, ctrl := false) -> void:
 		await frames(2)
 
 
-## Finds a button by what it says or by its tooltip and clicks its middle.
+## Finds a button by what it says, or else by its tooltip, and clicks its middle.
 func button(text: String, inside: Node = null) -> bool:
-	for b: Button in (inside if inside else get_tree().root).find_children("*", "Button", true, false):
-		if b.is_visible_in_tree() and not b.disabled and (b.text.begins_with(text) or b.get_tooltip().begins_with(text)):
-			await click(b.get_global_rect().get_center())
+	var all := (inside if inside else get_tree().root).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled)
+	for says: Callable in [func(b: Button) -> bool: return b.text.begins_with(text), func(b: Button) -> bool: return b.get_tooltip().begins_with(text)]:
+		var found := all.filter(says)
+		if not found.is_empty():
+			await click((found[0] as Button).get_global_rect().get_center())
 			return true
 	check(false, "there is a button \"%s\"" % text)
 	return false
@@ -103,11 +103,24 @@ func on_screen(p: Vector2) -> Vector2:
 	return play.eye.camera.unproject_position(play.village.land.ground(p))
 
 
-func begin(v: Village) -> void:
-	if play:
+## A people that has learned everything and lives in the hillfort of the mood test.
+func grown() -> Realm:
+	var r := Realm.begin(5)
+	for id: String in Data.inventions:
+		r.known[id] = true
+	r.age = 2
+	r.age_year = 1
+	r.masters = ["", "", "", ""]
+	Showcase.fill(r.home())
+	r.home().time = 1200.0
+	return r
+
+
+func begin(r: Realm) -> void:
+	if is_instance_valid(play):
 		play.queue_free()
 	await frames()
-	play = Play.new(v)
+	play = Play.new(r)
 	get_tree().root.add_child(play)
 	get_tree().current_scene = play
 	play.paused = true
@@ -117,11 +130,11 @@ func begin(v: Village) -> void:
 
 
 ## Somewhere near the fire where the building in hand may stand, clear of the panels.
-func free_place() -> Vector2:
+func free_place(around := Village.FIRE) -> Vector2:
 	for r in range(4, 40):
 		for i in 24:
-			var p := Village.FIRE + Vector2.from_angle(i * TAU / 24.0) * r
-			if Rect2(450, 200, 1000, 600).has_point(on_screen(p)) and play.village.why_not.callv([play.type] + play._place_for(play.eye.ground_at(on_screen(p)))) == "":
+			var p := around + Vector2.from_angle(i * TAU / 24.0) * r
+			if Rect2(450, 200, 1000, 600).has_point(on_screen(p)) and play.village.why_not.callv([play.type] + play._place_for(play.eye.ground_at(on_screen(p)))) in ["", "" if play.moving.is_empty() else "why.goods"]:
 				return p
 	return Vector2.INF
 
@@ -130,8 +143,9 @@ func free_place() -> Vector2:
 
 func building() -> void:
 	print("\n== building")
-	await begin(Village.new(1))
+	await begin(Realm.begin(1))
 	var v := play.village
+	await button(tr("tab.home"))
 	await button(tr("b.house"))
 	check(play.tool == Play.Tool.BUILD and play.type == "house", "a click on the tile takes the house in hand")
 	await move(on_screen(Village.FIRE))
@@ -160,6 +174,7 @@ func building() -> void:
 	check(v.sites[0].built >= 1.0, "the house gets built while time runs")
 	await click(on_screen(Village.middle(v.sites[0])))
 	check(play.chosen.get("id", -9) == v.sites[0].id and play.hud._site.visible, "a click opens its panel")
+	await button(tr("tab.wood"))
 	await button(tr("b.woodcutter"))
 	await click(on_screen(free_place()))
 	var cutter: Dictionary = v.sites[1]
@@ -179,9 +194,12 @@ func building() -> void:
 
 func fencing() -> void:
 	print("\n== palisade")
-	await begin(Village.new(2))
+	await begin(Realm.begin(2))
 	var v := play.village
+	v.realm.known.palisade = true
 	v.stock.wood = 60
+	play.hud.refresh()
+	await button(tr("tab.war"))
 	await button(tr("b.fence"))
 	var a := Village.FIRE + Vector2(-12, 10)
 	var b := Village.FIRE + Vector2(14, 16)
@@ -189,7 +207,7 @@ func fencing() -> void:
 		v.land.trees[c.y * Land.N + c.x] = Land.Plant.NONE
 	await drag(on_screen(a), on_screen(b))
 	var laid := v.land.fences.size()
-	check(laid == Play.trail(Land.cell(a), Land.cell(b)).size() and v.stock.wood == 60 - laid * int(Data.buildings.fence.cost), "dragging sets a whole line of stakes (%d)" % laid)
+	check(laid == Play.trail(Land.cell(a), Land.cell(b)).size() and v.stock.wood == 60 - laid * int(Data.buildings.fence.cost.wood), "dragging sets a whole line of stakes (%d)" % laid)
 	await key(KEY_ESCAPE)
 	await button(tr("tool.pull"))
 	await drag(on_screen(a), on_screen(a.lerp(b, 0.3)))
@@ -207,9 +225,37 @@ func fencing() -> void:
 	await key(KEY_ESCAPE)
 
 
+## A hut in a bare place goes where the trees are, and the men who are called are the ones that were ticked.
+func moving() -> void:
+	print("\n== moving a hut, calling some")
+	var r := grown()
+	var v := r.home()
+	await begin(r)
+	var hut: Dictionary = v.sites.filter(func(s: Dictionary) -> bool: return s.type == "woodcutter")[0]
+	var was: Vector2i = hut.cell
+	v.stock.wood = 0
+	play.pick(hut)
+	await frames()
+	await button(tr("site.move"), play.hud._site)
+	check(play.moving == hut and play.type == "woodcutter", "its button takes the hut in hand")
+	var there := Village.FIRE + Vector2(-90, 20)
+	play.eye.go(there, 70.0)
+	play.eye.place()
+	await frames(3)
+	await click(on_screen(free_place(there)))
+	check(hut.cell != was and v.sites.has(hut) and hut.built < 1.0 and play.moving.is_empty(), "a click puts it up again somewhere else, without any wood")
+	await button(tr("war.muster"))
+	check(play.hud._mustering and not v.under_arms(), "the spear asks who shall come")
+	var free: Dictionary = v.levy()
+	var home: String = Data.units.levy.filter(func(k: String) -> bool: return free[k] > 0)[0]
+	await button("%d  %s" % [free[home], tr("war." + home)], play.hud._war)
+	await button(tr("war.call"), play.hud._war)
+	check(v.under_arms() and v.battle.alive(home).is_empty(), "those who are not ticked stay at home (%s of %s)" % [home, free])
+
+
 func looking() -> void:
 	print("\n== camera and time")
-	await begin(Village.new(3))
+	await begin(Realm.begin(3))
 	var far := play.eye.far
 	await move(Vector2(900, 500))
 	await press(true, MOUSE_BUTTON_WHEEL_UP)
@@ -236,7 +282,7 @@ func looking() -> void:
 
 func menus() -> void:
 	print("\n== menu and saved games")
-	await begin(Village.new(4))
+	await begin(Realm.begin(4))
 	await key(KEY_ESCAPE)
 	check(play.menu != null, "Esc opens the menu")
 	await button(tr("menu.save"), play.menu)
@@ -245,12 +291,12 @@ func menus() -> void:
 	check(play.menu == null and Game.list_saves().any(func(n: Dictionary) -> bool: return n.mark == ""), "Enter saves under the suggested name")
 	play.village.stock.wood = 7
 	await key(KEY_F5)
-	check(Game.load_game(Game.list_saves()[0].file).stock.wood == 7, "F5 saves at once")
+	check(Game.load_game(Game.list_saves()[0].file).home().stock.wood == 7, "F5 saves at once")
 	await key(KEY_ESCAPE)
 	await button(tr("menu.settings"), play.menu)
 	await button("English", play.menu)
 	await frames(5)
-	check(TranslationServer.get_locale() == "en" and play.menu.page == "settings" and play.hud._live.top[0][0].text == "Spring", "the language changes at once, the page stays open")
+	check(TranslationServer.get_locale() == "en" and play.menu.page == "settings" and play.hud._live.top[0][0].text.begins_with("Spring"), "the language changes at once, the page stays open")
 	await button("Deutsch", play.menu)
 	await frames(5)
 	await button("Gemütlich", play.menu)
@@ -266,16 +312,61 @@ func menus() -> void:
 	check(play.village.stock.wood == 7, "F9 loads the last save")
 
 
+## Every page about the whole people, by key and by button, and what one can do there.
+func pages() -> void:
+	print("\n== pages")
+	var r := grown()
+	var v := r.home()
+	for id: String in ["bows", "ropes", "steel"]:
+		r.known.erase(id)
+	r.known.erase("swords")
+	await begin(r)
+	await key(KEY_F1)
+	check(play.menu is Pages and play.menu.page == "learn", "F1 opens the inventions")
+	await button(tr("inv.bows"), play.menu)
+	await button(Game.say("learn.start", {"n": 1}), play.menu)
+	check(r.masters[0] == "bows", "a master begins with what was chosen")
+	await key(KEY_ESCAPE)
+	await key(KEY_F2)
+	await button(tr("vote.propose"), play.menu)
+	check(r.voted == r.season_count(), "the assembly votes (%s)" % [r.laws.keys()])
+	await button(tr("page.gods"), play.menu)
+	check(r.favour.values().max() == 0.0, "nobody has favour yet")
+	var gift: Button = play.menu.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.tooltip_text.ends_with("opfern"))[0]
+	await click(gift.get_global_rect().get_center())
+	check(r.favour.values().max() > 5.0, "an offering brings favour")
+	await key(KEY_ESCAPE)
+	await key(KEY_F3)
+	check(play.menu.page == "talk", "F3 opens the neighbours")
+	gift = play.menu.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.tooltip_text.ends_with("schenken"))[0]
+	await click(gift.get_global_rect().get_center())
+	check(r.pacts.values().any(func(p: Dictionary) -> bool: return p.has("gift")), "a gift reaches them")
+	await key(KEY_ESCAPE)
+	await key(KEY_F4)
+	check(play.menu.page == "realm", "F4 opens the map of the realm")
+	await key(KEY_ESCAPE)
+	play.open_page("stores")
+	await frames(4)
+	await button("–", play.menu)
+	check(play.menu.page == "stores", "the stores open")
+	await key(KEY_ESCAPE)
+	r.demand = {"by": "khazars", "town": "home", "takes": {"fur": 10}, "until": v.time + 60.0, "bargained": false}
+	r.asked.emit()
+	await frames(4)
+	check(await button(Game.say("ask.pay", {"what": "10 " + tr("good.fur")}).left(8)), "envoys get their answer")
+	check(r.demand.is_empty(), "and leave")
+
+
 ## Even with the largest type nothing leaves the screen and no panel covers another, in both languages.
 func sizes() -> void:
 	print("== the largest type")
-	var v := Showcase.village()
-	v.time = 1000.0
-	v.cozy = true
-	v.loyalty = 100.0
+	var r := grown()
+	var v := r.home()
+	v.time = 2200.0
+	r.cozy = true
 	for good: String in v.stock:
 		v.stock[good] = 120
-	await begin(v)
+	await begin(r)
 	play.muster()
 	play.pick(v.sites.filter(func(s: Dictionary) -> bool: return s.type == "landing")[0])
 	var hud := play.hud
@@ -293,11 +384,11 @@ func sizes() -> void:
 			var parts := {"top": hud._line.get_parent(), "advice": hud._advice, "work": hud._work, "war": hud._war, "site": hud._site, "bar": hud._bar}
 			var bad := []
 			for a: String in parts:
-				var r: Rect2 = parts[a].get_global_rect()
-				if not hud._root.get_global_rect().grow(0.5).encloses(r):
+				var box: Rect2 = parts[a].get_global_rect()
+				if not hud._root.get_global_rect().grow(0.5).encloses(box):
 					bad.append(a)
 				for b: String in parts:
-					if a < b and r.intersects(parts[b].get_global_rect()):
+					if a < b and box.intersects(parts[b].get_global_rect()):
 						bad.append(a + " over " + b)
 			play.open_menu()
 			for page: String in ["main", "settings", "controls", "save", "load_page", "sure", "new"]:
@@ -305,6 +396,11 @@ func sizes() -> void:
 				await frames(2)
 				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
 					bad.append(page)
+			for page: String in Hud.PAGES.keys() + ["age", "year"]:
+				play.open_page(page)
+				await frames(2)
+				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
+					bad.append("page " + page)
 			play.close_menu()
 			check(bad.is_empty(), "%d x %d, %s %s" % [screen.x, screen.y, code, bad])
 	get_window().size = Vector2i(1920, 1080)
@@ -316,12 +412,18 @@ func sizes() -> void:
 
 func fighting() -> void:
 	print("\n== battle")
-	var v := Showcase.village()
+	var r := Realm.begin(5)
+	var v := r.home()
+	Showcase.fill(v)
+	for good: String in ["bow", "shield", "sword", "armour", "horse"]:
+		v.stock[good] = 0
 	v.time = 15.5 * 60.0
 	v.land.frozen = true
 	v.stock.spear = 10
-	await begin(v)
+	await begin(r)
 	await key(KEY_G)
+	if play.hud._mustering:
+		await button(tr("war.call"), play.hud._war)
 	check(v.under_arms() and play.selected.size() == 10, "G calls ten to arms and has them selected")
 	for i in 200:
 		v.tick(0.1)
@@ -362,9 +464,9 @@ func fighting() -> void:
 
 func ending() -> void:
 	print("\n== the end")
-	var v := Village.new(6)
-	await begin(v)
-	v._end(false)
+	var r := Realm.begin(6)
+	await begin(r)
+	r.home()._fall()
 	Engine.time_scale = 6.0
 	for i in 600:
 		await get_tree().process_frame

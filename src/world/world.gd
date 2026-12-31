@@ -9,7 +9,7 @@ const WHOLE := AABB(Vector3(Land.CORNER.x, -10, Land.CORNER.y), Vector3(Land.SID
 var village: Village
 var scenery: Scenery
 var light := Daylight.new()
-var crowd := Crowd.new()
+var crowd := Crowd.new({"man": 260, "woman": 90, "child": 90, "horse": 110, "elk": 8, "wolf": 16, "dog": 16, "cow": 24, "sheep": 40, "pig": 20, "goose": 24, "hen": 48, "crane": 10})
 var folk: Folk
 var ear: Ear
 var wood := ShaderMaterial.new()
@@ -21,8 +21,11 @@ var _fire := ShaderMaterial.new()
 var _dirty := true
 var _nodes := {}                 # site id -> Node3D
 var _fences := MultiMeshInstance3D.new()
+var _ramparts := MultiMeshInstance3D.new()
 var _smoke := MultiMeshInstance3D.new()
 var _ship: MeshInstance3D
+var _fleet: Array[MeshInstance3D] = []      # ships of raiders
+var _parted := INF               # seconds since the raiders pushed off again
 var _hearth: Node3D
 var _torches: Array[Node3D] = []
 var _seen := {}                  # fighter id -> [shown position, stride]
@@ -44,11 +47,13 @@ func _init(v: Village) -> void:
 	add_child(ear)
 	_hearth = _building("hearth", 0, Village.FIRE, 0.0)
 	_burn(_hearth, Vector3(0, 0.12, 0), 1.35, 13.0, 3.4, true)
-	_fences.multimesh = MultiMesh.new()
-	_fences.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	_fences.multimesh.mesh = Models.palisade()
-	_fences.material_override = wood
-	add_child(_fences)
+	for wall: Array in [[_fences, Models.palisade()], [_ramparts, Models.rampart()]]:
+		var node: MultiMeshInstance3D = wall[0]
+		node.multimesh = MultiMesh.new()
+		node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		node.multimesh.mesh = wall[1]
+		node.material_override = wood
+		add_child(node)
 	_smoke.multimesh = MultiMesh.new()
 	_smoke.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	_smoke.multimesh.use_custom_data = true
@@ -70,6 +75,7 @@ func _init(v: Village) -> void:
 	v.site_gone.connect(_on_change)
 	v.ways_changed.connect(_on_change)
 	v.tree_felled.connect(_on_tree)
+	v.tree_grew.connect(scenery.grow)
 	v.battle.fell.connect(_on_fell)
 	v.battle.loosed.connect(_on_loosed)
 	v.battle.struck.connect(func(_by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void: Sound.at(self, "hit" if hit else "clash", v.land.ground(foe.pos)))
@@ -145,8 +151,12 @@ func _refresh() -> void:
 	var alive := {}
 	for s in village.sites:
 		alive[s.id] = true
+		if _nodes.has(s.id) and _nodes[s.id].get_meta("place") != [s.cell, s.rot]:      # it has moved
+			_nodes[s.id].queue_free()
+			_nodes.erase(s.id)
 		if not _nodes.has(s.id):
 			_nodes[s.id] = _raise(s)
+			_nodes[s.id].set_meta("place", [s.cell, s.rot])
 	for id: int in _nodes.keys():
 		if not alive.has(id):
 			_nodes[id].queue_free()
@@ -170,33 +180,56 @@ func _raise(s: Dictionary) -> MeshInstance3D:
 		_glow(node, g[0], g[1], g[2])
 	for f: Array in Models.marks(s.type, "fire", look):
 		_burn(node, f[0], f[1], f[2], f[3], false)
-	match s.type:
-		"field":
-			var crop := MultiMeshInstance3D.new()
-			crop.name = "Crop"
-			crop.multimesh = MultiMesh.new()
-			crop.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			crop.multimesh.mesh = Plants.small("rye")
-			crop.multimesh.instance_count = 21 * 17
-			for i in 21 * 17:
-				var p := Vector2(-5.3 + (i / 17) * 0.53, -4.3 + (i % 17) * 0.54) + Vector2(folk.rng.randf_range(-0.14, 0.14), folk.rng.randf_range(-0.14, 0.14))
-				var w := m + p.rotated(s.rot * PI / 2)
-				crop.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, folk.rng.randf() * TAU).scaled(Vector3.ONE * folk.rng.randf_range(0.85, 1.1)), Vector3(p.x, village.land.height(w.x, w.y) - node.position.y, p.y)))
-			crop.material_override = scenery.plants
-			crop.visible = false
-			node.add_child(crop)
+	if def.has("crops") and not def.has("trees"):
+		node.add_child(_sow(s, m, node.position.y))
+	elif def.has("trees"):
+		node.add_child(fruit_trees(scenery.plants))
 	return node
+
+
+## Six small trees in the orchard, one of them where the ladder leans.
+static func fruit_trees(material: Material) -> MultiMeshInstance3D:
+	var trees := MultiMeshInstance3D.new()
+	trees.multimesh = MultiMesh.new()
+	trees.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	trees.multimesh.mesh = Plants.tree(6, true)
+	trees.multimesh.instance_count = 6
+	for i in 6:
+		trees.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * (0.56 + 0.05 * sin(i * 5.0))), Vector3(-3.2 + i % 3 * 2.9, 0, -2.4 + i / 3 * 3.0)))
+	trees.material_override = material
+	return trees
+
+
+## Plants in rows over a whole field or garden. Which ones is decided once something is sown.
+func _sow(s: Dictionary, m: Vector2, y: float) -> MultiMeshInstance3D:
+	var half := Vector2(Village.size_of(s.type, 0)) - Vector2(0.7, 0.7)
+	var across := int(half.x * 2.0 / 0.53) + 1
+	var along := int(half.y * 2.0 / 0.54) + 1
+	var crop := MultiMeshInstance3D.new()
+	crop.name = "Crop"
+	crop.multimesh = MultiMesh.new()
+	crop.multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	crop.multimesh.instance_count = across * along
+	for i in across * along:
+		var p := Vector2(i / along * 0.53, i % along * 0.54) - half + Vector2(folk.rng.randf_range(-0.14, 0.14), folk.rng.randf_range(-0.14, 0.14))
+		var w := m + p.rotated(s.rot * PI / 2)
+		crop.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, folk.rng.randf() * TAU).scaled(Vector3.ONE * folk.rng.randf_range(0.85, 1.1)), Vector3(p.x, village.land.height(w.x, w.y) - y, p.y)))
+	crop.material_override = scenery.plants
+	crop.visible = false
+	return crop
 
 
 ## Stakes run between the middles of shared cell edges, so a staircase of cells still looks like a straight wall.
 func _set_fences() -> void:
-	var list: Array[Transform3D] = []
+	var lists: Array[Array] = [[], []]      # palisades, ramparts
 	var land := village.land
 	for c in land.fences:
+		if land.gates.has(c):
+			continue
 		var mid := Land.centre(c)
 		var ends: Array[Vector2] = []
 		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			if land.fences.has(c + d):
+			if land.fences.has(c + d) or village.site_at(c + d).get("type", "") in ["gate", "bastion", "tower"]:
 				ends.append(mid + Vector2(d))
 		var parts: Array = []
 		match ends.size():
@@ -204,10 +237,12 @@ func _set_fences() -> void:
 			1: parts = [[ends[0], mid * 2.0 - ends[0]]]
 			2: parts = [ends]
 			_: parts = ends.map(func(e: Vector2) -> Array: return [e, mid])
+		var high: bool = land.ramparts.has(c)
 		for p: Array in parts:
 			var a: Vector2 = p[0]
 			var b: Vector2 = p[1]
-			if (b.y - a.y if is_equal_approx(a.x, b.x) else b.x - a.x) < 0.0:
+			var m := (a + b) * 0.5
+			if (b - a).orthogonal().dot(m - Village.FIRE) > 0.0:      # the smooth side looks at the enemy
 				var swap := a
 				a = b
 				b = swap
@@ -216,20 +251,21 @@ func _set_fences() -> void:
 			var hb := land.height(b.x, b.y)
 			var long := a.distance_to(b)
 			var right := Vector3(along.x, (hb - ha) / long, along.y) * long * 0.5
-			var tilt := (1.0 - land.fences[c] / float(Data.units.fence_blows)) * 0.45
-			var up := (Vector3.UP + Vector3(-along.y, 0, along.x) * tilt * (1.0 if hash(c) % 2 else -1.0)).normalized()
-			var m := (a + b) * 0.5
-			list.append(Transform3D(Basis(right, up, Vector3(-along.y, 0, along.x)), Vector3(m.x, (ha + hb) * 0.5, m.y)))
-	_fences.multimesh.instance_count = list.size()
-	for i in list.size():
-		_fences.multimesh.set_instance_transform(i, list[i])
+			var hurt := 1.0 - land.fences[c] / float(Data.buildings["rampart" if high else "fence"].blows)
+			var up := (Vector3.UP + Vector3(-along.y, 0, along.x) * hurt * (0.12 if high else 0.45) * (1.0 if hash(c) % 2 else -1.0)).normalized()
+			lists[int(high)].append(Transform3D(Basis(right, up, Vector3(-along.y, 0, along.x)), Vector3(m.x, (ha + hb) * 0.5 - (hurt * 0.5 if high else 0.0), m.y)))
+	for i in 2:
+		var mm := [_fences, _ramparts][i].multimesh as MultiMesh
+		mm.instance_count = lists[i].size()
+		for j in lists[i].size():
+			mm.set_instance_transform(j, lists[i][j])
 
 
 func _set_smoke() -> void:
 	const PUFFS := 9
 	var spots: Array = [[village.land.ground(Village.FIRE) + Vector3(0, 1.5, 0), 0.55]] if village.hearth > 0.0 else []
 	for s in village.sites:
-		if s.built >= 1.0 and (s.get("fire", 0.0) > 0.0 or s.type != "house" and s.staffed):
+		if s.built >= 1.0 and s.get("fire", float(s.staffed)) > 0.0:
 			for m: Array in Models.marks(s.type, "smoke", Models.variant(s.type, s.id)):
 				spots.append([_nodes[s.id].transform * (m[0] as Vector3), m[1]])
 	var mm := _smoke.multimesh
@@ -245,7 +281,8 @@ func _set_smoke() -> void:
 func show_frame(dt: float, live: float) -> void:
 	if _dirty:
 		_refresh()
-	light.show_minute(show_at if show_at >= 0.0 else village.time / 60.0)
+	light.after_winter = village.year() > 0
+	light.show_minute(show_at if show_at >= 0.0 else village.clock() / 60.0)
 	var lamps: float = light.lamps
 	var flicker := 0.88 + 0.12 * sin(Time.get_ticks_msec() * 0.011) * sin(Time.get_ticks_msec() * 0.0067)
 	_tend(_hearth, village.hearth, flicker, 1.0)
@@ -253,19 +290,22 @@ func show_frame(dt: float, live: float) -> void:
 	for s in village.sites:
 		var node: MeshInstance3D = _nodes[s.id]
 		tell(node, "built", s.built)
-		match s.type:
-			"house":
-				tell(node, "hearth", s.fire)
-				_tend(node, s.fire, flicker, lamps)
-			"bakery", "smithy":
-				var busy := 1.0 if s.staffed and s.built >= 1.0 and s.note == "" else (0.0 if wolves else 0.12)
-				tell(node, "hearth", busy)
-				_tend(node, busy, flicker, 0.35 + 0.65 * lamps)
-			"tower":
-				_tend(node, 1.0 if s.built >= 1.0 and village.under_arms() and village.done.has("alarm") else 0.0, flicker, 1.0)
-			"field":
+		if s.has("fire"):
+			tell(node, "hearth", s.fire)
+			_tend(node, s.fire, flicker, lamps)
+		elif s.has("crop"):
+			if s.type != "orchard":
 				_show_crop(s, node.get_node("Crop"))
+		elif node.get_child_count() > 1:      # besides its twin it has lamps or fires
+			if s.type in ["tower", "bastion"]:
+				_tend(node, 1.0 if s.built >= 1.0 and village.under_arms() and village.done.has("alarm") else 0.0, flicker, 1.0)
+			else:
+				var works: bool = Data.buildings[s.type].get("work", false)
+				var busy := 0.0 if s.built < 1.0 or wolves else (1.0 if not works or s.staffed and s.note == "" else 0.12)
+				tell(node, "hearth", busy)
+				_tend(node, busy, flicker, 0.35 + 0.65 * lamps if works else lamps)
 	_sail(live)
+	_sail_raiders(live)
 	crowd.cold = light.snow > 0.3
 	crowd.begin(live)
 	if wolves:
@@ -293,8 +333,11 @@ func _show_crop(s: Dictionary, crop: MultiMeshInstance3D) -> void:
 	var stands: bool = s.sown >= 0.0
 	crop.visible = stands
 	if stands:
+		if crop.get_meta("kind", "") != s.crop:
+			crop.set_meta("kind", s.crop)
+			crop.multimesh.mesh = Plants.small(s.crop)
 		crop.set_instance_shader_parameter("grown", s.ripe)
-		var cut: float = s.work / float(Data.buildings.field.harvest) if village.season() >= Village.AUTUMN else 0.0
+		var cut: float = s.work / (float(Data.buildings[s.type].crops[s.crop]) * s.soil * village.skill(s.type)) if village.season() >= Village.AUTUMN else 0.0
 		crop.multimesh.visible_instance_count = int(crop.multimesh.instance_count * (1.0 - cut))
 
 
@@ -302,7 +345,7 @@ func _show_crop(s: Dictionary, crop: MultiMeshInstance3D) -> void:
 func _sail(_live: float) -> void:
 	var t := village.trader_time()
 	var sails := float(Data.rules.trader.sails_seconds)
-	var stays := float(Data.rules.trader.stays_seconds) if village.done.has("docked") else 0.0
+	var stays := village.trader_stays() if village.done.has("docked") else 0.0
 	_ship.visible = t > 0.0 and t < sails * 2.0 + stays
 	if not _ship.visible:
 		return
@@ -327,14 +370,46 @@ func _sail(_live: float) -> void:
 	_ship.rotation = Vector3(0.012 * sin(Time.get_ticks_msec() * 0.0011), atan2(-ahead.x, -ahead.y), 0.02 * sin(Time.get_ticks_msec() * 0.0009))
 
 
+## Raiders from the sea row up to the bank, leave their ships there and push off when all is over.
+func _sail_raiders(live: float) -> void:
+	var battle := village.battle
+	if battle.raiding() and village.raid.get("way", "") == "ship":
+		_parted = 0.0
+	elif _parted < 30.0:
+		_parted += live
+	var out := _parted < 30.0
+	if out and _fleet.is_empty():
+		for i in clampi(ceili(village.raid.get("band", {}).get("raider", 10) / 10.0), 1, 4):
+			_fleet.append(_building("ship", 1, Vector2.ZERO, 0.0))
+	for i in _fleet.size():
+		_fleet[i].visible = out
+		if not out:
+			continue
+		var side := float(village.raid_from)
+		var k := 1.0 - battle.clock / Battle.SAIL_SECONDS if battle.phase == "sail" else clampf(_parted / 26.0, 0.0, 1.0)
+		k = clampf(k + i * 0.05 * minf(k * 8.0, 1.0), 0.0, 1.0)
+		var x := side * (62.0 + 8.5 * (i - _fleet.size() * 0.5) + (Land.HALF - 30.0) * k * lerpf(k, 1.0, 0.5))
+		var land := village.land
+		var p := Vector2(x, land.river_z(x) + (land.river_half(x) - 4.5) * smoothstep(0.30, 0.0, k))
+		var ahead := Vector2(-side if battle.raiding() else side, 0.0).rotated(side * 0.5 * smoothstep(0.2, 0.0, k))
+		_fleet[i].position = Vector3(p.x, Land.WATER_Y + 0.14 + 0.05 * sin(Time.get_ticks_msec() * 0.0013 + i), p.y)
+		_fleet[i].rotation = Vector3(0.012 * sin(Time.get_ticks_msec() * 0.0011 + i), atan2(-ahead.x, -ahead.y), 0.02 * sin(Time.get_ticks_msec() * 0.0009 + i * 2.0))
+	if not out and not _fleet.is_empty():
+		for s in _fleet:
+			s.queue_free()
+		_fleet.clear()
+
+
 # --- the fight ---------------------------------------------------------------
 
 func shown(f: Battle.Fighter) -> Vector2:
 	return _seen[f.id][0] if _seen.has(f.id) else f.pos
 
 
-static func _side(f: Battle.Fighter) -> String:
-	return "stranger" if f.kind == "rider" else ("man" if f.kind == "archer" else "warrior")
+## Who is drawn for a fighter, on foot and in the saddle, and what they carry.
+const LOOK := {
+	"spear": ["warrior", "", Crowd.Hand.PIKE], "shield": ["warrior", "", Crowd.Hand.SPEAR], "guard": ["guard", "", Crowd.Hand.SWORD], "bow": ["man", "", Crowd.Hand.BOW], "archer": ["man", "", Crowd.Hand.BOW],
+	"horseman": ["warrior", "horseman", Crowd.Hand.NOTHING], "rider": ["stranger", "rider", Crowd.Hand.NOTHING], "bowrider": ["stranger", "rider", Crowd.Hand.BOW], "raider": ["raider", "", Crowd.Hand.SWORD]}
 
 
 func _draw_fighters(dt: float, live: float) -> void:
@@ -346,52 +421,54 @@ func _draw_fighters(dt: float, live: float) -> void:
 		seen[0] = was.lerp(f.pos, 1.0 - exp(-dt * 11.0)) if was.distance_to(f.pos) < 8.0 else f.pos
 		seen[1] += was.distance_to(seen[0])
 		var at := land.ground(seen[0])
-		var unit: Dictionary = Data.units[f.kind]
-		var blow := 1.0 - f.cool / float(unit.seconds) if f.foe else 0.0
+		var look: Array = LOOK[f.kind]
+		var blow := 1.0 - f.cool / float(f.unit.seconds) if f.foe else 0.0
 		if not f.up():
 			if f.down > FADE:
 				continue
 			# some only limp off
 			if f.id % 3 == 0:
-				var way := Vector2(village.raid_from, 0.1) if f.kind == "rider" else (Village.FIRE - f.pos).normalized()
+				var way := ((village.battle.gate if f.theirs else Village.FIRE) - f.pos).normalized()
 				var p: Vector2 = f.pos + way * maxf(f.down - 1.2, 0.0) * 0.9
-				crowd.add(_side(f), land.ground(p), way, f.down * 0.9, Crowd.Act.KNEEL if f.down < 1.2 else Crowd.Act.WALK, 0, f.id * 5)
+				crowd.add(look[0], land.ground(p), way, f.down * 0.9, Crowd.Act.KNEEL if f.down < 1.2 else Crowd.Act.WALK, 0, f.id * 5)
 			else:
-				at.y -= smoothstep(0.6, 1.0, f.down / FADE) * 0.6      # the snow takes them
-				crowd.add(_side(f), at, f.face, 0.0, Crowd.Act.FALLEN, 0, f.id * 5, f.down / 9.0)
+				at.y -= smoothstep(0.6, 1.0, f.down / FADE) * 0.6      # the ground takes them
+				crowd.add(look[0], at, f.face, 0.0, Crowd.Act.FALLEN, 0, f.id * 5, f.down / 9.0)
 			continue
-		match f.kind:
-			"rider":
-				var act := Crowd.Act.STAND
-				if f.speed > 4.2:
-					act = Crowd.Act.RUN
-				elif f.speed > 0.2:
-					act = Crowd.Act.WALK
-				elif f.foe or blow > 0.0:
-					act = Crowd.Act.STRIKE
-				crowd.add("rider", at, f.face, seen[1], act, 0, f.id, blow)
-				if f.id % 3 == 0 and torch < _torches.size():
-					var side := f.face.orthogonal()
-					_torches[torch].position = at + Vector3(side.x * 0.45 + f.face.x * 0.35, 2.05, side.y * 0.45 + f.face.y * 0.35)
-					_torches[torch].visible = true
-					torch += 1
-			"archer":
-				var top := Vector3(at.x, 0, at.z)
-				if _nodes.has(f.post):
-					top = _nodes[f.post].position + Vector3((f.id % 2) * 1.2 - 0.6, Models.TOWER_TOP, 0)
-				crowd.add("man", top, f.face, 0.0, Crowd.Act.SHOOT if f.foe else Crowd.Act.STAND, Crowd.Hand.BOW, f.id * 5, blow)
-			_:
-				var act := Crowd.Act.STAND
-				if f.speed > 0.3:
-					act = Crowd.Act.RUN if f.order in [Battle.Order.FLEE, Battle.Order.RETREAT] or f.speed > 3.0 else Crowd.Act.WALK
-				elif f.foe:
-					act = Crowd.Act.STRIKE
-				elif f.order == Battle.Order.HOLD:
-					act = Crowd.Act.BRACE
-				crowd.add("warrior", at, f.face, seen[1], act, Crowd.Hand.SPEAR, f.id * 5, blow)
+		var shoots: bool = f.unit.has("shoots") and (not f.theirs or f.arrows > 0)
+		if f.post >= 0:
+			var tops: Array = Models.marks(village.site(f.post).type, "top") if _nodes.has(f.post) else []
+			if not tops.is_empty():
+				at = _nodes[f.post].transform * (tops[0][0] as Vector3) + Vector3((f.id % 2) * 1.2 - 0.6, 0, (f.id / 2 % 2) * 1.2 - 0.6)
+			crowd.add(look[0], at, f.face, 0.0, Crowd.Act.SHOOT if f.foe else Crowd.Act.STAND, look[2], f.id * 5, blow)
+		elif look[1] != "":
+			var act := Crowd.Act.STAND
+			if shoots and f.foe and blow < 0.6:
+				act = Crowd.Act.SHOOT
+			elif f.speed > 4.2:
+				act = Crowd.Act.RUN
+			elif f.speed > 0.2:
+				act = Crowd.Act.WALK
+			elif f.foe or blow > 0.0:
+				act = Crowd.Act.STRIKE
+			crowd.add(look[1], at, f.face, seen[1], act, look[2], f.id if f.theirs else f.id * 5, blow)
+			if f.theirs and light.stars > 0.3 and f.id % 3 == 0 and torch < _torches.size():
+				var side := f.face.orthogonal()
+				_torches[torch].position = at + Vector3(side.x * 0.45 + f.face.x * 0.35, 2.05, side.y * 0.45 + f.face.y * 0.35)
+				_torches[torch].visible = true
+				torch += 1
+		else:
+			var act := Crowd.Act.STAND
+			if f.speed > 0.3:
+				act = Crowd.Act.RUN if f.order in [Battle.Order.FLEE, Battle.Order.RETREAT] or f.speed > 3.0 else Crowd.Act.WALK
+			elif f.foe:
+				act = Crowd.Act.SHOOT if shoots else Crowd.Act.STRIKE
+			elif f.order == Battle.Order.HOLD and not shoots and f.kind != "guard":
+				act = Crowd.Act.BRACE
+			crowd.add(look[0], at, f.face, seen[1], act, look[2], f.id * 5, blow)
 	for i in range(torch, _torches.size()):
 		_torches[i].visible = false
-	var fast := village.battle.alive("rider").filter(func(f: Battle.Fighter) -> bool: return f.speed > 1.0)
+	var fast := village.battle.fighters.filter(func(f: Battle.Fighter) -> bool: return f.unit.has("mounted") and f.up() and f.speed > 1.0)
 	ear.galloping = minf(fast.size() / 6.0, 1.0) if live > 0.0 else 0.0
 	if not fast.is_empty():
 		ear.riders = fast.reduce(func(sum: Vector2, f: Battle.Fighter) -> Vector2: return sum + f.pos, Vector2.ZERO) / fast.size()
@@ -405,12 +482,12 @@ func _draw_fighters(dt: float, live: float) -> void:
 
 
 func _on_fell(f: Battle.Fighter) -> void:
-	if f.kind == "rider":
-		_loose.append([f.pos, Vector2(village.raid_from, -0.35).normalized(), 0.0, f.id])
+	if f.unit.has("mounted"):
+		_loose.append([f.pos, (village.battle.gate - f.pos).normalized(), 0.0, f.id])
 
 
 func _on_loosed(by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void:
-	var from := village.land.ground(by.pos) + Vector3(0, Models.TOWER_TOP + 1.3, 0)
+	var from := village.land.ground(by.pos) + Vector3(0, Models.TOWER_TOP + 1.3 if by.post >= 0 else (2.3 if by.unit.has("mounted") else 1.45), 0)
 	Sound.at(self, "arrow", from)
 	var aim := village.land.ground(foe.pos + foe.face * foe.speed * 0.6) + Vector3(0, 1.5 if hit else 0.1, 0)
 	if not hit:
@@ -438,7 +515,7 @@ func _on_loosed(by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void:
 func _on_fence_struck(c: Vector2i, broken: bool) -> void:
 	var p := Land.centre(c)
 	Sound.at(self, "crash" if broken else "chop", village.land.ground(p))
-	if broken or village.land.fences[c] % 4 == 0:
+	if broken or village.land.fences[c] % 5 == 0:
 		_set_fences()
 
 

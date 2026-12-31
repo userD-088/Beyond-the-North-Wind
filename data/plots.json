@@ -1,0 +1,18 @@
+{
+	"home":         {"map": [0.5, 0.46], "ground": "river", "days": 0, "gifts": {}, "home": true},
+	"river":        {"map": [0.6, 0.4], "ground": "river", "days": 1, "gifts": {"pier": 0.3, "woodcutter": 0.2, "basketmaker": 0.3}},
+	"oak":          {"map": [0.44, 0.58], "ground": "oak", "days": 1, "gifts": {"farmyard": 0.4, "tanner": 0.4, "sawpit": 0.25}},
+	"pine":         {"map": [0.52, 0.3], "ground": "pine", "days": 1, "gifts": {"tarkiln": 0.5, "beekeeper": 0.5, "collier": 0.25}},
+	"bog":          {"map": [0.38, 0.42], "ground": "bog", "days": 1, "gifts": {"bogpit": 1.0, "bloomery": 0.3, "field": -0.4}},
+	"salt":         {"map": [0.63, 0.26], "ground": "salt", "days": 2, "gifts": {"saltworks": 0.5, "field": -0.2}},
+	"clay":         {"map": [0.55, 0.56], "ground": "clay", "days": 1, "gifts": {"claypit": 1.0, "potter": 0.6, "field": 0.1}},
+	"brooks":       {"map": [0.7, 0.34], "ground": "brooks", "days": 2, "gifts": {"hunter": 0.4, "pier": 0.4, "goldsmith": 0.4, "field": -0.4}},
+	"chalk":        {"map": [0.64, 0.6], "ground": "chalk", "days": 2, "gifts": {"claypit": 0.4, "field": -0.3, "farmyard": 0.2}},
+	"north":        {"map": [0.62, 0.12], "ground": "north", "days": 3, "gifts": {"hunter": 1.5, "field": -0.8, "garden": -0.6}},
+	"crossing":     {"map": [0.46, 0.68], "ground": "river", "days": 2, "gifts": {"trade": 0.8, "field": -0.3, "woodcutter": -0.2}},
+	"west":         {"map": [0.2, 0.66], "ground": "hills", "days": 3, "gifts": {"bogpit": 0.4, "goldsmith": 0.4, "smithy": 0.25}},
+	"black_earth":  {"map": [0.58, 0.74], "ground": "steppe", "days": 3, "gifts": {"field": 0.7, "garden": 0.4, "stable": 0.5}},
+	"stream":       {"map": [0.5, 0.84], "ground": "steppe", "days": 3, "gifts": {"pier": 0.8, "trade": 0.3, "bowyer": 0.5}},
+	"amber":        {"map": [0.2, 0.34], "ground": "coast", "days": 3, "gifts": {"pier": 0.6, "trade": 0.3, "field": -0.3}},
+	"black_sea":    {"map": [0.46, 0.92], "ground": "coast", "days": 4, "gifts": {"trade": 0.6, "pier": 0.4, "field": 0.1}}
+}

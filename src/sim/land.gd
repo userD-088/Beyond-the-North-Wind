@@ -9,9 +9,19 @@ const HALF := SIDE * 0.5
 const CORNER := Vector2(-HALF, -140.0)   # north-west corner; the village fire burns near (0, 0), most of the land lies south of it
 const WATER_Y := -0.2
 const FENCE_COST := 30.0  # riders would rather take a 60 m detour than hack through one piece
+## What sets one kind of place apart: woods = how thick, roll = how hilly, oak and pine = how much of the woods is theirs,
+## boggy and stony = how far bog and rocks reach, coast = open sea instead of a northern bank.
+const GROUNDS := {
+	"river": {}, "salt": {"boggy": 1.3},
+	"oak": {"oak": 0.5, "roll": 1.2}, "pine": {"pine": 0.45, "roll": 0.8}, "bog": {"boggy": 2.2, "roll": 0.5, "woods": 0.8},
+	"clay": {"roll": 0.7, "woods": 0.8}, "brooks": {"pine": 0.15, "roll": 1.5, "stony": 1.3}, "chalk": {"stony": 1.7, "roll": 1.5, "woods": 0.6},
+	"north": {"pine": 0.2, "woods": 0.55, "roll": 1.1}, "hills": {"roll": 2.0, "stony": 1.5, "oak": 0.25}, "steppe": {"woods": 0.10, "roll": 0.7, "oak": 0.3},
+	"coast": {"coast": 1.0, "pine": 0.3, "roll": 0.7},
+}
 enum Plant { NONE, SPRUCE, BIRCH, PINE, ROWAN, OAK, WILLOW }
 
 var rng_seed: int
+var ground_kind := "river"
 var trees := PackedByteArray()
 var river := PackedByteArray()                # river and lake: deep water
 var brook := PackedByteArray()                # shallow water: people wade through, nobody builds on it
@@ -21,8 +31,11 @@ var heights := PackedFloat32Array()          # at the corners of the cells, N + 
 var banks := PackedFloat32Array()            # metres from the nearest water, at the same corners
 var cuts: Array[Array] = []                  # levelled ground: [area, height]
 var fences: Dictionary[Vector2i, int] = {}   # cell -> blows it still takes
+var ramparts: Dictionary[Vector2i, bool] = {}   # those of them that are walls of earth
+var gates: Dictionary[Vector2i, bool] = {}   # those that open for the people of the town
 var holes: Dictionary[Vector2i, bool] = {}   # chopped ice
 var frozen := false
+var by_ice := true     # the next foes will come over the frozen river, so their ways count on it already now
 var clearing := 0.0    # no forest this close to the middle, for the town of the stress test
 var changes := 0       # counts up whenever a way may have changed
 var riders := AStarGrid2D.new()
@@ -35,10 +48,27 @@ var crag: Vector2      # middle of the rocks
 var _hills := FastNoiseLite.new()
 var _rough := FastNoiseLite.new()
 var _bend: Vector3
+var _first := PackedByteArray()  # the woods as they once were
+var _roll := 1.0
+var _woods := 1.0
+var _oak := 0.0
+var _pine := 0.0
+var _boggy := 1.0
+var _stony := 1.0
+var _coast := false
 
 
-func _init(from_seed: int) -> void:
+func _init(from_seed: int, kind := "river") -> void:
 	rng_seed = from_seed
+	ground_kind = kind
+	var special: Dictionary = GROUNDS[kind]
+	_roll = special.get("roll", 1.0)
+	_woods = special.get("woods", 1.0)
+	_oak = special.get("oak", 0.0)
+	_pine = special.get("pine", 0.0)
+	_boggy = special.get("boggy", 1.0)
+	_stony = special.get("stony", 1.0)
+	_coast = special.has("coast")
 	var rng := RandomNumberGenerator.new()
 	rng.seed = from_seed
 	_bend = Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU
@@ -70,6 +100,7 @@ func _init(from_seed: int) -> void:
 			steep[i] = 1
 			continue
 		trees[i] = plant(p, rng)
+	_first = trees.duplicate()
 	for grid: AStarGrid2D in [riders, walkers]:
 		grid.region = Rect2i(0, 0, N, N)
 		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -93,6 +124,8 @@ func river_half(x: float) -> float:
 ## Metres from the bank of the river, negative in the water.
 func _river(x: float, z: float) -> float:
 	var slope := (river_z(x + 1.0) - river_z(x - 1.0)) * 0.5
+	if _coast:
+		return (z - river_z(x)) / sqrt(1.0 + slope * slope) - river_half(x)
 	return absf(z - river_z(x)) / sqrt(1.0 + slope * slope) - river_half(x)
 
 
@@ -121,10 +154,10 @@ func shore(x: float, z: float) -> float:
 ## How boggy the ground is, 0..1: round the lake, most of all where it seeps away to the south.
 func wet(x: float, z: float) -> float:
 	var d := _lake(x, z)
-	if d > 60.0 or d < 0.0:
+	if d > 60.0 * _boggy or d < 0.0:
 		return 0.0
 	var south := clampf((z - lake.y) / 40.0 + 0.35, 0.0, 1.0)
-	return clampf(smoothstep(12.0 + 40.0 * south, 4.0, d + 14.0 * _rough.get_noise_2d(x * 0.6 - 200.0, z * 0.6)) * 1.2, 0.0, 1.0)
+	return clampf(smoothstep((12.0 + 40.0 * south) * _boggy, 4.0, d + 14.0 * _rough.get_noise_2d(x * 0.6 - 200.0, z * 0.6)) * 1.2, 0.0, 1.0)
 
 
 func is_brook(p: Vector2) -> bool:
@@ -142,7 +175,7 @@ func _dome(x: float, z: float) -> float:
 func stony(x: float, z: float) -> float:
 	var o := (Vector2(x, z) - crag) * Vector2(0.62, 1.0)
 	var r := o.length() + 11.0 * _rough.get_noise_2d(x * 0.55, z * 0.55 + 90.0)
-	return smoothstep(44.0, 8.0, r)
+	return smoothstep(44.0 * _stony, 8.0, r)
 
 
 ## The land as it was before anybody built on it.
@@ -156,8 +189,8 @@ func shape(x: float, z: float, d := INF) -> float:
 	var h := 1.5 * smoothstep(0.0, 9.0, d) + 0.7 * smoothstep(9.0, 45.0, gentle)
 	h = minf(h, 0.55 + 0.02 * d) if d < 30.0 and wet(x, z) > 0.4 else h
 	var roll := _hills.get_noise_2d(x, z)
-	h += 9.0 * maxf(roll + 0.18, 0.0) * smoothstep(58.0, 130.0, out) * smoothstep(4.0, 50.0, gentle)
-	var beyond := maxf(maxf(absf(x) - 236.0, z - 352.0), -120.0 - z)
+	h += 9.0 * _roll * maxf(roll + 0.18, 0.0) * smoothstep(58.0, 130.0, out) * smoothstep(4.0, 50.0, gentle)
+	var beyond := maxf(maxf(absf(x) - 236.0, z - 352.0), -INF if _coast else -120.0 - z)
 	if beyond > 0.0:      # wooded hills all round, blue in the distance
 		h += (26.0 + 62.0 * (_hills.get_noise_2d(x * 0.45 + 700.0, z * 0.45) + 0.35)) * smoothstep(0.0, 420.0, beyond) * smoothstep(6.0, 90.0, _river(x, z))
 	var dome := _dome(x, z)
@@ -222,7 +255,7 @@ func density(p: Vector2) -> float:
 		thick *= smoothstep(0.16, 0.02, glade)
 		thick *= smoothstep(0.5, 0.15, _dome(p.x, p.y))
 	thick *= 1.0 - 0.85 * smoothstep(0.35, 0.7, wet(p.x, p.y))
-	return thick * (1.0 - 0.8 * smoothstep(0.05, 0.3, stony(p.x, p.y)))
+	return thick * _woods * (1.0 - 0.8 * smoothstep(0.05, 0.3, stony(p.x, p.y)))
 
 
 ## Distance from the middle of the clearing, 1 at its rim.
@@ -232,7 +265,7 @@ func _edge(p: Vector2, patch: float) -> float:
 
 ## Oaks keep to themselves: 0..1, how much this place is theirs.
 func oaks(p: Vector2) -> float:
-	return smoothstep(0.08, 0.28, _hills.get_noise_2d(p.x * 1.1 + 300.0, p.y * 1.1 - 400.0)) * smoothstep(30.0, 60.0, p.y)
+	return smoothstep(0.08, 0.28, _hills.get_noise_2d(p.x * 1.1 + 300.0, p.y * 1.1 - 400.0) + _oak) * smoothstep(30.0, 60.0, p.y)
 
 
 ## Which tree grows here, if any.
@@ -240,7 +273,7 @@ func plant(p: Vector2, rng: RandomNumberGenerator, share := 0.42) -> int:
 	var roll := rng.randf()
 	var kind := rng.randf()
 	var d := shore(p.x, p.y)
-	if d < 2.0 or roll > maxf(density(p) * share, 0.006):
+	if d < 2.0 or roll > maxf(density(p) * share, 0.006 * _woods):
 		return Plant.NONE
 	if d < 7.0 and kind < 0.4:
 		return Plant.WILLOW
@@ -250,7 +283,7 @@ func plant(p: Vector2, rng: RandomNumberGenerator, share := 0.42) -> int:
 		return Plant.OAK
 	if d < 14.0 or (p.y > river_z(p.x) and _edge(p, _rough.get_noise_2d(p.x * 0.8 + 500.0, p.y * 0.8)) < 1.15):
 		return Plant.BIRCH if kind < 0.68 else (Plant.ROWAN if kind < 0.78 else Plant.SPRUCE)
-	if stony(p.x, p.y) > 0.02 or _hills.get_noise_2d(p.x * 1.3 + 50.0, p.y * 1.3 + 800.0) > 0.22:
+	if stony(p.x, p.y) > 0.02 or _hills.get_noise_2d(p.x * 1.3 + 50.0, p.y * 1.3 + 800.0) > 0.22 - _pine:
 		return Plant.PINE if kind < 0.8 else Plant.SPRUCE
 	return Plant.SPRUCE if kind < 0.7 else (Plant.PINE if kind < 0.80 else Plant.BIRCH)
 
@@ -314,12 +347,38 @@ func set_solid(area: Rect2i, on: bool) -> void:
 			_weigh(Vector2i(x, y))
 
 
-func set_fence(c: Vector2i, blows: int) -> void:
+func set_fence(c: Vector2i, blows: int, rampart := false, gate := false) -> void:
 	if blows > 0:
 		fences[c] = blows
+		if rampart:
+			ramparts[c] = true
+		if gate:
+			gates[c] = true
 	else:
-		fences.erase(c)
+		for all: Dictionary in [fences, ramparts, gates]:
+			all.erase(c)
 	_weigh(c)
+
+
+## Which way the next foes will come.
+func expect(ice: bool) -> void:
+	if ice != by_ice:
+		by_ice = ice
+		_weigh_river()
+
+
+## One tree comes back where one was felled, if the place is still free. Its cell, or (-1, -1).
+func regrow(rng: RandomNumberGenerator, used: Dictionary) -> Vector2i:
+	for i in 40:
+		var j := rng.randi() % (N * N)
+		var c := Vector2i(j % N, j / N)
+		if _first[j] != Plant.NONE and trees[j] == Plant.NONE and solid[j] == 0 and not used.has(c) and not fences.has(c):
+			trees[j] = _first[j]
+			for y in range(maxi(c.y - 1, 0), mini(c.y + 2, N)):
+				for x in range(maxi(c.x - 1, 0), mini(c.x + 2, N)):
+					_weigh(Vector2i(x, y))
+			return c
+	return Vector2i(-1, -1)
 
 
 func set_hole(c: Vector2i) -> void:
@@ -331,6 +390,10 @@ func freeze(on: bool) -> void:
 	frozen = on
 	if not on:
 		holes.clear()
+	_weigh_river()
+
+
+func _weigh_river() -> void:
 	for j in N * N:
 		if river[j] == 1:
 			_weigh(Vector2i(j % N, j / N))
@@ -340,11 +403,12 @@ func _weigh(c: Vector2i) -> void:
 	changes += 1
 	var i := c.y * N + c.x
 	var closed := solid[i] == 1 or steep[i] == 1 or holes.has(c)
-	riders.set_point_solid(c, closed)      # riders only ever come over the ice, so their ways count on it
-	walkers.set_point_solid(c, closed or is_river(c) and not frozen)
+	var water := is_river(c) and not frozen
+	riders.set_point_solid(c, closed or water and not by_ice)
+	walkers.set_point_solid(c, closed or water)
 	var thick := forest(c)
 	riders.set_point_weight_scale(c, FENCE_COST if fences.has(c) else 1.0 + 3.0 * thick)
-	walkers.set_point_weight_scale(c, 3.0 if fences.has(c) or brook[i] == 1 else 1.0 + 0.4 * thick)
+	walkers.set_point_weight_scale(c, 3.0 if fences.has(c) and not gates.has(c) or brook[i] == 1 else 1.0 + 0.4 * thick)
 
 
 # --- ways --------------------------------------------------------------------

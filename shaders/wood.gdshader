@@ -41,6 +41,14 @@ void fragment() {
 		vec3 where = vec3(UV / METRES[stuff], float(stuff));
 		vec4 t = texture(made_tex, where);
 		vec3 s = texture(made_shape, where).rgb;
+		vec2 dent = s.rg * 2.0 - 1.0;
+		rough = s.b;
+		if (stuff == 13) {       // the brighter the metal, the better it is polished
+			float polish = smoothstep(0.35, 0.65, COLOR.g);
+			dent *= 1.0 - 0.85 * polish;
+			t = mix(t, vec4(vec3(0.36), 1.0), 0.8 * polish);
+			rough = mix(rough, 0.32, polish);
+		}
 		float dyed = clamp(t.a * 1.25 - 0.25, 0.0, 1.0);
 		vec3 bare = vec3(1.0);
 		if ((stuff >= 6 && stuff <= 8) || stuff == 22) {       // under the paint is wood, and carvings wear bare on their ridges
@@ -48,8 +56,6 @@ void fragment() {
 			bare = linear(mix(vec3(0.72, 0.57, 0.41), vec3(0.62, 0.52, 0.43), own));
 		}
 		c = t.rgb * 3.0 * mix(bare, c, dyed);
-		rough = s.b;
-		vec2 dent = s.rg * 2.0 - 1.0;
 		vec3 n = bent(NORMAL, VERTEX, UV, dent);
 		lie = normalize(mat3(INV_VIEW_MATRIX) * n);
 		NORMAL = n;
@@ -60,7 +66,7 @@ void fragment() {
 		float foot = smoothstep(-0.1, 1.0, at.y + cloud * 0.5);
 		c *= mix(vec3(0.52, 0.54, 0.46), vec3(1.0), foot);
 		if (stuff == 3 || stuff == 4 || stuff == 9 || stuff == 10 || stuff == 12 || stuff == 0) {
-			float moss = smoothstep(0.56, 0.80, texture(noise_tex, at.xz * 0.19 + own * 3.0).r + (lie.y - 0.6) * 0.25) * smoothstep(-0.1, 0.5, lie.y);
+			float moss = smoothstep(0.56, 0.80, texture(noise_tex, at.xz * 0.19 + own * 3.0).r + (lie.y - 0.6) * 0.25) * smoothstep(-0.1, 0.5, lie.y) * smoothstep(0.14, 0.24, COLOR.g);       // none on coal
 			c = mix(c, linear(vec3(0.27, 0.31, 0.12)) * (0.45 + t.g * 1.7), moss * 0.62);
 			rough = mix(rough, 0.95, moss);
 		}

@@ -1,11 +1,21 @@
 class_name Folk extends RefCounted
-## What the villagers do all day. Only for the eyes: the rules never ask where anybody is.
+## What the villagers and their animals do all day. Only for the eyes: the rules never ask where anybody is.
 
 const PACE := 1.7
 const SWINGS := 0.75       # blows of an axe per second
-const LANDS := 0.6         # at which part of the swing it hits
-## Where the first of the two stands to work, seen from the front of the building; the second carries things.
-const POSTS := {"woodcutter": Vector2(1.7, 2.7), "pier": Vector2(0.3, -4.2), "bakery": Vector2(1.55, 3.9), "hunter": Vector2(1.4, 3.0), "smithy": Vector2(-0.6, 0.9), "field": Vector2(0, 0)}
+const LANDS := 0.5         # at which part of the swing it hits
+const A := Crowd.Act
+const H := Crowd.Hand
+## What the first of the two does at the workshop, with what in hand and how it sounds. The rest kneads, stitches and stirs.
+const JOBS := {
+	"carpenter": [A.STRIKE, H.HAMMER, "hammer"], "cooper": [A.STRIKE, H.HAMMER, "hammer"], "cartwright": [A.STRIKE, H.HAMMER, "hammer"], "shipyard": [A.STRIKE, H.HAMMER, "hammer"], "boatyard": [A.STRIKE, H.AXE, "chop"],
+	"smithy": [A.STRIKE, H.HAMMER, "anvil"], "armourer": [A.STRIKE, H.HAMMER, "anvil"], "goldsmith": [A.STRIKE, H.HAMMER, "hammer"], "barracks": [A.STRIKE, H.SWORD, "clash"], "sawpit": [A.STRIKE, H.AXE, "chop"],
+	"claypit": [A.WORK, H.HOE, ""], "bogpit": [A.WORK, H.HOE, ""], "collier": [A.WORK, H.HOE, ""], "tarkiln": [A.WORK, H.NOTHING, ""], "farmyard": [A.WORK, H.NOTHING, ""], "stable": [A.WORK, H.NOTHING, ""], "bath": [A.WORK, H.NOTHING, ""],
+	"market": [A.TALK, H.NOTHING, ""], "markethall": [A.TALK, H.NOTHING, ""], "beekeeper": [A.WORK, H.NOTHING, ""]}
+## Animals that belong to a building: kind, how many, the piece of ground they keep to as seen from its front.
+const HERDS := {
+	"farmyard": [["cow", 3, Rect2(-3.6, 1.0, 8.6, 3.0)], ["sheep", 4, Rect2(-4.6, 0.9, 9.6, 3.3)], ["pig", 2, Rect2(1.0, -1.6, 4.0, 2.4)], ["hen", 4, Rect2(-5.2, 0.8, 4.0, 3.4)], ["goose", 3, Rect2(-4.0, 6.0, 8.0, 5.0)]],
+	"stable": [["horse", 3, Rect2(-2.6, 0.6, 6.4, 2.4)]], "house": [["hen", 2, Rect2(-3.5, 4.8, 7.0, 3.0)]], "hunter": [["dog", 1, Rect2(-3.0, 3.2, 6.0, 4.0)]]}
 
 class Soul:
 	var family := 0
@@ -13,10 +23,10 @@ class Soul:
 	var pos := Vector2.ZERO
 	var face := Vector2.DOWN
 	var way := PackedVector2Array()
-	var act := Crowd.Act.STAND
-	var then := Crowd.Act.STAND   # what to do on arrival
-	var hand := Crowd.Hand.NOTHING
-	var hand_then := Crowd.Hand.NOTHING
+	var act := A.STAND
+	var then := A.STAND           # what to do on arrival
+	var hand := H.NOTHING
+	var hand_then := H.NOTHING
 	var look := Vector2.ZERO
 	var left := 0.0               # seconds until the next idea
 	var stride := 0.0
@@ -24,11 +34,26 @@ class Soul:
 	var inside := false
 	var home := false             # on the way to bed
 	var ring := ""                # what their tool sounds like
+	var trade := ""               # where they work
+
+class Beast:
+	var kind := ""
+	var site := -1
+	var pen := Rect2()
+	var pos := Vector2.ZERO
+	var to := Vector2.ZERO
+	var face := Vector2.DOWN
+	var stride := 0.0
+	var left := 0.0
+	var look := 0
 
 var village: Village
 var souls: Array[Soul] = []
+var beasts: Array[Beast] = []
 var blows: Array[Array] = []      # [sound, place] of every tool that landed since the last picture
 var _drawn := 0.0                 # village time of the last picture
+var _merry := false
+var _turned := {}                 # site id -> has its animals
 var rng := RandomNumberGenerator.new()
 
 
@@ -37,7 +62,8 @@ func _init(of: Village) -> void:
 
 
 func move(dt: float, dark: bool) -> void:
-	var out := village.families if not village.under_arms() else 0
+	_drive(dt)
+	var out := village.families if not village.under_arms() and not village.camp else 0
 	var first := souls.is_empty()
 	while souls.size() < village.families * 3:
 		var s := Soul.new()
@@ -48,12 +74,19 @@ func move(dt: float, dark: bool) -> void:
 		s.left = rng.randf() * 3.0
 		souls.append(s)
 	souls.resize(village.families * 3)
+	if _merry != (village.feasting > 0.0):
+		_merry = not _merry
+		for s in souls:
+			s.left = rng.randf() * 2.0
+			if _merry:
+				s.way.clear()
 	var jobs := {}
 	var i := 0
 	for site in village.sites:
 		if site.staffed:
-			jobs[i] = site
-			i += 1
+			for k in Village.crew(site):
+				jobs[i] = site
+				i += 1
 	for s in souls:
 		if s.family >= out:
 			s.inside = true
@@ -82,13 +115,13 @@ func move(dt: float, dark: bool) -> void:
 			_decide(s, jobs.get(s.family, {}), dark)
 
 
-func _go(s: Soul, to: Vector2, then: Crowd.Act, seconds: float, carry := Crowd.Hand.NOTHING, tool := Crowd.Hand.NOTHING, look := Vector2.ZERO) -> void:
+func _go(s: Soul, to: Vector2, then: Crowd.Act, seconds: float, carry := H.NOTHING, tool := H.NOTHING, look := Vector2.ZERO) -> void:
 	s.inside = false
 	s.home = false
 	s.way = village.land.way(village.land.walkers, s.pos, to)
 	if s.way.is_empty() or s.way[-1].distance_to(to) < 3.5:
 		s.way.append(to)
-	s.act = Crowd.Act.WALK
+	s.act = A.WALK
 	s.then = then
 	s.hand = carry
 	s.hand_then = tool
@@ -99,27 +132,47 @@ func _go(s: Soul, to: Vector2, then: Crowd.Act, seconds: float, carry := Crowd.H
 
 func _decide(s: Soul, job: Dictionary, dark: bool) -> void:
 	s.step += 1
+	s.trade = job.get("type", "") if s.role < 2 else ""
+	if _merry:
+		_dance(s)
+		return
 	var home := _home(s.family)
-	if dark and not (s.role == 0 and job.get("type", "") == "smithy") and s.family % 4 != 1:
+	if dark and not (s.role == 0 and s.trade in ["smithy", "collier"]) and s.family % 4 != 1:
 		if not s.inside:
-			_go(s, home, Crowd.Act.STAND, 6.0)
+			_go(s, home, A.STAND, 6.0)
 			s.home = true
 		s.left = 4.0
 		return
-	if s.role < 2 and not job.is_empty() and job.type != "field" and job.built >= 1.0:
-		_labour(s, job)
-	elif s.role < 2 and not job.is_empty() and job.note in ["sowing", "harvesting"]:
-		var a := Village.area(job)
-		var p := Land.centre(a.position) + Vector2(rng.randf() * (a.size.x - 1), rng.randf() * (a.size.y - 1)) * Land.CELL
-		_go(s, p, Crowd.Act.WORK, 6.0, Crowd.Hand.SACK if s.step % 3 == 0 else Crowd.Hand.HOE, Crowd.Hand.HOE)
-	else:
+	if s.role == 2 or job.is_empty():
 		_idle(s, home)
+	elif job.has("crop"):
+		if job.note in ["sowing", "harvesting"]:
+			var a := Village.area(job)
+			var p := Land.centre(a.position) + Vector2(rng.randf() * (a.size.x - 1), rng.randf() * (a.size.y - 1)) * Land.CELL
+			_go(s, p, A.WORK, 6.0, H.SACK if s.step % 3 == 0 else H.HOE, H.HOE)
+		else:
+			_idle(s, home)
+	elif job.built >= 1.0:
+		_labour(s, job)
+	else:
+		_raise(s, job)
+
+
+## Rings round the fire, every other one turning the other way.
+func _dance(s: Soul) -> void:
+	var i := s.family * 3 + s.role
+	var ring := i / 22
+	var turn := i % 22 * TAU / 22.0 + s.step * 0.35 * (1.0 if ring % 2 else -1.0)
+	var at := Village.FIRE + Vector2.from_angle(turn) * (4.4 + ring * 1.7)
+	_go(s, at, A.CHEER if (s.step + i) % 5 else A.TALK, 2.2, H.NOTHING, H.NOTHING, Village.FIRE - at)
 
 
 func _labour(s: Soul, job: Dictionary) -> void:
 	var middle := Village.middle(job)
 	var turn: float = -job.rot * PI / 2
-	var post := middle + (POSTS[job.type] as Vector2).rotated(-turn)
+	var marks: Array = Models.marks(job.type, "work", Models.variant(job.type, job.id))
+	var spot: Vector3 = marks[s.step % marks.size()][0] if not marks.is_empty() else Vector3(0.0, 0.0, Village.size_of(job.type, 0).y + 0.6)
+	var post := middle + Vector2(spot.x, spot.z).rotated(-turn)
 	var front := Vector2(0, 1).rotated(-turn)
 	var depot := _depot()
 	match job.type:
@@ -128,62 +181,72 @@ func _labour(s: Soul, job: Dictionary) -> void:
 				var t := Land.centre(job.tree)
 				if s.step % 2 == 0:
 					var beside := t + (s.pos - t).normalized() * 1.1
-					_go(s, beside, Crowd.Act.STRIKE, 9.0, Crowd.Hand.AXE, Crowd.Hand.AXE, t - beside)
+					_go(s, beside, A.STRIKE, 9.0, H.AXE, H.AXE, t - beside)
 					s.ring = "chop"
 				else:
-					_go(s, post + front * 1.2, Crowd.Act.WORK, 2.0, Crowd.Hand.SACK)
+					_go(s, post + front * 1.2, A.WORK, 2.0, H.SACK)
 			elif s.step % 3 == 0:
-				_go(s, depot, Crowd.Act.WORK, 1.5, Crowd.Hand.SACK)
+				_go(s, depot, A.WORK, 1.5, H.SACK)
 			else:
-				_go(s, post, Crowd.Act.STRIKE, 8.0, Crowd.Hand.NOTHING, Crowd.Hand.AXE, -front)
+				_go(s, post, A.STRIKE, 8.0, H.NOTHING, H.AXE, -front)
 				s.ring = "chop"
-		"hunter":
-			if s.role == 0 and s.step % 3 == 1:
+		"hunter", "gatherer", "herbalist":
+			var hunts: bool = job.type == "hunter"
+			if (s.role == 0 or not hunts) and s.step % 3 == 1:
 				var trees := village.land.trees_near(Land.cell(middle), 26.0)
 				if not trees.is_empty():
-					_go(s, Land.centre(trees[rng.randi() % trees.size()]) + Vector2(1, 1), Crowd.Act.SHOOT, 4.0, Crowd.Hand.BOW, Crowd.Hand.BOW)
+					_go(s, Land.centre(trees[rng.randi() % trees.size()]) + Vector2(1, 1), A.SHOOT if hunts else A.WORK, 4.0 if hunts else 7.0, H.BOW if hunts else H.NOTHING, H.BOW if hunts else H.NOTHING)
 					return
-			_go(s, post + Vector2(s.role * 0.9, 0), Crowd.Act.WORK, 6.0, Crowd.Hand.SACK if s.step % 3 == 2 else Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, Vector2(0.6, -0.6).rotated(-turn))
-		"smithy":
-			if s.role == 0:
-				_go(s, post, Crowd.Act.STRIKE if job.note == "" else Crowd.Act.STAND, 12.0, Crowd.Hand.NOTHING, Crowd.Hand.HAMMER, -front)
-				s.ring = "anvil"
-			else:
-				_go(s, depot if s.step % 2 else post + Vector2(1.9, 0.4).rotated(-turn), Crowd.Act.WORK, 4.0, Crowd.Hand.SACK)
+			_go(s, post + Vector2(s.role * 0.9, 0), A.WORK if hunts else A.KNEAD, 6.0, H.SACK if s.step % 3 == 2 else H.NOTHING, H.NOTHING, Vector2(0.6, -0.6).rotated(-turn))
 		_:
-			if s.role == 0:
-				_go(s, post, Crowd.Act.KNEAD, 10.0, Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, -front)
+			var way: Array = JOBS.get(job.type, [A.KNEAD, H.NOTHING, ""])
+			if s.role == 0 or job.type in ["market", "markethall"]:
+				# whoever shares the place stands a little further on
+				var beside := Vector2((s.family % 5) * 1.5 - 3.0, 0).rotated(-turn) if Village.crew(job) > 1 else Vector2(s.role * 1.2, 0).rotated(-turn)
+				_go(s, post + beside, way[0] if job.note == "" else A.STAND, 11.0, H.NOTHING, way[1], -front if way[0] != A.TALK else front)
+				s.ring = way[2]
 			else:
-				_go(s, depot if s.step % 2 else post + Vector2(-0.7, 0.6).rotated(-turn), Crowd.Act.WORK, 3.0, Crowd.Hand.SACK if s.step % 2 else Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, -front)
+				_go(s, depot if s.step % 2 else post + Vector2(-0.8, 0.7).rotated(-turn), A.WORK, 3.5, H.SACK if s.step % 2 else H.NOTHING, H.NOTHING, -front)
+
+
+## Someone hammers all round a building that is going up.
+func _raise(s: Soul, site: Dictionary) -> void:
+	var a := Village.area(site)
+	var d := Vector2.from_angle(rng.randf() * TAU)
+	_go(s, Village.middle(site) + d * (Vector2(a.size) + Vector2(0.8, 0.8)), A.STRIKE, 5.0, H.SACK if s.step % 3 == 0 else H.AXE, H.AXE, -d)
 
 
 func _idle(s: Soul, home: Vector2) -> void:
 	# someone is always building
 	if s.role < 2:
 		for site in village.sites:
-			if site.built < 1.0:
-				var a := Village.area(site)
-				var m := Village.middle(site)
-				var d := Vector2.from_angle(rng.randf() * TAU)
-				_go(s, m + d * Vector2(a.size.x + 0.8, a.size.y + 0.8), Crowd.Act.STRIKE, 5.0, Crowd.Hand.AXE, Crowd.Hand.AXE, -d)
+			if site.built < 1.0 and not site.has("stage"):
+				_raise(s, site)
 				return
 	var roll := rng.randf()
 	if s.role == 2:     # children run about
-		_go(s, Village.FIRE + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(4.0, 11.0), Crowd.Act.STAND, 1.5)
-	elif roll < 0.5:
+		_go(s, Village.FIRE + Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(4.0, 11.0), A.STAND, 1.5)
+	elif roll < 0.4:
 		var seat := int(rng.randf() * 4.0) * TAU / 4.0 + 0.75
 		var side := Vector2(-sin(seat), cos(seat)) * rng.randf_range(-0.7, 0.7)
 		var at := Village.FIRE + Vector2(cos(seat), sin(seat)) * 2.75 + side
-		_go(s, at, Crowd.Act.SIT, 14.0, Crowd.Hand.NOTHING, Crowd.Hand.NOTHING, Village.FIRE - at)
+		if souls.any(func(o: Soul) -> bool: return o != s and o.act == A.SIT and o.pos.distance_squared_to(at) < 0.35):
+			_go(s, home, A.TALK, 5.0)      # the bench is taken
+		else:
+			_go(s, at, A.SIT, 14.0, H.NOTHING, H.NOTHING, Village.FIRE - at)
 	elif roll < 0.8:
-		_go(s, home + Vector2(rng.randf_range(-2, 2), rng.randf_range(0, 2)), Crowd.Act.TALK if roll < 0.65 else Crowd.Act.STAND, 5.0)
+		_go(s, home + Vector2(rng.randf_range(-2, 2), rng.randf_range(0, 2)), A.TALK if roll < 0.65 else A.STAND, 5.0)
 	else:
-		_go(s, _depot(), Crowd.Act.WORK, 3.0, Crowd.Hand.SACK)
+		_go(s, _depot(), A.WORK, 3.0, H.SACK)
 
 
 func _home(family: int) -> Vector2:
-	var houses := village.sites.filter(func(h: Dictionary) -> bool: return h.type == "house" and h.built >= 1.0)
-	return village.door(houses[family % houses.size()]) if houses.size() else Village.FIRE + Vector2(0, 4)
+	var doors: Array[Dictionary] = []
+	for h in village.sites:
+		if h.has("fire") and h.built >= 1.0:
+			for i in int(Data.buildings[h.type].homes):
+				doors.append(h)
+	return village.door(doors[family * 2 % doors.size()]) if doors.size() else Village.FIRE + Vector2(0, 4)
 
 
 ## Goods go to the granary, or to the heap by the fire while there is none.
@@ -192,6 +255,50 @@ func _depot() -> Vector2:
 		if site.type == "store" and site.built >= 1.0:
 			return village.door(site)
 	return Village.FIRE + Vector2(3.8, 2.6)
+
+
+# --- animals -----------------------------------------------------------------
+
+func _drive(dt: float) -> void:
+	for site in village.sites:
+		if site.built >= 1.0 and HERDS.has(site.type) and not _turned.has(site.id) and (site.staffed or site.has("fire")):
+			_turned[site.id] = true
+			for herd: Array in HERDS[site.type]:
+				for i in int(herd[1]):
+					var b := Beast.new()
+					b.kind = herd[0]
+					b.site = site.id
+					b.pen = herd[2]
+					b.look = rng.randi() % 64
+					b.pos = _graze(b, site)
+					b.to = b.pos
+					b.left = rng.randf() * 9.0
+					b.face = Vector2.from_angle(rng.randf() * TAU)
+					beasts.append(b)
+	for i in range(beasts.size() - 1, -1, -1):
+		var b := beasts[i]
+		b.left -= dt
+		if b.left > 0.0:
+			continue
+		var to := b.to - b.pos
+		var go: float = {"cow": 0.5, "horse": 0.7, "sheep": 0.6, "dog": 1.6}.get(b.kind, 0.45) * dt
+		if to.length() > go:
+			b.pos += to.normalized() * go
+			b.stride += go
+			b.face = b.face.lerp(to.normalized(), minf(dt * 4.0, 1.0)).normalized()
+			continue
+		var site := village.site(b.site)
+		if site.is_empty():
+			_turned.erase(b.site)
+			beasts.remove_at(i)
+			continue
+		b.to = _graze(b, site)
+		b.left = rng.randf_range(4.0, 16.0)
+
+
+func _graze(b: Beast, site: Dictionary) -> Vector2:
+	var p := b.pen.position + Vector2(rng.randf(), rng.randf()) * b.pen.size
+	return Village.middle(site) + p.rotated(site.rot * PI / 2)
 
 
 func draw(crowd: Crowd, land: Land) -> void:
@@ -203,10 +310,13 @@ func draw(crowd: Crowd, land: Land) -> void:
 		var under := village.site_at(Land.cell(s.pos))
 		if not under.is_empty() and Data.buildings[under.type].get("shore", false):
 			y = World.DECK
-		elif not under.is_empty() and under.type != "field":
+		elif not under.is_empty() and not under.has("crop"):
 			y += 0.1
 		var swing := s.family * 0.37 + s.role * 0.21
-		crowd.add(["man", "woman", "child"][s.role], Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, s.family * 7 + s.role * 3, fmod(village.time * SWINGS + swing, 1.0), 0.95 + fmod(s.family * 0.618 + s.role * 0.3, 1.0) * 0.09)
-		if s.act == Crowd.Act.STRIKE and floorf(village.time * SWINGS + swing - LANDS) > floorf(_drawn * SWINGS + swing - LANDS):
+		crowd.add("guard" if s.trade == "barracks" and s.role == 0 else ["man", "woman", "child"][s.role], Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, s.family * 7 + s.role * 3, fmod(village.time * SWINGS + swing, 1.0), 0.95 + fmod(s.family * 0.618 + s.role * 0.3, 1.0) * 0.09)
+		if s.act == A.STRIKE and s.ring != "" and floorf(village.time * SWINGS + swing - LANDS) > floorf(_drawn * SWINGS + swing - LANDS):
 			blows.append([s.ring, Vector3(s.pos.x, y + 1.0, s.pos.y)])
+	for b in beasts:
+		var stands := b.left > 0.0
+		crowd.add(b.kind, land.ground(b.pos), b.face, b.stride, (A.GRAZE if b.look % 3 else A.STAND) if stands else A.WALK, H.NOTHING, b.look)
 	_drawn = village.time

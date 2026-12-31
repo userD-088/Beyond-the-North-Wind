@@ -1,40 +1,82 @@
 class_name Showcase extends RefCounted
-## A finished village to look at, for the mood test.
+## A finished hillfort to look at, for the mood test.
 
-const PLAN := [["house", -14, -4, 3], ["house", -14, 9, 3], ["house", 14, -5, 1], ["house", 14, 8, 1], ["house", -4, -17, 0], ["house", 9, -19, 0], ["house", 0, 20, 2],
-	["store", -16, -17, 0], ["bakery", -25, 3, 3], ["smithy", 26, 1, 1], ["woodcutter", 25, 14, 1], ["hunter", -26, -8, 3], ["tower", 21, -20, 0], ["field", -18, 25, 0], ["pier", -6, -40, 0], ["landing", 8, -40, 0]]
+## What stands where: type, metres east and south of the fire, side the door looks to (0 south, 1 west, 2 north, 3 east).
+## Everything takes the nearest free ground. What others are built after comes first.
+const PLAN := [
+	# round the fire
+	["house", 19, -14, 0], ["pier", -14, -30, 0], ["landing", 9, -30, 0], ["field", -26, 64, 0], ["store", 32, -13, 0], ["sawpit", 60, 6, 1], ["carpenter", 37, 4, 1], ["claypit", -58, -20, 0], ["bakery", 31, 17, 1],
+	["greathall", -25, 3, 3], ["thing", 1, 19, 2], ["idol", -10, 18, 3], ["well", 9, 6, 0], ["clanhouse", 18, 0, 1], ["clanhouse", 18, 13, 1], ["clanhouse", -3, -14, 0], ["house", 8, -15, 0], ["house", -15, -16, 0],
+	["temple", -25, 24, 3], ["market", 30, -3, 1], ["brewery", 26, 31, 2], ["feasthall", 12, 34, 2], ["house", -1, 33, 2], ["house", -12, 32, 2], ["house", -40, 14, 3], ["house", -40, -7, 3], ["barracks", -27, -15, 0],
+	["smithy", 38, 11, 1], ["armourer", 38, 24, 1], ["weaver", -23, 37, 2], ["tailor", -34, 34, 2], ["potter", -41, 25, 3], ["herbalist", 6, 27, 2], ["bowyer", -41, 4, 3], ["house", 35, 32, 2],
+	# in front of the walls
+	["mill", 30, -30, 0], ["boatyard", 42, -30, 0], ["pier", -24, -30, 0], ["field", -12, 64, 0], ["field", 22, 64, 0], ["field", 36, 62, 0], ["garden", 9, 60, 0], ["orchard", -42, 60, 0], ["farmyard", 60, 48, 1], ["stable", 60, 34, 1],
+	["beekeeper", -66, 44, 3], ["hunter", -66, 20, 3], ["woodcutter", 62, -10, 1], ["woodcutter", 68, 20, 1], ["collier", 72, 6, 1], ["smokehouse", -34, -26, 0], ["gatherer", -60, 60, 3]]
+## The corners of the wall, in cells from the fire.
+const WALL: Array[Vector2i] = [Vector2i(-25, -8), Vector2i(-25, 16), Vector2i(-18, 22), Vector2i(18, 22), Vector2i(24, 16), Vector2i(24, -8), Vector2i(18, -12), Vector2i(-19, -12), Vector2i(-25, -8)]
 
 
 static func village(from_seed := 5) -> Village:
 	var v := Village.new(from_seed)
-	v.stock.wood = 9999
+	fill(v)
+	return v
+
+
+static func fill(v: Village) -> void:
+	var realm := v._realm
+	v._realm = null          # here nothing has to be learned first
+	for good: String in v.stock:
+		v.gain(good, 9999)
+	var middle := Land.cell(Village.FIRE)
+	_clear(v, Rect2i(middle - Vector2i(27, 16), Vector2i(54, 41)))
+	for gate: Array in [[Vector2i(-2, 22), 0], [Vector2i(2, -13), 2]]:
+		v.build("gate", middle + gate[0], gate[1])
+	for corner: Array in [[Vector2i(-26, -10), 3], [Vector2i(22, -11), 1], [Vector2i(-24, 18), 3], [Vector2i(20, 19), 1]]:
+		v.build("bastion", middle + corner[0], corner[1])
+	for i in WALL.size() - 1:
+		for c in Play.trail(middle + WALL[i], middle + WALL[i + 1]):
+			if v.why_not("rampart", c, 0) == "":
+				v.build("rampart", c)
 	for p: Array in PLAN:
-		var size := Village.size_of(p[0], p[3])
-		var c := Land.cell(Village.FIRE + Vector2(p[1], p[2])) - size / 2
-		var rot: int = p[3]
-		if Data.buildings[p[0]].get("shore", false):
-			var place := v.shore_place(p[0], Vector2(p[1], v.land.river_z(p[1]) + v.land.river_half(p[1])))
-			c = place[0]
-			rot = place[1]
-		for y in range(c.y - 1, c.y + size.y + 1):      # a lawn round every house
-			for x in range(c.x - 1, c.x + size.x + 1):
-				v.land.trees[y * Land.N + x] = Land.Plant.NONE
-		if not v.build(p[0], c, rot):
-			push_error("showcase: no room for %s: %s" % [p[0], v.why_not(p[0], c, rot)])
+		_put(v, p[0], Village.FIRE + Vector2(p[1], p[2]), p[3])
+	v.families = 6
 	for s in v.sites:
 		s.built = 1.0
-		if s.type == "house":
+		if s.has("fire"):
 			s.fire = 1.0
-		elif s.type == "field":
+		if s.has("stage"):
+			s.stage = Data.buildings[s.type].stages.size()
+		elif s.has("crop"):
 			s.sown = 0.0
 			s.ripe = 1.0
-		elif s.type != "landing" and s.type != "store" and s.type != "tower":
+		elif Data.buildings[s.type].has("work"):
 			s.staffed = true
-	v.families = 12
-	# a ring of stakes with a gate towards the river and one towards the fields
-	var middle := Land.cell(Village.FIRE)
-	for y in range(-15, 20):
-		for x in range(-17, 18):
-			if (absi(x) == 17 or y == -15 or y == 19) and absi(x) > 1 and v.why_not("fence", middle + Vector2i(x, y), 0) == "":
-				v.build("fence", middle + Vector2i(x, y))
-	return v
+			v.families += Village.crew(s)
+	for good: String in v.stock:
+		v.stock[good] = 40
+	v._realm = realm
+
+
+static func _clear(v: Village, a: Rect2i) -> void:
+	for y in range(a.position.y, a.end.y):
+		for x in range(a.position.x, a.end.x):
+			v.land.trees[y * Land.N + x] = Land.Plant.NONE
+
+
+static func _put(v: Village, type: String, at: Vector2, rot: int) -> void:
+	if Data.buildings[type].get("shore", false):
+		var place := v.shore_place(type, Vector2(at.x, v.land.river_z(at.x) + v.land.river_half(at.x)))
+		if not v.build(type, place[0], place[1]):
+			push_error("showcase: no room for %s: %s" % [type, v.why_not(type, place[0], place[1])])
+		return
+	var size := Village.size_of(type, rot)
+	var here := Land.cell(at) - size / 2
+	for r in 14:
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var c := here + Vector2i(x, y)
+				if maxi(absi(x), absi(y)) == r and v.why_not(type, c, rot) in ["", "why.forest"]:
+					_clear(v, Rect2i(c - Vector2i.ONE, size + Vector2i(2, 2)))      # a lawn round every house
+					v.build(type, c, rot)
+					return
+	push_error("showcase: no room for " + type)

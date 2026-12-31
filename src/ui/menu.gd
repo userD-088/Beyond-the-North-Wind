@@ -122,7 +122,7 @@ func _leave(then: Callable) -> void:
 func _sure() -> Control:
 	return Look.column([Look.note(tr("menu.sure_quit"), 420, 23),
 		_go("menu.save_and_go", func() -> void:
-			if play.save(_default_name()):
+			if play.save(default_name(play.realm)):
 				_then.call(), 420),
 		_go("menu.just_go", func() -> void: _then.call(), 420),
 		_go("menu.cancel", _to("main"), 420)], 12)
@@ -162,7 +162,7 @@ static func name_of(note: Dictionary) -> String:
 
 static func details_of(note: Dictionary) -> String:
 	var when := Time.get_datetime_dict_from_unix_time(int(note.when) + int(Time.get_time_zone_from_system().bias) * 60)
-	return "%s   %02d.%02d.  %02d:%02d   %s" % [Game.say("save.default", {"season": Game.tr("season.%d" % note.season), "families": note.families}), when.day, when.month, when.hour, when.minute, Game.tr("mode.cozy" if note.cozy else "mode.hard")]
+	return "%s, %s   %02d.%02d.  %02d:%02d   %s" % [Game.tr("age.%d" % note.age), Game.say("save.default", {"season": Game.tr("season.%d" % note.season), "year": note.year, "families": note.families}), when.day, when.month, when.hour, when.minute, Game.tr("mode.cozy" if note.cozy else "mode.hard")]
 
 
 ## All saves with one main action each; the second button deletes, but only when clicked twice.
@@ -194,13 +194,13 @@ func _load_page() -> Control:
 	return Look.column([Look.title(tr("menu.load"), 34), _list(func(note: Dictionary) -> void: _load(note.file)) if not _saves.is_empty() else Look.label(tr("save.none"), 20, Look.DIM), _back()], 16)
 
 
-func _default_name() -> String:
-	return Game.say("save.default", {"season": tr("season.%d" % play.village.season()), "families": play.village.families})
+static func default_name(realm: Realm) -> String:
+	return Game.say("save.default", {"season": Game.tr("season.%d" % realm.home().season()), "year": realm.year() + 1, "families": realm.families()})
 
 
 func _save() -> Control:
 	var name := LineEdit.new()
-	name.text = _default_name()
+	name.text = default_name(play.realm)
 	name.max_length = 60
 	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	name.select_all_on_focus = true
@@ -298,7 +298,7 @@ func _slider(key: String, low: float, high: float, at_once: bool) -> Control:
 func _controls() -> Control:
 	var both := HBoxContainer.new()
 	both.add_theme_constant_override("separation", 44)
-	for part: Array in [["ctl.village", ["wasd", "wheel", "qe", "home", "click", "turn", "shift", "space", "tab", "save"]], ["ctl.battle", ["select", "go", "line", "group", "fhr", "muster"]]]:
+	for part: Array in [["ctl.village", ["wasd", "wheel", "qe", "home", "click", "turn", "shift", "space", "tab", "pages", "save"]], ["ctl.battle", ["select", "go", "line", "group", "fhr", "muster"]]]:
 		var list := VBoxContainer.new()
 		list.add_theme_constant_override("separation", 9)
 		list.add_child(Look.label(tr(part[0]), 23, Look.HONEY, true))

@@ -110,13 +110,14 @@ func gallery() -> void:
 
 ## The valley at some minute of the year:  valley minute=9.8 x=0 z=8 dist=70 pitch=38 turn=0
 func valley() -> void:
-	var land := Land.new(int(opts.get("seed", "5")))
+	var land := Land.new(int(opts.get("seed", "5")), opts.get("ground", "river"))
 	var t := Time.get_ticks_msec()
 	add_child(Scenery.new(land))
 	print("scenery ", Time.get_ticks_msec() - t, " ms")
 	var light := Daylight.new()
 	add_child(light)
-	_houses(land)
+	if not opts.has("bare"):
+		_houses(land)
 	light.show_minute(float(opts.get("minute", "9.8")))
 	# several pictures in one go: views=x:z:dist:pitch:turn:minute;...
 	var i := 0
@@ -210,7 +211,11 @@ func village() -> void:
 	tests.free()
 
 
-## Renders the pictures for the buttons from the models of the game into assets/icons.
+## Things one looks at from the front; everything else is seen a little from above.
+const UPRIGHT := ["fish", "smoked", "fur", "hide", "clothes", "coat", "comb", "bow", "shield", "sword", "spear", "tools", "axe", "banner", "horn", "horse", "idea", "map", "loyalty", "fence", "family", "herbs", "candle"]
+
+
+## Renders the pictures for the buttons from the models of the game into assets/icons:  icons list=fish,bread part=0/4 w=480 h=480
 func icons() -> void:
 	get_viewport().transparent_bg = true
 	get_viewport().msaa_3d = Viewport.MSAA_8X
@@ -232,50 +237,74 @@ func icons() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	add_child(cam)
-	for name: String in ["house", "woodcutter", "pier", "field", "bakery", "hunter", "store", "landing", "smithy", "tower", "palisade", "wood", "fish", "rye", "bread", "fur", "iron", "spear", "loyalty", "axe", "ice", "family"]:
-		var m := put(Models.building("well" if name == "family" else name), "wood", Vector3.ZERO)
-		var second: Node3D = null
-		if name == "family":
-			m.queue_free()
+	var names: Array = Data.goods.keys() + Data.buildings.keys() + ["family", "loyalty", "axe", "ice", "idea", "horn", "map"]
+	if opts.has("list"):
+		names = opts.list.split(",")
+	var part: String = opts.get("part", "0/1")
+	for n in names.size():
+		if n % int(part.get_slice("/", 1)) != int(part.get_slice("/", 0)):
+			continue
+		var name: String = names[n]
+		var things: Array[Node3D] = []
+		var box := AABB(Vector3(-0.8, 0.0, -0.4), Vector3(1.6, 1.75, 0.8))
+		if name in ["family", "horse"]:
 			var crowd := Crowd.new()
 			add_child(crowd)
 			crowd.begin(0.0)
-			crowd.add("man", Vector3(-0.40, 0, 0), Vector2(0.25, 1), 0, 0, 0, 1)
-			crowd.add("woman", Vector3(0.36, 0, 0), Vector2(-0.25, 1), 0, 0, 0, 5)
-			crowd.add("child", Vector3(0.0, 0, 0.5), Vector2(0, 1), 0, 0, 0, 2)
+			if name == "horse":
+				crowd.add("horse", Vector3.ZERO, Vector2(1.0, 0.55), 0.3, Crowd.Act.WALK)
+				box = AABB(Vector3(-1.3, 0, -0.9), Vector3(2.6, 2.1, 1.8))
+			else:
+				crowd.add("man", Vector3(-0.40, 0, 0), Vector2(0.25, 1), 0, 0, 0, 1)
+				crowd.add("woman", Vector3(0.36, 0, 0), Vector2(-0.25, 1), 0, 0, 0, 5)
+				crowd.add("child", Vector3(0.0, 0, 0.5), Vector2(0, 1), 0, 0, 0, 2)
 			crowd.finish()
-			second = crowd
-		var box := m.mesh.get_aabb()
-		if name == "field":
-			var crop := put(Plants.small("rye"), "plant", Vector3.ZERO)
-			crop.visible = false
-			for i in 12 * 10:
-				var t := put(Plants.small("rye"), "plant", Vector3(-5.0 + (i % 12) * 0.9, 0, -4.0 + (i / 12) * 0.9), i * 1.3)
-				t.reparent(m)
-		elif name in ["pier", "landing"]:
-			box = AABB(Vector3(-2.4, -1.4, -4.6), Vector3(5.4, 5.0, 9.2))
+			things.append(crowd)
+		else:
+			var m := put(Models.rampart() if name == "rampart" else Models.building(name), "wood", Vector3.ZERO)
+			things.append(m)
+			box = m.mesh.get_aabb()
+			if name == "rampart":       # three stretches of it
+				for x: float in [-2.0, 2.0]:
+					things.append(put(m.mesh, "wood", Vector3(x, 0, 0)))
+				box = AABB(Vector3(-2.6, 0, -1), Vector3(5.2, 3.4, 2))
+			elif name in ["pier", "landing", "boatyard", "shipyard"]:      # without the posts under water
+				box = box.intersection(AABB(Vector3(-20, -1.4, -20), Vector3(40, 40, 40)))
+			elif name == "orchard":
+				var green := ShaderMaterial.new()
+				green.shader = preload("res://shaders/plant.gdshader")
+				things.append(World.fruit_trees(green))
+				add_child(things[-1])
+				box.size.y = 4.0
+			elif name in ["field", "garden"]:
+				for i in 120 if name == "field" else 40:
+					var p := Vector3(-5.0 + (i % 12) * 0.9, 0, -4.0 + (i / 12) * 0.9) if name == "field" else Vector3(-2.7 + (i % 8) * 0.65, 0.12, -2.0 + (i / 8) * 0.95)
+					things.append(put(Plants.small("rye" if name == "field" else "cabbage"), "plant", p, i * 1.3))
 		var look := box.get_center()
-		if name == "family":
-			look = Vector3(0, 1.0, 0)
-		var turn := deg_to_rad(28.0 if name not in ["fish", "fur", "loyalty", "spear", "palisade", "family", "axe"] else 6.0)
-		var pitch := deg_to_rad(27.0 if name not in ["fish", "fur", "loyalty", "spear", "palisade", "family", "axe"] else 8.0)
+		var front := name in UPRIGHT
+		var turn := deg_to_rad(6.0 if front else 28.0)
+		var pitch := deg_to_rad(8.0 if front else 27.0)
 		cam.position = look + Vector3(sin(turn) * cos(pitch), sin(pitch), cos(turn) * cos(pitch)) * 40.0
 		cam.look_at(look)
+		# as large as it goes: the corners of the box are farther out than the thing itself, so the picture is cut to size afterwards
 		var reach := 0.0
 		for i in 8:
 			var p := cam.global_transform.affine_inverse() * box.get_endpoint(i)
 			reach = maxf(reach, maxf(absf(p.x), absf(p.y)))
-		cam.size = reach * (1.82 if name not in ["fish", "fur", "loyalty", "spear", "wood", "bread", "iron", "rye", "axe", "ice"] else 2.0) if name != "family" else 2.35
+		cam.size = reach * 2.06
 		for i in 3:
 			await get_tree().process_frame
 		await RenderingServer.frame_post_draw
 		var image := get_viewport().get_texture().get_image()
 		image.convert(Image.FORMAT_RGBA8)
-		image.resize(192, 192, Image.INTERPOLATE_LANCZOS)
-		image.save_png("res://assets/icons/%s.png" % ("fence" if name == "palisade" else name))
-		m.queue_free()
-		if second:
-			second.queue_free()
+		var used := image.get_used_rect()
+		var side := maxi(used.size.x, used.size.y) + 6
+		var cut := Image.create(side, side, false, Image.FORMAT_RGBA8)
+		cut.blit_rect(image, used, (Vector2i(side, side) - used.size) / 2)
+		cut.resize(160, 160, Image.INTERPOLATE_LANCZOS)
+		cut.save_png("res://assets/icons/%s.png" % name)
+		for t in things:
+			t.queue_free()
 
 
 func _held(at: Vector2) -> InputEventMouseButton:
@@ -287,22 +316,27 @@ func _held(at: Vector2) -> InputEventMouseButton:
 	return e
 
 
-## The game with its surface:  game minute=12 do=tower|fence|chop|pick|muster|menu:settings lang=en
+## The game with its surface:  game minute=12 do=tower|fence|chop|pick:store|muster|menu:settings|page:learn lang=en
+## Either played by the test plan up to some minute, or a saved realm:  game load=file
 func game() -> void:
 	Game.settings.language = opts.get("lang", "de")
 	Game.settings.size = float(opts.get("size", "1"))
 	Game.settings.quality = opts.get("quality", "high")
 	Game.settings.cozy = opts.has("cozy")
 	Game.apply()
-	var v := Village.new(int(opts.get("seed", "5")))
-	v.cozy = opts.has("cozy")
+	var r := Realm.restore(FileAccess.open(opts.load, FileAccess.READ).get_var()) if opts.has("load") else Realm.begin(int(opts.get("seed", "5")), opts.has("cozy"))
+	if opts.has("town"):
+		r.visit_town(opts.town)
+	var v := r.place()
 	var tests: Node = load("res://tests/run.gd").new()
 	if float(opts.get("minute", "0")) > 0.0:
 		tests.play_year(v, 3, float(opts.minute) * 60.0)
 	elif opts.has("raid"):      # so many seconds into the attack
 		tests.play_year(v, 3, v.raid_at + float(opts.raid))
 	tests.free()
-	var p := Play.new(v)
+	if opts.has("clock"):      # shows a saved town at another minute of its year
+		v.time = v.year() * 1200.0 + float(opts.clock) * 60.0
+	var p := Play.new(r)
 	add_child(p)
 	for key: String in ["far", "turn", "tilt"]:
 		if opts.has(key):
@@ -329,6 +363,8 @@ func game() -> void:
 	elif what.begins_with("menu:"):
 		p.open_menu()
 		p.menu.open(what.get_slice(":", 1))
+	elif what.begins_with("page:"):
+		p.open_page(what.get_slice(":", 1))
 	get_viewport().warp_mouse(mouse)
 	if opts.has("drag"):       # drag=x1,y1 to mx,my on the screen, button still held
 		p._left = true
@@ -338,7 +374,7 @@ func game() -> void:
 		Input.parse_input_event(_held(p._left_from))
 	if opts.has("news"):
 		for key: String in opts.news.split(","):
-			p._on_said(key, {"n": 6, "side": "east", "furs": 8, "iron": 10, "left": 3}, Vector2.ZERO)
+			p._on_said(key, {"n": 6, "side": "east", "furs": 8, "iron": 10, "left": 3, "by": "people.avars", "what": "inv.bows", "law": "law.fair_day"}, Vector2.ZERO)
 	if opts.has("end"):
 		v.battle.disband()
 		v.battle.phase = ""
@@ -348,7 +384,10 @@ func game() -> void:
 			for h in v.sites:
 				if h.type == "house":
 					h.fire = 0.0
-		v._end(opts.end == "won")
+		if opts.end == "won":
+			p._show_ending(true)
+		else:
+			v._fall()
 	Engine.time_scale = float(opts.get("haste", "1"))
 	RenderingServer.render_loop_enabled = false     # waiting needs no pictures
 	await get_tree().create_timer(float(opts.get("wait", "1.0"))).timeout

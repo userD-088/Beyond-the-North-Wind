@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, realm_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -51,21 +51,33 @@ func spot(v: Village, type: String, from := Vector2(0, 8), rot := 0) -> Array:
 				var why := v.why_not(type, c, rot)
 				if why == "":
 					return [c, rot]
-				if why in ["why.wood", "why.season", "why.raid"]:
+				if why in ["why.goods", "why.season", "why.raid", "why.unknown", "why.salt", "why.one"]:
 					return []
 	return []
 
 
+## Where the most trees stand around it, within a walk of the fire.
+func wooded(v: Village, type: String) -> Vector2:
+	var most := 0
+	var best := Vector2(0, 8)
+	var far := 1 if v.year() == 0 else 2      # the forest draws back over the years
+	for y in range(-8, 27 * far, 3 * far):
+		for x in range(-33 * far, 34 * far, 3 * far):
+			var c := Land.cell(Village.FIRE) + Vector2i(x, y)
+			var trees := v.land.trees_near(c, Data.buildings[type].forest).size() if v.why_not(type, c, 0) in ["", "why.goods"] else 0
+			if trees > most:
+				most = trees
+				best = Land.centre(c)
+	return best
+
+
 func put(v: Village, type: String, from := Vector2(0, 8)) -> bool:
 	if Data.buildings[type].has("forest"):   # cutters and hunters want trees around them
-		var most := 0
-		for y in range(-8, 27, 3):
-			for x in range(-33, 34, 3):
-				var c := Land.cell(Village.FIRE) + Vector2i(x, y)
-				var trees := v.land.trees_near(c, Data.buildings[type].forest).size() if v.why_not(type, c, 0) == "" else 0
-				if trees > most:
-					most = trees
-					from = Land.centre(c)
+		from = wooded(v, type)
+	elif Data.buildings[type].has("near_water"):
+		from = Vector2(-20.0, v.land.river_z(-20.0) + v.land.river_half(-20.0) + 10.0)
+	elif Data.buildings[type].has("bog"):
+		from = v.land.lake + Vector2(0, 46)
 	var place := spot(v, type, from)
 	return not place.is_empty() and v.build(type, place[0], place[1])
 
@@ -73,6 +85,12 @@ func put(v: Village, type: String, from := Vector2(0, 8)) -> bool:
 func run(v: Village, seconds: float) -> void:
 	for i in int(seconds / STEP):
 		v.tick(STEP)
+
+
+## Something for the stores that nobody had to make.
+func give(v: Village, goods: Dictionary) -> void:
+	for good: String in goods:
+		v.gain(good, goods[good])
 
 
 ## Both languages say the same things with the same blanks, and every text the game asks for exists.
@@ -93,25 +111,76 @@ func texts_test() -> void:
 			if file.ends_with(".gd"):
 				code += FileAccess.get_file_as_string("res://%s/%s" % [folder, file])
 	var word := RegEx.create_from_string("\"([a-z_]+(?:\\.[a-z_0-9]+)+)\"")
-	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "line_hint": 1, "chop_hint": 1, "pull_hint": 1, "turn_hint": 1, "trees_near": 1}
-	for m in word.search_all(code):
+	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "chop_hint": 1, "pull_hint": 1, "turn_hint": 1, "trees_near": 1}
+	for m in word.search_all(RegEx.create_from_string("power\\(\"[^\"]*\"").sub(code, "", true)):
 		if de.keys().any(func(k: String) -> bool: return k.begins_with(m.get_string(1).get_slice(".", 0) + ".")):
 			wanted[m.get_string(1)] = 1
-	for type: String in Data.buildings:
-		wanted["b." + type] = 1
-		wanted["b.%s.d" % type] = 1
-	for good: String in Hud.GOODS:
-		wanted["good." + good] = 1
-		wanted["good.%s.d" % good] = 1
+	var want := func(key: String, ends: Array) -> void:
+		for end: String in ends:
+			wanted[key + end] = 1
+	for type: String in Data.buildings.keys() + ["hearth"]:
+		want.call("b." + type, ["", ".d"])
+	for good: String in Data.goods:
+		want.call("good." + good, ["", ".d"])
+		want.call("group." + Data.goods[good].group, [""])
+	for id: String in Data.inventions:
+		want.call("inv." + id, ["", ".d"])
+		want.call("branch." + Data.inventions[id].branch, [""])
+	for law: String in Data.laws:
+		want.call("law." + law, ["", ".d"])
+	for god: String in Data.gods:
+		want.call("god." + god, ["", ".of", ".d"])
+	for people: String in Data.peoples:
+		want.call("people." + people, ["", ".leader", ".d"])
+		if Data.peoples[people].has("asks"):
+			want.call("ask." + people, ["", ".d"])
+	for plot: String in Data.plots:
+		want.call("plot." + plot, ["", ".d"])
+		want.call("town." + plot, [""])
+	for place: String in Data.places:
+		want.call("place." + place, ["", ".d"])
+		want.call("news.found." + place, [""])
+		want.call("learn.place." + place, [""])
+	for kind: String in Data.units:
+		if Data.units[kind] is Dictionary:
+			want.call("war." + kind, [""])
+	for estate: String in Village.ESTATES:
+		want.call("estate." + estate, [""])
+	for need: String in Data.rules.needs:
+		want.call("mood.need." + need, [""])
+	for part: String in ["crowd", "places", "feast", "realm"]:
+		want.call("mood." + part, [""])
+	for tab: String in Hud.TABS:
+		want.call("tab." + tab, [""])
+	for page: String in Hud.PAGES:
+		want.call("page." + page, ["", ".d"])
+	for list: String in ["sell", "buy"]:
+		want.call("stores." + list, [".on", ".off"])
+	for page: String in ["goals", "learn", "thing", "talk"]:
+		want.call("page." + page, [".calls"])
+	for kind: String in ["settlers", "explorers", "caravan"]:
+		want.call("party." + kind, [""])
+	for way: String in ["ice", "land", "ship"]:
+		want.call("news", [".scouts." + way, ".alarm." + way])
+	var r := Realm.begin(1)
+	for step: Array in r.steps_to_age2() + r.goals():
+		want.call("goal." + step[0], ["", ".d"])
 	for i in 4:
-		wanted["season.%d" % i] = 1
-		wanted["season.%d.d" % i] = 1
+		want.call("season.%d" % i, ["", ".d"])
+		want.call("stage.%d" % i, [""])
+		want.call("year.feast.%d" % i, [""])
+		want.call("news", [".feast.%d" % i, ".dance.%d" % i])
+	for age: String in ["age.1", "age.2"]:
+		want.call(age, ["", ".d"])
+	want.call("age.2.tale", [""])
+	want.call("goals.title.1", [""])
+	want.call("goals.title.2", [""])
 	for m in RegEx.create_from_string("said\\.emit\\(\"(\\w*[a-z])\"").search_all(code):
 		wanted["news." + m.get_string(1)] = 1
 	var missing := wanted.keys().filter(func(k: String) -> bool: return not de.has(k))
 	check(missing.is_empty(), "every text the code names exists %s" % [missing])
 	# these are put together while playing; advice_test hears the ones about the village
-	var spare := de.keys().filter(func(k: String) -> bool: return not wanted.has(k) and k.get_slice(".", 0) not in ["quality", "set", "key", "do", "group", "note", "tool", "war", "side", "news", "advice", "chron", "bench", "b"])
+	var spare := de.keys().filter(func(k: String) -> bool: return not wanted.has(k) and k.get_slice(".", 0) not in ["quality", "set", "key", "do", "note", "tool", "side", "news", "advice", "chron", "bench"])
 	check(spare.is_empty(), "no text is left over %s" % [spare])
 	var letters := "".join(de.values() + en.values()).replace("\n", "")
 	var strange := range(letters.length()).filter(func(i: int) -> bool: return not Look.TEXT.has_char(letters.unicode_at(i))).map(func(i: int) -> String: return letters[i])
@@ -184,7 +253,7 @@ func land_test() -> void:
 
 
 ## Plays the plan from page 26 by a fixed list, the way a careful player would.
-func play_year(v: Village, cutters: int, until := 1200.0) -> void:
+func play_year(v: Village, cutters: int, until := 1199.5) -> void:
 	var list: Array[String] = []
 	for i in cutters:
 		list.append("woodcutter")
@@ -198,24 +267,26 @@ func play_year(v: Village, cutters: int, until := 1200.0) -> void:
 	ring.sort_custom(func(a: Vector2i, b: Vector2i) -> bool: return a.y < b.y)   # the river side first
 	var next := v.sites.size()
 	var led := false
+	var go: Callable = v.realm.tick if v.realm else v.tick
 	while v.over == "" and v.time < until:
-		v.tick(STEP)
+		go.call(STEP)
 		if int(v.time / STEP) % 10 != 0:
 			continue
-		if next < list.size():
-			if v.stock.wood >= int(Data.buildings[list[next]].cost) + (8 if v.season() == Village.WINTER else 0):
+		if next < list.size() and v.unlocked(list[next]):
+			var price := int(Data.buildings[list[next]].cost.wood)
+			if v.stock.wood >= price + (8 if v.season() == Village.WINTER else 0):
 				if put(v, list[next]):
 					next += 1
-				elif v.stock.wood >= int(Data.buildings[list[next]].cost):
+				elif v.stock.wood >= price:
 					print("      no room for ", list[next])
 					next += 1
-		elif v.tally.get("fence", 0) < 50 and v.stock.wood >= 20:
+		elif next >= list.size() and v.unlocked("fence") and v.tally.get("fence", 0) < 50 and v.stock.wood >= 20:
 			while not ring.is_empty() and not v.build("fence", ring.pop_front()):
 				pass
 		for type: String in ["woodcutter", "pier", "hunter", "field", "bakery", "smithy"]:
 			for s in v.sites:
 				if s.type == type and s.built >= 1.0:
-					if type == "field" and s.note in ["growing", "harvested", "winter", "too_late"] or type == "bakery" and s.note == "no_rye" or type == "smithy" and s.note == "no_iron" and v.season() == Village.WINTER:
+					if type == "field" and s.note in ["growing", "harvested", "winter", "too_late"] or type == "bakery" and s.note == "lack:rye" or type == "smithy" and s.note == "lack:iron" and v.season() == Village.WINTER:
 						v.staff(s, false)
 					elif not s.staffed:
 						v.staff(s, true)
@@ -228,76 +299,267 @@ func plan_test() -> void:
 	for cutters: int in [3, 2]:
 		if arg("cutters", cutters) != cutters:
 			continue
-		var v := Village.new(arg("seed", 5))
+		var r := Realm.begin(arg("seed", 5))
+		var v := r.home()
 		var news: Array[String] = []
-		v.said.connect(func(key: String, _args: Dictionary, _at: Vector2) -> void: news.append("%.1f %s" % [v.time / 60.0, key]))
+		var hear := func(key: String, _args: Dictionary, _at: Vector2) -> void: news.append("%.1f %s" % [v.time / 60.0, key])
+		v.said.connect(hear)
 		play_year(v, cutters, Village.season_start(Village.AUTUMN))
-		print("   %d cutters, autumn: %s" % [cutters, v.stock])
+		print("   %d cutters, autumn: %s" % [cutters, goods(v)])
 		play_year(v, cutters, Village.season_start(Village.WINTER))
 		var fence: int = v.tally.get("fence", 0)
-		print("   %d cutters, winter: %s, %d sites, %d m fence, %d families, spears made %d" % [cutters, v.stock, v.sites.size(), fence * 2, v.families, v.tally.get("spears", 0)])
+		print("   %d cutters, winter: %s, %d sites, %d m fence, %d families, spears made %d" % [cutters, goods(v), v.sites.size(), fence * 2, v.families, v.tally.get("spear", 0)])
 		play_year(v, cutters)
-		v.said.disconnect(v.said.get_connections()[0].callable)   # the lambda holds v, and v the lambda
+		v.said.disconnect(hear)   # the lambda holds v, and v the lambda
 		print("   ", ", ".join(news))
 		print("   end: %s, hearths %d, families %d, loyalty %.0f, %s" % [v.over, v.hearths_burning(), v.families, v.loyalty, v.tally])
 		if cutters == 3:
 			check(v.count("house") == 4 and v.has("smithy") and v.has("tower"), "three cutters: every building stands")
-			check(fence >= 40, "three cutters: the palisade stands by winter")
-			check(v.tally.get("spears", 0) >= 10, "three cutters: ten spears")
+			check(fence >= 35, "three cutters: most of the palisade stands by winter")
+			check(v.tally.get("spear", 0) >= 10, "three cutters: ten spears")
 			check(v.tally.get("lost", 0) == 0, "three cutters: nobody starves or freezes")
 		else:
 			check(fence < 25, "two cutters: the village is not finished by winter")
 
 
+## What lies in the stores, without the empty shelves.
+func goods(v: Village) -> String:
+	return ", ".join(v.stock.keys().filter(func(g: String) -> bool: return v.stock[g] > 0).map(func(g: String) -> String: return "%s %d" % [g, v.stock[g]]))
+
+
+## Which inventions somebody wants who follows the goals: first what the village needs, then what leads to the great hall.
+const PATH := ["tally_stick", "brewing", "wells", "herbs", "ropes", "tanning", "charcoal", "bloomery", "bows", "shields", "stars", "drying", "hook_plough", "elders", "horns", "seed_choice", "rampart", "owners_marks", "nails", "shingles", "guest_right", "pitch", "old_signs"]
+
+## Does what the elders say, nothing else. Every second of play is enough.
+func obey(v: Village, a: Dictionary) -> void:
+	var r := v.realm
+	match a.key:
+		"staff": v.staff(v.site(a.site), true)
+		"leave": v.staff(v.site(a.site), false)
+		"wait_wood", "wait_goods": pass
+		"no_trees":
+			if not v.move(v.site(a.site), Land.cell(wooded(v, "woodcutter")), 0):
+				v.demolish(v.site(a.site))
+		"chop":
+			var cells: Array[Vector2i] = []
+			for i in range(-10, 30):
+				var x := float(i * 2 * v.raid_from)
+				cells.append(Land.cell(Vector2(x, v.land.river_z(x) + v.land.river_half(x) - 5.0)))
+			v.order_chop(cells)
+		"muster": v.muster()
+		"line": v.battle.let_captain_lead()
+		"fence", "fence_gap", "rampart":
+			var middle := Land.cell(Village.FIRE)
+			for i in 23 * 2 + 29 * 2:
+				var c := Vector2i(i - 11, -14) if i < 23 else (Vector2i(11, i - 23 - 14) if i < 52 else (Vector2i(-11, i - 52 - 14) if i < 81 else Vector2i(i - 81 - 11, 14)))
+				if a.key == "rampart" and v.land.fences.has(middle + c) and not v.land.ramparts.has(middle + c):
+					v.pull_fence(middle + c)
+				if v.why_not(a.type, middle + c, 0) == "":
+					v.build(a.type, middle + c)
+					break
+		"learn":
+			var can := Advice.teachable(r)
+			can.sort_custom(func(x: String, y: String) -> bool: return (PATH.find(x) if x in PATH else 99) < (PATH.find(y) if y in PATH else 99))
+			r.learn(can[0])
+		"vote": r.propose(Advice.best_law(r))
+		"elect": r.elect()
+		"shore": r.explore("shore")
+		"settle": r.settle("river")
+		_:
+			if a.has("type"):
+				put(v, a.type)
+
+
 ## A newcomer who does nothing but what the elders say has to come through the winter.
 func advice_test() -> void:
-	for s in 3:
-		if arg("seed", s) != s:
-			continue
-		var v := Village.new(40 + s)
+	for s: int in [arg("seed", 0)] if arg("seed", -1) >= 0 else [0, 1, 2]:
+		var r := Realm.begin(40 + s)
+		var v := r.home()
 		var heard: Array[String] = []
 		var led := false
 		var texts := Data.read("lang/de.json")
 		var mute := {}
 		v.said.connect(func(key: String, _args: Dictionary, _at: Vector2) -> void: if not texts.has("news." + key): mute["news." + key] = 1)
-		while v.over == "":
-			v.tick(STEP)
+		while v.over == "" and v.time < 1199.5:
+			r.tick(STEP)
 			if int(v.time / STEP) % 20 != 0:
 				continue
 			var a := Advice.of(v)
-			for key: String in ["advice." + a.key] + v.sites.map(func(site: Dictionary) -> String: return "note." + site.note):
+			for key: String in ["advice." + a.key] + v.sites.map(func(site: Dictionary) -> String: return "note." + site.note.get_slice(":", 0)):
 				if not texts.has(key):
 					mute[key] = 1
 			if heard.is_empty() or heard[-1].get_slice(" ", 1) != a.key:
 				heard.append("%.1f %s" % [v.time / 60.0, a.key])
-			match a.key:
-				"staff": v.staff(v.site(a.site), true)
-				"leave": v.staff(v.site(a.site), false)
-				"wait_wood": pass
-				"chop":
-					var cells: Array[Vector2i] = []
-					for i in range(-10, 30):
-						var x := float(i * 2 * v.raid_from)
-						cells.append(Land.cell(Vector2(x, v.land.river_z(x) + v.land.river_half(x) - 5.0)))
-					v.order_chop(cells)
-				"muster": v.muster()
-				"line": v.battle.let_captain_lead()
-				"fence", "fence_gap":
-					var middle := Land.cell(Village.FIRE)
-					for i in 23 * 2 + 29 * 2:
-						var c := Vector2i(i - 11, -14) if i < 23 else (Vector2i(11, i - 23 - 14) if i < 52 else (Vector2i(-11, i - 52 - 14) if i < 81 else Vector2i(i - 81 - 11, 14)))
-						if v.why_not("fence", middle + c, 0) == "":
-							v.build("fence", middle + c)
-							break
-				_:
-					if a.has("type"):
-						put(v, a.type)
+			obey(v, a)
 			if v.battle.raiding() and not led and v.time > v.raid_at + 8.0:
 				led = true
 				v.battle.let_captain_lead()
 		print("   seed %d: %s" % [s, ", ".join(heard)])
 		check(mute.is_empty(), "everything said on the way has words %s" % [mute.keys()])
-		check(v.over == "won" and v.tally.get("lost", 0) == 0, "whoever follows the elders wins: %d hearths, %d families, raid %s, %s" % [v.hearths_burning(), v.families, v.done.get("raid_result", "-"), v.tally])
+		check(v.over == "" and v.tally.get("lost", 0) == 0, "whoever follows the elders sees the spring: %d hearths, %d families, raid %s, %s" % [v.hearths_burning(), v.families, v.done.get("raid_result", "-"), v.tally])
+
+
+## Every workshop makes what it promises once it has the goods, and everything that is needed can be made or bought somewhere.
+func chains_test() -> void:
+	var made := {}
+	var used := {}
+	for type: String in Data.buildings:
+		var def: Dictionary = Data.buildings[type]
+		for rec: Dictionary in def.get("recipes", []):
+			made.merge(rec.makes)
+			used.merge(rec.get("takes", {}))
+		made.merge(def.get("crops", {}))
+		used.merge(def.cost)
+		used.merge(def.get("eats", {}))
+		for stage: Dictionary in def.get("stages", []):
+			used.merge(stage)
+	for kind: String in Data.units.levy:
+		used.merge(Data.units[kind].get("takes", {}))
+	var bought := {}
+	for people: String in Data.peoples:
+		bought.merge(Data.peoples[people].sells)
+	check(used.keys().all(func(g: String) -> bool: return made.has(g) or bought.has(g)), "nothing is asked for that nobody makes or sells %s" % [used.keys().filter(func(g: String) -> bool: return not made.has(g) and not bought.has(g))])
+	check(Data.goods.keys().all(func(g: String) -> bool: return made.has(g) or bought.has(g)), "every good comes from somewhere %s" % [Data.goods.keys().filter(func(g: String) -> bool: return not made.has(g) and not bought.has(g))])
+	var silent := []
+	for type: String in Data.buildings:
+		var def: Dictionary = Data.buildings[type]
+		for i in def.get("recipes", []).size():
+			var plot: String = def.recipes[i].get("plot", "salt" if def.has("spring") else "home")
+			var v := Village.new(7, null, plot)
+			v.visit = {}
+			v.raid = {}
+			v.families = 12
+			for good: String in v.stock:
+				v.stock[good] = 100
+			if not put(v, type):
+				silent.append([type, "no room"])
+				continue
+			for good: String in v.stock:
+				v.stock[good] = 15
+			v.stock.wood = 50
+			var s := v.sites[0]
+			s.built = 1.0
+			s.pick = i
+			v.staff(s, true)
+			run(v, 330.0)
+			if not def.recipes[i].makes.keys().all(func(g: String) -> bool: return v.tally.get(g, 0) > 0):
+				silent.append([type, i, s.note])
+	check(silent.is_empty(), "every recipe of every workshop works %s" % [silent])
+
+
+## The decisions about the whole people, one after the other.
+func realm_test() -> void:
+	var r := Realm.begin(3)
+	var v := r.home()
+	r.tick(STEP)
+	check(not v.unlocked("fence") and v.why_not("fence", Land.cell(Vector2(30, 20)), 0) == "why.unknown", "nobody knows how to build a palisade yet")
+	for i in 3700:
+		r.tick(STEP)
+	check(r.known.has("palisade") and r.known.has("barter") and v.unlocked("fence"), "after six minutes the first two masters are done")
+	check(r.why_not_learn("horses") == "learn.age" and r.why_not_learn("shield_wall") == "learn.after" and r.learn("bows"), "some things have to wait, others can begin")
+	check(r.why_no_vote() == "vote.no_thing", "no assembly without a place for it")
+	give(v, {"wood": 40, "mead": 10, "honey": 30, "silver": 30, "feast": 6})
+	put(v, "thing")
+	put(v, "idol")
+	for s in v.sites:
+		s.built = 1.0
+	var passed := 0
+	for i in 40:
+		r.voted = -1
+		r.laws.clear()
+		passed += int(r.propose("fair_day", true))
+		v.stock.mead = 10
+	check(passed > 30, "a popular plan with mead for everyone passes nearly always (%d of 40)" % passed)
+	passed = 0
+	for i in 40:
+		r.voted = -1
+		passed += int(r.propose("arms_duty"))
+	check(passed < 10, "an unpopular one hardly ever (%d of 40)" % passed)
+	check(r.offer(v, "mokosch", "honey") and r.power("yield.field") > 0.0, "an offering brings favour, and favour a better harvest")
+	r.relations.finns = 0.0
+	check(r.give("finns", "silver") and r.relations.finns > 5.0 and not r.give("finns", "silver"), "one gift each season warms a neighbour")
+	r.relations.finns = 40.0
+	check(r.marry("finns") and r.calm("finns"), "a wedding binds two peoples")
+	# the demand of the Avars, and what follows from each answer
+	for how: String in ["pay", "refuse", "bargain"]:
+		var q := Realm.begin(8)
+		var w := q.home()
+		w.visit = {}
+		w.time = Village.season_start(4) + 11.4 * 60.0
+		w.done = {"ask.avars": false, "scouts": true, "due": 0}
+		w.raid = {}
+		give(w, {"fur": 20, "bread": 20})
+		q.tick(STEP)
+		check(q.demand.get("by", "") == "avars", "the Avars come for their dues in autumn")
+		check(q.answer(how), "one can %s" % how)
+		if how == "pay":
+			check(q.demand.is_empty() and q.calm("avars") and w.raid.is_empty(), "whoever pays is left alone this year")
+		elif how == "refuse":
+			check(q.demand.is_empty() and w.raid.get("way", "") == "ice", "whoever refuses will see them on the ice")
+		else:
+			check(not q.demand.is_empty() and not q.answer("bargain"), "one bargains only once")
+	# the second age, a new town, a battle in the field, and all of it in a save
+	r.known.merge({"bows": true, "tanning": true, "ropes": true, "wells": true, "herbs": true, "charcoal": true, "shields": true, "brewing": true, "elders": true})
+	v.families = 20
+	v.loyalty = 80.0
+	give(v, {"wood": 200, "bread": 100, "spear": 20, "shield": 10, "bow": 6})
+	check(r.can_elect() and r.elect() and r.age == 2 and r.masters.size() == 4, "the assembly elects a chief, and a fourth master comes")
+	check(r.settle("river") and v.families == 15, "five families leave with their embers")
+	for i in 3000:
+		r.tick(STEP)
+	check(r.towns.size() == 2 and r.towns[1].hearth > 0.0 and r.towns[1].families == 5, "and light a fire somewhere else")
+	r.demand = {"by": "khazars", "town": "home", "takes": {"fur": 99}, "until": r.now() + 100.0, "bargained": false}
+	give(v, {"spear": 20, "shield": 10, "bow": 6})
+	var arms: int = v.stock.spear
+	check(r.answer("field") and r.place() == r.field and r.field.battle.men().size() >= 20, "the men march out: %d" % (r.field.battle.men().size() if r.field else 0))
+	for i in 1200:
+		r.tick(STEP)
+	check(r.field.battle.raiding(), "the Khazars are there")
+	var bytes := var_to_bytes(r.save())
+	var copy := Realm.restore(bytes_to_var(bytes))
+	check(copy.save() == r.save(), "a loaded realm equals the saved one (%d kB)" % [bytes.size() / 1024])
+	r.field.battle.let_captain_lead()
+	for i in 4000:
+		if r.field.done.has("raid_result"):
+			break
+		r.tick(STEP)
+	check(r.field.done.has("raid_result"), "the battle ends: %s, %s" % [r.field.done.get("raid_result", "-"), r.field.tally])
+	r.leave_field()
+	check(r.place() == v and v.stock.spear <= arms, "and those who are left come home")
+
+
+## The elders lead a people through many years: how it grows and when it reaches the next age.
+func years_test() -> void:
+	var r := Realm.begin(arg("seed", 40))
+	var v := r.home()
+	var last := -1
+	var led := -1
+	var heard := {}
+	var until := arg("years", 6) * 1200.0
+	while v.over == "" and v.time < until:
+		r.tick(STEP)
+		if int(v.time / STEP) % 20 != 0:
+			continue
+		if not r.demand.is_empty():
+			r.answer("pay") if v.can_pay(r.demand.takes) else r.answer("refuse")
+		var a := Advice.of(v)
+		heard[a.key] = heard.get(a.key, 0) + 1
+		obey(v, a)
+		if v.battle.raiding() and led != v.year() and v.clock() > v.raid_at + 8.0:
+			led = v.year()
+			v.battle.let_captain_lead()
+		if arg("trace", 0) == v.year() + 1 and int(v.time / STEP) % 600 == 0:
+			print("      %.0f wood %d of %d, needs %d, %d families, free %d, advice %s, cutters %s" % [v.clock() / 60.0, v.stock.wood, v.room("wood"), v.firewood(), v.families, v.free_families(), a.key,
+				v.sites.filter(func(s: Dictionary) -> bool: return s.type == "woodcutter").map(func(s: Dictionary) -> String: return "%s%d%s" % ["+" if s.staffed else "-", v.land.trees_near(Land.cell(Village.middle(s)), 26).size(), s.note])])
+		if v.year() != last:
+			last = v.year()
+			print("   year %d: age %d, %d families, %d homes, loyalty %.0f, %d inventions, %d sites, %d fields, food %d, record %s" % [last + 1, r.age, v.families, v.homes(), v.loyalty, r.known.size(), v.sites.size(), v.count("field"), v.food(), v.record.get("raid", "")])
+			print("      ", goods(v))
+			print("      heard ", heard)
+			heard = {}
+	print("   end: ", v.sites.map(func(s: Dictionary) -> String: return s.type), " ", r.goals())
+	check(v.over == "", "the people live through %d years" % arg("years", 6))
+	check(r.age == 2, "and reach the second age")
 
 
 func save_test() -> void:
@@ -308,15 +570,15 @@ func save_test() -> void:
 	check(w.save() == v.save(), "a loaded game equals the saved one (%d kB)" % [bytes.size() / 1024])
 	check(w.battle.raiding(), "the battle is still on after loading")
 	play_year(w, 3)
-	check(w.over != "" and w.done.has("raid_result"), "and the year goes on to its end: %s, raid %s" % [w.over, w.done.get("raid_result", "-")])
+	check(w.over != "" or w.done.has("raid_result"), "and the year goes on to its end: %s, raid %s" % [w.over, w.done.get("raid_result", "-")])
 
 
 func cozy_test() -> void:
 	for s in 3:
-		var v := Village.new(20 + s)
-		v.cozy = true
+		var r := Realm.begin(20 + s, true)
+		var v := r.home()
 		play_year(v, 2)
-		check(v.over == "won" and v.families >= 5, "cosy year %d ends well: %d hearths, %d families, raid %s" % [s, v.hearths_burning(), v.families, v.done.get("raid_result", "-")])
+		check(v.over == "" and v.families >= 5, "cosy year %d ends well: %d hearths, %d families, raid %s" % [s, v.hearths_burning(), v.families, v.done.get("raid_result", "-")])
 
 
 func battle_test() -> void:
@@ -341,7 +603,7 @@ func battle_test() -> void:
 			wins += int(v.done.get("raid_result", "") == "won" and v.over == "")
 			secs += v.time - began
 			fire += under_fire
-			downs += Vector2(v.tally.get("spear", 0), v.tally.get("rider", 0))
+			downs += Vector2(v.tally.get("fallen", 0), v.tally.get("foes", 0))
 		print("   %-24s %3d %% won   (concept %d %%)   %.0f s, %.0f s under fire, %.1f men and %.1f riders fell" % [names[level], 100 * wins / rounds, expected[level], secs / rounds, fire / rounds, downs.x / rounds, downs.y / rounds])
 
 
@@ -357,7 +619,7 @@ func battle_trace() -> void:
 		if v.time - began >= next:
 			next += arg("every", 6)
 			print("\n%.0f s  phase %s  men %d (courage %.2f)  riders %d (courage %.2f)" % [v.time - began, v.battle.phase,
-				v.battle.alive("spear").size(), v.battle.courage("spear"), v.battle.alive("rider").size(), v.battle.courage("rider")])
+				v.battle.men().size(), v.battle.courage(false), v.battle.foes().size(), v.battle.courage(true)])
 			draw(v)
 	print("result ", v.done.get("raid_result", "-"), " ", v.tally)
 
@@ -384,7 +646,7 @@ func draw(v: Village) -> void:
 				glyph = "H"
 			for f in v.battle.fighters:
 				if Land.cell(f.pos) == c:
-					glyph = {"spear": "S", "rider": "R", "archer": "A"}[f.kind] if f.up() else "x"
+					glyph = {"spear": "S", "shield": "S", "guard": "G", "bow": "B", "horseman": "M", "archer": "A"}.get(f.kind, "R") if f.up() else "x"
 			row += glyph
 		print(row)
 
@@ -396,7 +658,7 @@ func battle_setup(s: int, level: int) -> Village:
 		if Land.centre(Vector2i(i % Land.N, i / Land.N)).distance_to(Village.FIRE) < 55.0:
 			v.land.trees[i] = Land.Plant.NONE
 	v.families = 8
-	v.stock = {"wood": 1000, "fish": 20, "bread": 20, "rye": 0, "fur": 0, "iron": 0, "spear": 10}
+	give(v, {"wood": 1000, "fish": 20, "spear": 10})
 	if level >= 2:
 		put(v, "tower", Vector2(4 * v.raid_from, -4))
 		v.sites[0].built = 1.0
@@ -409,7 +671,7 @@ func battle_setup(s: int, level: int) -> Village:
 		for y in range(-7, 7):
 			for x in range(-6, 7):
 				if (absi(x) == 6 or y == -7 or y == 6) and v.land.solid[(middle.y + y) * Land.N + middle.x + x] == 0:
-					v.land.set_fence(middle + Vector2i(x, y), int(Data.units.fence_blows))
+					v.land.set_fence(middle + Vector2i(x, y), int(Data.buildings.fence.blows))
 	# open water along the bank, so the riders have to go round it
 	if level >= 4:
 		for x in range(-20, 62, 2):

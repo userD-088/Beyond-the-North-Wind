@@ -1,0 +1,8 @@
+{
+	"perun":     {"gives": {"courage": 0.12, "strike": 0.1}},
+	"weles":     {"gives": {"yield.farmyard": 0.4, "yield.hunter": 0.2, "trade": 0.08}},
+	"mokosch":   {"gives": {"yield.field": 0.1, "yield.garden": 0.2, "yield.weaver": 0.3}},
+	"daschbog":  {"gives": {"ripen": 0.3, "harvest": 0.4}},
+	"stribog":   {"gives": {"march": 0.4, "trader_stays": 0.5, "yield.pier": 0.15}},
+	"swarog":    {"gives": {"yield.smithy": 0.3, "yield.bloomery": 0.3, "less_fire": 0.2}}
+}

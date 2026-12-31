@@ -1,16 +1,18 @@
 class_name Advice extends RefCounted
 ## What the elders say: always the one thing that matters most right now. New players learn the game from this.
 
-## {"key": text key without "advice.", "type": building to place, "site": workshop to staff or to leave}
+## {"key": text key without "advice.", "type": building to place, "site": workshop to staff or to leave, "page": page to open, "what": name that goes into the text}
 static func of(v: Village) -> Dictionary:
-	var minute := v.time / 60.0
+	var minute := v.clock() / 60.0
 	var season := v.season()
 	if v.battle.raiding():
 		return _in_battle(v)
 	if v.under_arms():
 		return _on_guard(v)
 	for s in v.sites:
-		if s.staffed and s.built >= 1.0 and s.note in ["no_trees", "harvested", "growing", "too_late", "winter"] and _wants_hands(v):
+		if s.type == "woodcutter" and s.note == "no_trees":
+			return {"key": "no_trees", "site": s.id}
+		if s.staffed and s.get("idle", 0.0) > 20.0 and _wants_hands(v):
 			return {"key": "leave", "site": s.id}
 	var idle := _unstaffed(v)
 	if idle >= 0 and v.free_families() > 0:
@@ -26,35 +28,130 @@ static func of(v: Village) -> Dictionary:
 		if p[0] == "field" and minute > 8.5 or p[0] == "landing" and minute > 9.4 or p[0] == "bakery" and season == Village.WINTER and v.stock.rye == 0 \
 				or p[0] == "hunter" and minute > 9.5 or p[0] == "smithy" and v.done.has("trader_left") and v.stock.iron == 0 or p[0] == "house" and v.homes() >= v.families and season >= Village.AUTUMN:
 			continue
-		return {"key": p[2], "type": p[0]} if v.stock.wood >= int(Data.buildings[p[0]].cost) else {"key": "wait_wood", "type": p[0]}
-	if not v.done.has("raid"):
-		if v.land.frozen and v.land.holes.is_empty() and v.chop.is_empty():
+		if not v.unlocked(p[0]):
+			continue
+		if v.can_pay(Village.price(p[0])):
+			return {"key": p[2], "type": p[0]}
+		return {"key": "learn", "page": "learn"} if _idle_master(v) else {"key": "wait_wood", "type": p[0]}
+	if not v.done.has("raid") and v.raid.has("way"):
+		if v.raid.way == "ice" and v.land.frozen and v.land.holes.is_empty() and v.chop.is_empty():
 			return {"key": "chop"}
-		if v.land.fences.size() < 20:
+		if v.land.fences.size() < 20 and v.unlocked("fence"):
 			return {"key": "fence", "type": "fence"}
 		if v.path_known() and v.battle.open_road():
 			return {"key": "fence_gap", "type": "fence"}
-		if v.time > v.raid_at - 50.0 and not v.has("tower"):
+		if v.clock() > v.raid_at - 50.0 and not v.has("tower"):
 			return {"key": "muster"}
-	if season == Village.WINTER and v.stock.wood < v.families * (20.0 - minute):
+	if season >= Village.AUTUMN and v.stock.wood < v.firewood():
 		return {"key": "firewood"}
+	if v.realm:
+		# the first winter needs all the wood there is, for the stakes and for the fires
+		var more := _beyond(v) if v.year() > 0 or v.done.has("raid") else ({"key": "learn", "page": "learn"} if _idle_master(v) else {})
+		if not more.is_empty():
+			return more
 	return {"key": "after_raid" if v.done.has("raid") else ("calm_winter" if season == Village.WINTER else "calm")}
 
 
+static func _idle_master(v: Village) -> bool:
+	return v.realm != null and "" in v.realm.masters and not teachable(v.realm).is_empty()
+
+
+## Everything a master could work on right now.
+static func teachable(r: Realm) -> Array:
+	return Data.inventions.keys().filter(func(id: String) -> bool: return r.why_not_learn(id) == "" and r.master_on(id) < 0)
+
+
+## The law most likely to pass, "" if none would.
+static func best_law(r: Realm) -> String:
+	var best := ""
+	var most := 0.55
+	for law: String in Data.laws:
+		if int(Data.laws[law].age) <= r.age and not r.laws.has(law) and r.yes_share(law) > most:
+			most = r.yes_share(law)
+			best = law
+	return best
+
+
+## What the town will harvest and catch in a year from what stands there, in portions.
+static func larder(v: Village) -> float:
+	var sum := 0.0
+	for s in v.sites:
+		if s.built < 1.0:
+			continue
+		match s.type:
+			"pier": sum += 48.0 * v.skill("pier")
+			"field": sum += 80.0 * s.soil * v.skill("field") * float(s.crop != "flax")
+			"garden": sum += 50.0 * v.skill("garden")
+			"gatherer": sum += 28.0
+			"hunter": sum += 14.0
+			"farmyard": sum += 36.0 * v.skill("farmyard")
+			"orchard": sum += 60.0
+	return sum
+
+
+## The workshops in the order in which each one finds what it needs.
+const CHAIN := ["sawpit", "store", "beekeeper", "idol", "weaver", "tailor", "gatherer", "claypit", "potter", "garden", "brewery", "farmyard", "smokehouse", "herbalist", "feasthall", "well", "carpenter", "tanner",
+	"bowyer", "mill", "collier", "bogpit", "bloomery", "orchard", "bath", "carver", "chandler", "market", "boatyard", "furrier", "cooper", "cartwright", "tarkiln", "ropewalk", "barracks", "stable", "armourer", "goldsmith", "temple", "clanhouse"]
+
+## Once the first plan is fulfilled: more people, more kinds of goods, and the steps to the next age.
+static func _beyond(v: Village) -> Dictionary:
+	var r := v.realm
+	var season := v.season()
+	if r.can_elect():
+		return {"key": "elect", "page": "goals"}
+	if _idle_master(v):
+		return {"key": "learn", "page": "learn"}
+	if v.homes() <= v.families + 2 and v.clock() < Village.season_start(Village.AUTUMN):
+		return _wish(v, "clanhouse" if v.unlocked("clanhouse") and v.can_pay(Village.price("clanhouse")) else "house", "house_more")
+	if larder(v) < v.families * 23.0 * (1.0 - v.power("less_food")) and v.families > 6:
+		if season <= Village.SUMMER and v.clock() < 480.0 and _planned_count(v, "field") <= _planned_count(v, "pier"):
+			return _wish(v, "field", "more_food")
+		return _wish(v, "pier", "more_food")
+	if _planned_count(v, "woodcutter") < 3 + v.families / 8:
+		return _wish(v, "woodcutter", "more_wood")
+	if _planned_count(v, "thing") == 0:
+		return _wish(v, "thing", "thing")
+	if r.why_no_vote() == "" and r.laws.size() < r.law_slots() and best_law(r) != "":
+		return {"key": "vote", "page": "thing"}
+	if r.age >= 2 and v == r.home():
+		if r.known.has("rampart") and v.land.ramparts.size() < 20 and v.stock.wood > 60:
+			return {"key": "rampart", "type": "rampart"}
+		if r.why_not_explore("shore") == "":
+			return {"key": "shore", "page": "realm"}
+		if r.towns.size() == 1 and r.why_not_found("river") == "":
+			return {"key": "settle", "page": "realm"}
+		if v.unlocked("greathall") and _planned_count(v, "greathall") == 0:
+			return {"key": "greathall", "type": "greathall"}
+	if v.free_families() > 0:
+		var first := ""
+		for t: String in CHAIN:
+			if v.unlocked(t) and _planned_count(v, t) == 0 and not (Data.buildings[t].has("crops") and season >= Village.AUTUMN):
+				if v.can_pay(Village.price(t)) and v.stock.wood - int(Village.price(t).get("wood", 0)) >= (v.families * 5 if season >= Village.AUTUMN else 10):
+					return {"key": "chain", "type": t}
+				first = t if first == "" else first
+		if first != "" and season < Village.WINTER:
+			return {"key": "wait_goods", "type": first}
+	return {}
+
+
+static func _wish(v: Village, type: String, key: String) -> Dictionary:
+	return {"key": key, "type": type} if v.can_pay(Village.price(type)) else {"key": "wait_goods", "type": type}
+
+
 static func _in_battle(v: Village) -> Dictionary:
-	if v.battle.alive("spear").is_empty():
+	if v.battle.men().is_empty():
 		return {"key": "no_spears"} if v.battle.alive("archer").is_empty() else {"key": "archers_only"}
 	if v.battle.rally > 0.0:
 		return {"key": "fleeing"}
 	if v.battle.phase in ["flee", "leave"]:
 		return {"key": "driven_off"}
-	if v.battle.alive("spear").any(func(f: Battle.Fighter) -> bool: return f.order == Battle.Order.HOLD):
+	if v.battle.men().any(func(f: Battle.Fighter) -> bool: return f.order == Battle.Order.HOLD):
 		return {"key": "holding"}
 	return {"key": "hold"}
 
 
 static func _on_guard(v: Village) -> Dictionary:
-	if v.battle.alive("spear").any(func(f: Battle.Fighter) -> bool: return f.brace or f.order == Battle.Order.HOLD):
+	if v.battle.men().any(func(f: Battle.Fighter) -> bool: return f.brace or f.order == Battle.Order.HOLD):
 		return {"key": "ready"}
 	return {"key": "line"}
 
@@ -73,22 +170,24 @@ static func _wants_hands(v: Village) -> bool:
 
 ## The workshop that would gain most from a free family, -1 if none does.
 static func _unstaffed(v: Village) -> int:
-	for type: String in ["pier", "woodcutter", "field", "smithy", "bakery", "hunter"]:
-		for s in v.sites:
-			if s.type != type or s.staffed or s.built < 1.0:
-				continue
-			match type:
-				"field":
-					if s.sown >= 0.0 and v.season() < Village.AUTUMN or v.season() == Village.WINTER or s.sown < 0.0 and v.season() == Village.AUTUMN:
-						continue
-				"smithy":
-					if v.stock.iron == 0:
-						continue
-				"bakery":
-					if v.stock.rye == 0:
-						continue
-				"hunter":
-					if v.done.has("trader_here"):
-						continue
-			return s.id
-	return -1
+	var first := ["greathall", "pier", "woodcutter", "field", "garden", "orchard", "smithy", "bakery", "hunter"]
+	var idle := v.sites.filter(func(s: Dictionary) -> bool: return not s.staffed and not s.waiting and Data.buildings[s.type].get("work", false) and (s.built >= 1.0 or s.has("stage")) and _useful(v, s))
+	idle.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return first.find(a.type) >= 0 and (first.find(b.type) < 0 or first.find(a.type) < first.find(b.type)))
+	return idle[0].id if not idle.is_empty() and Village.crew(idle[0]) <= maxi(v.free_families(), 1) else -1
+
+
+## Would somebody here have something to do?
+static func _useful(v: Village, s: Dictionary) -> bool:
+	var def: Dictionary = Data.buildings[s.type]
+	var season := v.season()
+	if s.has("stage"):
+		return s.stage < def.stages.size() and (s.paid or v.can_pay(def.stages[s.stage]))
+	if s.has("crop"):
+		return season == Village.AUTUMN and s.sown >= 0.0 or season < Village.AUTUMN and s.sown < 0.0
+	if def.has("seasons") and float(def.seasons[season]) <= 0.0 or s.type == "hunter" and v.year() == 0 and v.done.has("trader_here"):
+		return false
+	if not def.has("recipes") or def.recipes.is_empty():
+		return true
+	if def.has("spares") and v.stock.wood < v.firewood():
+		return false
+	return def.recipes.any(func(r: Dictionary) -> bool: return v.can_use(r) and v.can_pay(r.get("takes", {}), 2.0) and r.makes.keys().any(func(g: String) -> bool: return v.stock[g] < v.room(g)))

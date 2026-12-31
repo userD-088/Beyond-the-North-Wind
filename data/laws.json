@@ -1,0 +1,15 @@
+{
+	"harvest_peace":  {"age": 1, "votes": {"farm": 2, "craft": 0, "war": -2, "trade": 1}, "gives": {"yield.field": 0.15, "yield.garden": 0.15, "mood.farm": 5, "mood.war": -6}},
+	"long_days":      {"age": 1, "votes": {"farm": -1, "craft": -1, "war": 1, "trade": 1}, "gives": {"yield.all": 0.12, "mood": -6}},
+	"store_duty":     {"age": 1, "votes": {"farm": 0, "craft": 0, "war": 1, "trade": -1}, "gives": {"less_food": 0.1, "room": 0.2, "mood": -3}},
+	"open_doors":     {"age": 1, "votes": {"farm": -1, "craft": 1, "war": 0, "trade": 2}, "gives": {"growth": 3, "mood.farm": -4}},
+	"watch_duty":     {"age": 1, "votes": {"farm": -1, "craft": 0, "war": 2, "trade": 1}, "gives": {"warning": 30, "courage": 0.1, "yield.all": -0.04}},
+	"arms_duty":      {"age": 1, "votes": {"farm": -2, "craft": -1, "war": 2, "trade": 0}, "gives": {"levy": 1, "mood.farm": -6}},
+	"holy_woods":     {"age": 1, "votes": {"farm": 1, "craft": -1, "war": 0, "trade": 0}, "gives": {"regrow": 1, "yield.woodcutter": -0.15, "mood": 3}},
+	"fair_day":       {"age": 1, "votes": {"farm": 1, "craft": 1, "war": 0, "trade": 2}, "gives": {"trader_stays": 0.5, "trade": 0.1}},
+	"low_dues":       {"age": 1, "votes": {"farm": 2, "craft": 1, "war": -1, "trade": 0}, "gives": {"mood.farm": 8, "mood.craft": 4, "room": -0.15}},
+	"master_days":    {"age": 1, "votes": {"farm": 0, "craft": 2, "war": 0, "trade": 0}, "gives": {"learning": 0.25, "yield.all": -0.04}},
+	"great_duty":     {"age": 2, "votes": {"farm": -2, "craft": 1, "war": 1, "trade": 0}, "gives": {"great": 0.6, "mood.farm": -8}},
+	"spoils":         {"age": 2, "votes": {"farm": 0, "craft": 0, "war": 2, "trade": -1}, "gives": {"loot": 0.5, "mood.war": 8}},
+	"river_toll":     {"age": 2, "votes": {"farm": 1, "craft": 0, "war": 1, "trade": -2}, "gives": {"toll": 3, "mood.trade": -8, "trader_stays": -0.2}}
+}

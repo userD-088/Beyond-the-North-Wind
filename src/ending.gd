@@ -1,5 +1,5 @@
 class_name Ending extends CanvasLayer
-## The last page: the river breaks up at sunrise, or wolves run through the lanes.
+## The first winter is over: the river breaks up at sunrise. Or the last page of all: wolves run through the lanes.
 
 var play: Play
 var won := false
@@ -97,8 +97,12 @@ func _chronicle() -> void:
 	var box := Look.column([Look.title(tr("chron.title"), 24)], 9)
 	for line in lines(play.village):
 		box.add_child(Look.note(line, 520, 20))
-	var buttons: Array[Control] = [Look.button(tr("end.again"), Game.new_game)]
+	var buttons: Array[Control] = []
 	var saves := Game.list_saves()
+	if won:
+		buttons.append(Look.button(tr("end.go_on"), _go_on))
+	else:
+		buttons.append(Look.button(tr("end.again"), Game.new_game))
 	if not won and not saves.is_empty():
 		buttons.append(Look.button(tr("end.reload"), func() -> void:
 			var v := Game.load_game(saves[0].file)
@@ -115,26 +119,53 @@ func _chronicle() -> void:
 	create_tween().tween_property(panel, "modulate:a", 1.0, 1.2)
 
 
-## The year in a few sentences, only what really happened.
+## The second spring begins where the first year ended.
+func _go_on() -> void:
+	play.world.show_at = -1.0
+	play.eye.free = true
+	play.eye.tilt = 0.0
+	play.eye.go(Village.FIRE, 58.0)
+	play.paused = false
+	play.hud.show()
+	play.hud.refresh()
+	Sound.ui("click")
+	queue_free()
+
+
+## A year in a few sentences, only what really happened: the last one, or this one if the town did not live through it.
 static func lines(v: Village) -> Array[String]:
-	var t := v.tally
-	var facts := {"n": v.families, "metres": t.get("fence", 0) * 2}
-	for key: String in ["lost", "trees", "fish", "bread", "iron", "spears", "rider", "spear"]:
+	var lived := v.over == ""
+	var t: Dictionary = v.record if lived else v.tally
+	var facts := {"n": v.families, "metres": t.get("fence", 0) * 2, "made": 0, "by": Game.tr("people." + str(t.get("by", v.raid.get("by", "avars")))), "food": 0}
+	for key: String in ["lost", "trees", "iron", "spear", "foes", "fallen", "sold", "bought", "feasts"]:
 		facts[key] = t.get(key, 0)
-	var list: Array[String] = ["families" if v.over == "won" else "nobody"]
+	var best := ""
+	for good: String in Data.goods:
+		if Data.goods[good].has("eat"):
+			facts.food += t.get(good, 0)
+		elif good not in ["wood", "spear"] and t.get(good, 0) > t.get(best, 0):
+			best = good
+	var list: Array[String] = ["families" if lived else "nobody"]
 	if facts.lost > 0:
 		list.append("lost")
 	list.append("trees")
-	if facts.fish + facts.bread > 0:
+	if facts.food > 0:
 		list.append("food")
-	if facts.iron > 0 and facts.spears > 0:
+	if best != "":
+		facts.best = t[best]
+		facts.good = Game.tr("good." + best)
+		list.append("best")
+	if facts.spear > 0:
 		list.append("iron")
 	if facts.metres >= 40:
 		list.append("fence")
-	if v.done.has("raid_result"):
-		list.append("raid_" + str(v.done.raid_result))
-		list.append("fallen" if facts.spear > 0 else "unhurt")
-	if v.over == "won":
+	if facts.feasts > 0:
+		list.append("feasts")
+	var raid: String = t.get("raid", "") if lived else str(v.done.get("raid_result", ""))
+	if raid != "":
+		list.append("raid_" + raid)
+		list.append("fallen" if facts.fallen > 0 else "unhurt")
+	if lived:
 		list.append("last")
 	list.assign(list.map(func(key: String) -> String: return Game.say("chron." + key, facts)))
 	return list

@@ -21,7 +21,7 @@ func _draw() -> void:
 	if not visible or play.village.battle.fighters.is_empty():
 		return
 	for b in play.bands():
-		if b.men.is_empty() or b.kind == "rider" and not play.village.done.has("seen"):
+		if b.men.is_empty() or Data.units[b.kind].has("foe") and not play.village.done.has("seen"):
 			continue
 		var middle := Vector2.ZERO
 		for f: Battle.Fighter in b.men:
@@ -37,8 +37,9 @@ func _draw() -> void:
 func _banner(p: Vector2, b: Dictionary) -> void:
 	const W := 46.0
 	const H := 50.0
-	var chosen: bool = b.kind != "rider" and b.men.any(func(f: Battle.Fighter) -> bool: return f in play.selected)
-	var cloth: Color = Look.OXBLOOD if b.kind == "rider" else Color(0.13, 0.42, 0.42)
+	var foe: bool = Data.units[b.kind].has("foe")
+	var chosen: bool = not foe and b.men.any(func(f: Battle.Fighter) -> bool: return f in play.selected)
+	var cloth: Color = Look.OXBLOOD if foe else Color(0.13, 0.42, 0.42)
 	p -= Vector2(W * 0.5, H + 14.0)
 	draw_line(p + Vector2(W * 0.5, -5), p + Vector2(W * 0.5, H + 20), Color(0.32, 0.20, 0.11), 3.0)
 	draw_line(p + Vector2(-4, 0), p + Vector2(W + 4, 0), Look.HONEY, 3.0)

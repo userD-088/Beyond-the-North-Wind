@@ -1,5 +1,5 @@
 class_name Play extends Node3D
-## One running year: the village, the picture of it, the player's hand and the surface.
+## One place of the realm while it is on the screen: the picture of it, the player's hand and the surface.
 
 enum Tool { NONE, BUILD, PULL, CHOP }
 
@@ -7,18 +7,20 @@ const STEP := 0.1
 const HEIGHTS := {"house": 7.5, "tower": 12.0, "field": 1.2, "landing": 3.0, "pier": 3.5}   # how tall buildings are for the mouse
 const FIRE_SITE := {"id": -1, "type": "hearth"}
 
-var village: Village
+var realm: Realm
+var village: Village                       # the town or the battlefield that is shown
 var world: World
 var eye: Eye
 var marks: Marks
 var hud: Hud
-var menu: Menu                             # the open page, or null
+var menu: Control                          # the open menu or page, or null
 
 var speed := 1.0
 var paused := false
 var tool := Tool.NONE
 var type := ""                             # what is being built
 var rot := 0
+var moving := {}                           # the hut that is being put up somewhere else
 var chosen := {}                           # the building whose panel is open
 var selected: Array[Battle.Fighter] = []
 var groups := {}                           # number -> {"ids": fighter ids, "size": heads when it was stored}
@@ -42,8 +44,9 @@ var _last_number := [-1, 0]
 var _hovered := {}
 
 
-func _init(v: Village) -> void:
-	village = v
+func _init(r: Realm) -> void:
+	realm = r
+	village = r.place()
 
 
 func _ready() -> void:
@@ -59,11 +62,22 @@ func _ready() -> void:
 	add_child(hud)
 	saved_at = village.time
 	village.said.connect(_on_said)
+	realm.said.connect(_on_said)
 	village.season_began.connect(func(i: int) -> void:
 		_autosave = i
-		hud.card("season.%d" % i, "season.%d.d" % i))
-	village.ended.connect(_on_ended)
+		if i > 0:
+			hud.card("season.%d" % i, "season.%d.d" % i))
+	village.year_ended.connect(_on_year)
+	realm.ended.connect(_on_ended)
+	realm.place_changed.connect(func() -> void: Game.start.call_deferred(realm))
+	realm.asked.connect(func() -> void: hud.ask())
+	realm.age_began.connect(func(_index: int) -> void: open_page("age"))
 	village.site_gone.connect(func(s: Dictionary) -> void: if chosen.get("id", -9) == s.id: pick({}))
+	if village.camp:
+		eye.go(Village.FIRE, 70.0)
+		hud.card.call_deferred("field.begin", "field.begin.d", {"by": "people." + village.raid.get("by", "avars")})
+	if not realm.demand.is_empty():
+		hud.ask.call_deferred()
 	if village.time == 0.0:
 		_autosave = 0
 		eye.far = 95.0
@@ -81,7 +95,7 @@ func _process(dt: float) -> void:
 		_rest += live
 		while _rest >= STEP and village.over == "":
 			_rest -= STEP
-			village.tick(STEP)
+			realm.tick(STEP)
 	if _autosave >= 0:
 		autosave("auto%d" % _autosave)
 		_autosave = -1
@@ -99,12 +113,12 @@ func _process(dt: float) -> void:
 # --- saving ------------------------------------------------------------------
 
 func autosave(mark: String) -> void:
-	if village.over == "" and Game.save_game("", village, mark):
+	if village.over == "" and Game.save_game("", realm, mark):
 		saved_at = village.time
 
 
 func save(title: String) -> bool:
-	var fine := Game.save_game(title, village)
+	var fine := Game.save_game(title, realm)
 	if fine:
 		saved_at = village.time
 	hud.tell("save.done" if fine else "save.failed", {}, Vector2.INF, fine)
@@ -131,11 +145,22 @@ func set_speed(x: float) -> void:
 
 
 func open_menu() -> void:
-	if menu == null:
-		drop_tool()
-		menu = Menu.new(self)
-		hud.add_child(menu)
-		eye.free = false
+	_show_menu(Menu.new(self))
+
+
+## One of the large pages about the whole people: inventions, assembly, neighbours, realm, stores.
+func open_page(what: String) -> void:
+	_show_menu(Pages.new(self, what))
+
+
+func _show_menu(what: Control) -> void:
+	if menu:
+		menu.queue_free()
+		menu = null
+	drop_tool()
+	menu = what
+	hud.add_child(menu)
+	eye.free = false
 
 
 func close_menu() -> void:
@@ -152,13 +177,18 @@ func take_building(what: String) -> void:
 	selected.clear()
 	tool = Tool.BUILD
 	type = what
-	if what != "fence":
+	if not Village.is_wall(what):
 		_ghost = MeshInstance3D.new()
 		_ghost.mesh = Models.building(what)
 		_ghost.material_override = world.wood
 		_ghost.material_overlay = _tint
 		_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		add_child(_ghost)
+
+
+func move_building(s: Dictionary) -> void:
+	take_building(s.type)
+	moving = s
 
 
 func take_tool(what: Tool) -> void:
@@ -171,6 +201,7 @@ func take_tool(what: Tool) -> void:
 func drop_tool() -> void:
 	tool = Tool.NONE
 	type = ""
+	moving = {}
 	_left = false
 	_hovered = {}
 	if _ghost:
@@ -223,7 +254,8 @@ func _key(e: InputEventKey) -> void:
 			else:
 				retreat()
 		KEY_G: muster() if not village.under_arms() else dismiss()
-		KEY_F5: save(Game.say("save.default", {"season": tr("season.%d" % village.season()), "families": village.families}))
+		KEY_F5: save(Menu.default_name(realm))
+		KEY_F1, KEY_F2, KEY_F3, KEY_F4: open_page(["learn", "thing", "talk", "realm"][e.keycode - KEY_F1])
 		KEY_F9:
 			var list := Game.list_saves()
 			if not list.is_empty():
@@ -253,7 +285,7 @@ func _button(e: InputEventMouseButton) -> void:
 				_left = true
 				_left_from = e.position
 				_left_ground = eye.ground_at(e.position)
-				if e.double_click and tool == Tool.NONE and _fighter_at(e.position, "spear"):
+				if e.double_click and tool == Tool.NONE and _fighter_at(e.position, false):
 					select_all()
 					_left = false
 			elif _left:
@@ -275,11 +307,17 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 	var at := eye.ground_at(mouse)
 	match tool:
 		Tool.BUILD:
-			if type == "fence":
+			if Village.is_wall(type):
 				var laid := 0
 				for c in _planned_fence(at):
-					laid += int(village.build("fence", c))
+					laid += int(village.build(type, c))
 				Sound.ui("build" if laid else "no")
+			elif not moving.is_empty():
+				if village.move.callv([moving] + _place_for(at)):
+					Sound.ui("build")
+					drop_tool()
+				else:
+					Sound.ui("no")
 			elif village.build.callv([type] + _place_for(at)):
 				Sound.ui("build")
 				if not more:
@@ -300,7 +338,7 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 				Sound.ui("build")
 		Tool.NONE:
 			if boxing:
-				selected = village.battle.alive("spear").filter(func(f: Battle.Fighter) -> bool: return box.has_point(_on_screen(f)))
+				selected = village.battle.men().filter(func(f: Battle.Fighter) -> bool: return box.has_point(_on_screen(f)))
 				if not selected.is_empty():
 					pick({})
 			else:
@@ -309,7 +347,7 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 
 
 func _click(mouse: Vector2) -> void:
-	var f := _fighter_at(mouse, "spear")
+	var f := _fighter_at(mouse, false)
 	if f:
 		selected = _band_of(f)
 		pick({})
@@ -327,11 +365,11 @@ func _right_up(mouse: Vector2) -> void:
 	if selected.is_empty():
 		return
 	var at := eye.ground_at(mouse)
-	var foe := _fighter_at(mouse, "rider")
+	var foe := _fighter_at(mouse, true)
 	if _right_from.distance_to(mouse) > 14.0:
 		var look := (at - _right_ground).normalized().orthogonal()
 		in_line = true
-		village.battle.order_move(selected, Battle.line(_right_ground, at, selected.size()), look, true)
+		village.battle.order_line(selected, _right_ground, at, look)
 	elif foe:
 		village.battle.order_attack(selected, foe)
 	else:
@@ -346,10 +384,10 @@ func _on_screen(f: Battle.Fighter) -> Vector2:
 	return Vector2.INF if eye.camera.is_position_behind(p) else eye.camera.unproject_position(p)
 
 
-func _fighter_at(mouse: Vector2, kind: String) -> Battle.Fighter:
+func _fighter_at(mouse: Vector2, theirs: bool) -> Battle.Fighter:
 	var best: Battle.Fighter = null
 	var near := clampf(1400.0 / eye.far, 16.0, 60.0)
-	for f in village.battle.alive(kind):
+	for f in village.battle.foes() if theirs else village.battle.men():
 		var d := _on_screen(f).distance_to(mouse)
 		if d < near:
 			near = d
@@ -403,7 +441,7 @@ static func trail(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 func _planned_fence(at: Vector2) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	for c in trail(Land.cell(_left_ground), Land.cell(at)):
-		if cells.size() < village.stock.wood / int(Data.buildings.fence.cost) and village.why_not("fence", c, 0) == "":
+		if cells.size() < village.stock.wood / int(Data.buildings[type].cost.wood) and village.why_not(type, c, 0) == "":
 			cells.append(c)
 	return cells
 
@@ -418,12 +456,12 @@ func _show_hand(mouse: Vector2) -> void:
 	box = Rect2(_left_from, mouse - _left_from).abs()
 	var busy := menu != null or village.over != ""
 	match tool:
-		Tool.BUILD when type == "fence":
+		Tool.BUILD when Village.is_wall(type):
 			var cells := _planned_fence(at) if _left else ([Land.cell(at)] as Array[Vector2i])
-			var why := village.why_not("fence", Land.cell(at), 0) if not _left else ""
+			var why := village.why_not(type, Land.cell(at), 0) if not _left else ""
 			for c in trail(Land.cell(_left_ground), Land.cell(at)) if _left else cells:
 				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.GREEN if why == "" and c in cells else Look.ALARM)
-			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "cost": cells.size() * int(Data.buildings.fence.cost)}), why == "")
+			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "what": tr("b." + type), "cost": cells.size() * int(Data.buildings[type].cost.wood)}), why == "")
 		Tool.BUILD:
 			_show_ghost(at)
 		Tool.CHOP:
@@ -446,7 +484,7 @@ func _show_hand(mouse: Vector2) -> void:
 			marks.put(Marks.RING, Village.FIRE, 3.4, Color(Look.HONEY, 0.9))
 		else:
 			_outline(chosen, Look.HONEY)
-			if chosen.type in ["woodcutter", "hunter"]:
+			if Data.buildings[chosen.type].has("forest"):
 				_reach(Village.middle(chosen), Data.buildings[chosen.type].forest)
 	for c in village.chop:
 		marks.put(Marks.FIELD, Land.centre(c), 0.9, Color(Look.TURQUOISE, 0.7))
@@ -468,7 +506,7 @@ func _show_hand(mouse: Vector2) -> void:
 		var look := (at - _right_ground).normalized().orthogonal()
 		for p in Battle.line(_right_ground, at, selected.size()):
 			marks.put(Marks.ARROW, p, 0.8, Look.TURQUOISE, look)
-	var foe := _fighter_at(mouse, "rider") if not selected.is_empty() else null
+	var foe := _fighter_at(mouse, true) if not selected.is_empty() else null
 	if foe:
 		marks.put(Marks.RING, world.shown(foe), 1.5, Look.ALARM)
 	marks.finish()
@@ -477,6 +515,8 @@ func _show_hand(mouse: Vector2) -> void:
 func _show_ghost(at: Vector2) -> void:
 	var place := _place_for(at)
 	var why := village.why_not(type, place[0], place[1])
+	if why == "why.goods" and not moving.is_empty():
+		why = ""
 	if not Land.inside(place[0]):
 		why = "why.shore"
 		place = [Land.cell(at), 0]
@@ -509,9 +549,9 @@ func _reach(m: Vector2, radius: float) -> void:
 
 # --- warbands ----------------------------------------------------------------
 
-func muster() -> void:
-	if village.stock.spear > 0 or village.has("tower"):
-		village.muster()
+func muster(plan := {}) -> void:
+	if village.levy().values().any(func(n: int) -> bool: return n > 0):
+		village.muster(plan)
 		_new_groups()
 		Sound.ui("horn")
 	else:
@@ -527,8 +567,13 @@ func dismiss() -> void:
 
 
 func _new_groups() -> void:
-	selected.assign(village.battle.alive("spear"))
-	groups = {1: _store(selected)}
+	selected.assign(village.battle.men())
+	groups = {}
+	# foot, bows and horses each march on their own
+	for kinds: Array in [["spear", "shield"], ["guard"], ["bow"], ["horseman"]]:
+		var men: Array[Battle.Fighter] = selected.filter(func(f: Battle.Fighter) -> bool: return f.kind in kinds)
+		if not men.is_empty():
+			groups[groups.size() + 1] = _store(men)
 
 
 func _store(men: Array[Battle.Fighter]) -> Dictionary:
@@ -536,25 +581,28 @@ func _store(men: Array[Battle.Fighter]) -> Dictionary:
 
 
 func men_of(n: int) -> Array[Battle.Fighter]:
-	return village.battle.alive("spear").filter(func(f: Battle.Fighter) -> bool: return f.id in groups[n].ids)
+	return village.battle.men().filter(func(f: Battle.Fighter) -> bool: return f.id in groups[n].ids)
 
 
-## Everyone who marches together: own groups, those in none, the archers and the riders.
+## Everyone who marches together: own groups, those in none, the watch on the towers and the foes.
 func bands() -> Array[Dictionary]:
 	var list: Array[Dictionary] = []
 	var battle := village.battle
-	var loose := battle.alive("spear")
+	var loose := battle.men()
 	for n: int in groups:
 		var men := men_of(n)
 		loose = loose.filter(func(f: Battle.Fighter) -> bool: return f not in men)
 		if not men.is_empty():
-			list.append(_band("spear", n, men, groups[n].size, battle.courage("spear")))
+			list.append(_band(men[0].kind, n, men, groups[n].size, battle.courage(false)))
 	if not loose.is_empty():
-		list.append(_band("spear", 0, loose, loose.size(), battle.courage("spear")))
-	if not battle.alive("archer").is_empty():
-		list.append(_band("archer", 0, battle.alive("archer"), battle.alive("archer").size(), 1.0))
-	if not battle.alive("rider").is_empty():
-		list.append(_band("rider", 0, battle.alive("rider"), int(Data.rules.raid.riders_cozy if village.cozy else Data.rules.raid.riders), battle.courage("rider")))
+		list.append(_band(loose[0].kind, 0, loose, loose.size(), battle.courage(false)))
+	var watch := battle.alive("archer")
+	if not watch.is_empty():
+		list.append(_band("archer", 0, watch, watch.size(), 1.0))
+	for kind: String in ["rider", "bowrider", "raider"]:
+		var foes := battle.alive(kind)
+		if not foes.is_empty():
+			list.append(_band(kind, 0, foes, int(village.raid.get("band", {}).get(kind, foes.size())), battle.courage(true)))
 	return list
 
 
@@ -571,7 +619,7 @@ func _band_of(f: Battle.Fighter) -> Array[Battle.Fighter]:
 
 
 func select_all() -> void:
-	selected.assign(village.battle.alive("spear"))
+	selected.assign(village.battle.men())
 	pick({})
 
 
@@ -603,7 +651,7 @@ func _centre(men: Array[Battle.Fighter]) -> Vector2:
 func _outlook(at: Vector2) -> Vector2:
 	var near := INF
 	var look := (at - _centre(selected)).normalized()
-	for f in village.battle.alive("rider"):
+	for f in village.battle.foes():
 		if f.pos.distance_to(at) < minf(near, 90.0):
 			near = f.pos.distance_to(at)
 			look = (f.pos - at).normalized()
@@ -617,11 +665,11 @@ func _outlook(at: Vector2) -> Vector2:
 
 
 func _form(at: Vector2, look: Vector2, brace: bool) -> void:
-	var spots := Battle.cluster(at, selected.size())
 	if in_line:
-		var half := Vector2(-look.y, look.x) * minf(selected.size() - 1, 9) * 0.6
-		spots = Battle.line(at - half, at + half, selected.size())
-	village.battle.order_move(selected, spots, look, brace)
+		var half := Vector2(-look.y, look.x) * clampf(selected.size() * 0.5, 0.5, 14.0) * 0.6
+		village.battle.order_line(selected, at - half, at + half, look, brace)
+	else:
+		village.battle.order_move(selected, Battle.cluster(at, selected.size()), look, brace)
 
 
 func reform() -> void:
@@ -649,29 +697,49 @@ func retreat() -> void:
 # --- news --------------------------------------------------------------------
 
 func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
-	hud.tell("news." + key, args, at, key in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied"])
+	hud.tell("news." + key, args, at, key.get_slice(".", 0) in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied", "learned", "feast", "dance", "law_passed", "offered", "patron",
+		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "great_stage", "settlers_leave", "explorers_leave"])
 	match key:
-		"alarm", "riders":
+		"alarm.ice", "alarm.land", "alarm.ship", "riders":
 			set_speed(0.5 if village.cozy and key == "riders" else 1.0)
 			drop_tool()
-			if not village.battle.alive("spear").is_empty() and (groups.is_empty() or men_of(groups.keys()[0]).is_empty()):
+			if not village.battle.men().is_empty() and (groups.is_empty() or men_of(groups.keys()[0]).is_empty()):
 				_new_groups()
 			Sound.ui("horn")
 			hud.card("news." + key, "", args)
+		"raid_won", "raid_left" when village.camp:
+			set_speed(1.0)
+			selected.clear()
+			Sound.ui("gusli" if key == "raid_won" else "drum")
+			open_page("field")
 		"raid_won", "raid_left":
 			set_speed(1.0)
 			selected.clear()
 			Sound.ui("gusli" if key == "raid_won" else "drum")
 			hud.card("news." + key, "", args)
-		"newcomers", "trader_docks", "rallied": Sound.ui("gusli")
-		"scouts", "hearth_out", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost": Sound.ui("drum")
+		"newcomers", "trader_docks", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3": Sound.ui("gusli")
+		"scouts.ice", "scouts.land", "scouts.ship", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost": Sound.ui("drum")
 		"frozen": Sound.ui("ice")
 	hud.refresh()
 
 
-func _on_ended(won: bool) -> void:
+## The first spring is celebrated, later ones only get their page in the chronicle.
+func _on_year(record: Dictionary) -> void:
+	_autosave = 0
+	if record.year == 1:
+		_show_ending(true)
+	else:
+		open_page("year")
+
+
+func _on_ended() -> void:
+	_show_ending(false)
+
+
+func _show_ending(won: bool) -> void:
 	drop_tool()
 	pick({})
 	selected.clear()
 	hud.hide()
+	paused = true
 	add_child(Ending.new(self, won))

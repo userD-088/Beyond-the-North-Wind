@@ -6,17 +6,22 @@ signal struck(by: Fighter, at: Fighter, hit: bool)
 signal loosed(by: Fighter, at: Fighter, hit: bool)
 signal fell(f: Fighter)
 signal fence_struck(c: Vector2i, broken: bool)
+signal landed                                 # the ships have reached the bank
 signal over(driven_off: bool)
 signal rallied
 
-const NEAR := 128.0      # metres from the village where the riders slow down and their patience starts to run out
+const NEAR := 134.0      # metres from the fire where foes slow down and their patience starts to run out
+const ENOUGH := 2        # hearths after which robbers from the sea have what they came for
+const SAIL_SECONDS := 26.0
 
 enum Order { FREE, MOVE, ATTACK, HOLD, RETREAT, FLEE }
 
 class Fighter extends RefCounted:
-	const SAVED := ["id", "kind", "pos", "face", "look", "goal", "hp", "cool", "tired", "order", "brace", "down", "post"]
+	const SAVED := ["id", "kind", "pos", "face", "look", "goal", "hp", "cool", "tired", "order", "brace", "down", "post", "arrows"]
 	var id := 0
 	var kind := "spear"
+	var unit := {}              # the numbers of this kind
+	var theirs := false
 	var pos := Vector2.ZERO
 	var face := Vector2.DOWN
 	var look := Vector2.ZERO    # where to face when standing, zero = as it comes
@@ -28,6 +33,7 @@ class Fighter extends RefCounted:
 	var brace := false          # plant the spear on arrival
 	var down := -1.0            # seconds since falling, -1 = on their feet
 	var post := -1              # tower id of an archer
+	var arrows := 0             # what is left in the quiver of a mounted archer
 	var speed := 0.0            # current speed, for the eyes only
 	var foe: Fighter
 	var way := PackedVector2Array()
@@ -37,25 +43,34 @@ class Fighter extends RefCounted:
 	func up() -> bool:
 		return down < 0.0
 
+	## Mounted archers draw their blades once the quiver is empty.
+	func reach() -> float:
+		return unit.hand if unit.has("hand") and arrows <= 0 else unit.reach
+
 
 var village: Village:           # held weakly, the village owns the battle
 	get: return _village.get_ref()
 var land: Land
 var fighters: Array[Fighter] = []
 var rng := RandomNumberGenerator.new()
-var strength := {"spear": 0, "rider": 0}   # heads when courage was last counted
-var phase := ""        # what the riders are up to: "", ride, gather, charge, flee, leave
+var strength := {"men": 0, "foes": 0}   # heads when courage was last counted
+var phase := ""        # what the foes are up to: "", sail, ride, gather, charge, flee, leave
 var clock := 0.0       # seconds in this phase
-var raging := 0.0      # seconds since the riders came
-var target := -2       # hearth the riders want: -1 village fire, else a house id
+var raging := 0.0      # seconds since the foes came near
+var target := -2       # hearth the foes want: -1 village fire, else a house id
+var prizes := 0        # hearths they have put out
+var gate := Vector2.ZERO   # where the foes came in and will leave again
 var rally := 0.0
 var next_id := 0
 
 var _village: WeakRef
 var _someone_left := false
 var _forecast := PackedVector2Array()
-var _forecast_of := Vector2i(-1, -1)
-var _up := {"spear": [] as Array[Fighter], "rider": [] as Array[Fighter], "archer": [] as Array[Fighter]}
+var _forecast_of := Vector3i(-1, -1, -1)
+var _ours: Array[Fighter] = []      # on their feet
+var _foes: Array[Fighter] = []
+var _bold := 1.0                    # what inventions, gods and laws add, looked up once a tick
+var _strike_more := 1.0
 
 
 func _init(of: Village) -> void:
@@ -65,13 +80,26 @@ func _init(of: Village) -> void:
 
 # --- who is here -------------------------------------------------------------
 
+func ours() -> Array[Fighter]:
+	return _ours
+
+
+func foes() -> Array[Fighter]:
+	return _foes
+
+
+## Those of ours who can be sent somewhere: everybody but the watch on the towers.
+func men() -> Array[Fighter]:
+	return _ours.filter(func(f: Fighter) -> bool: return f.post < 0)
+
+
 func alive(kind: String) -> Array[Fighter]:
-	return _up[kind]
+	return (_foes if Data.units[kind].has("foe") else _ours).filter(func(f: Fighter) -> bool: return f.kind == kind)
 
 
 func _count() -> void:
-	for kind: String in _up:
-		_up[kind] = fighters.filter(func(f: Fighter) -> bool: return f.kind == kind and f.up())
+	_ours = fighters.filter(func(f: Fighter) -> bool: return f.up() and not f.theirs)
+	_foes = fighters.filter(func(f: Fighter) -> bool: return f.up() and f.theirs)
 
 
 func raiding() -> bool:
@@ -79,9 +107,13 @@ func raiding() -> bool:
 
 
 ## 1 = steady, 0 = about to run.
-func courage(kind: String) -> float:
-	var full: int = strength[kind]
-	return 0.0 if full == 0 else clampf(1.0 - (full - alive(kind).size()) / (full * float(Data.units.flee_when_fallen)), 0.0, 1.0)
+func courage(theirs: bool) -> float:
+	var full: int = strength.foes if theirs else strength.men
+	if full == 0:
+		return 0.0
+	var left := _foes.size() if theirs else men().size()
+	var bears := float(Data.units.flee_when_fallen) * (1.0 if theirs else _bold)
+	return clampf(1.0 - (full - left) / (full * bears), 0.0, 1.0)
 
 
 func enlist(kind: String, pos: Vector2, post := -1) -> Fighter:
@@ -89,35 +121,98 @@ func enlist(kind: String, pos: Vector2, post := -1) -> Fighter:
 	f.id = next_id
 	next_id += 1
 	f.kind = kind
+	f.unit = Data.units[kind]
+	f.theirs = f.unit.has("foe")
 	f.pos = pos
 	f.goal = pos
 	f.post = post
-	f.hp = Data.units[kind].hp
-	f.cool = rng.randf() * float(Data.units[kind].seconds)
+	f.hp = f.unit.hp
+	f.arrows = int(f.unit.get("arrows", 0))
+	f.cool = rng.randf() * float(f.unit.seconds)
 	fighters.append(f)
-	_up[kind].append(f)
-	if strength.has(kind):
-		strength[kind] += 1
+	if f.theirs:
+		_foes.append(f)
+		strength.foes += 1
+	else:
+		_ours.append(f)
+		if post < 0:
+			strength.men += 1
 	return f
 
 
 func disband() -> void:
 	fighters.clear()
-	strength = {"spear": 0, "rider": 0}
+	strength = {"men": 0, "foes": 0}
 	rally = 0.0
 	_count()
 
 
-## Riders come out of the haze on the frozen river. side: -1 west, 1 east.
-func raid(count: int, side: int) -> void:
-	for i in count:
-		var x := side * (Land.HALF - 3.0 - 3.2 * int(i / 3.0))
-		var f := enlist("rider", Vector2(x, land.river_z(x) + 2.6 * (i % 3 - 1)))
-		f.face = Vector2(-side, 0)
-	strength.rider = count
+## Foes come out of the haze: over the frozen river, by land, or in ships.
+func raid(r: Dictionary) -> void:
+	gate = entry(r)
 	raging = 0.0
-	_enter("ride")
-	_pick_target()
+	prizes = 0
+	if r.way == "ship":
+		_enter("sail")
+	else:
+		_arrive(r)
+		_enter("ride")
+		_pick_target()
+
+
+func _arrive(r: Dictionary) -> void:
+	var list: Array[String] = []
+	for kind: String in r.band:
+		for i in roundi(r.band[kind] * (float(Data.rules.raid.cozy_share) if village.cozy else 1.0)):
+			list.append(kind)
+	var inward := (Village.FIRE - gate).normalized()
+	for i in list.size():
+		var p := gate
+		match r.way:
+			"ice":
+				var x := signf(gate.x) * (Land.HALF - 3.0 - 3.2 * int(i / 3.0))
+				p = Vector2(x, land.river_z(x) + 2.6 * (i % 3 - 1))
+			"ship": p = gate + Vector2.from_angle(i * 2.4) * 0.75 * sqrt(i + 0.5)
+			_: p = gate + inward.orthogonal() * 3.0 * (i % 4 - 1.5) + inward * 3.4 * int(i / 4.0)
+		var f := enlist(list[i], Land.centre(land.open_cell(land.riders, Land.cell(p))) if r.way != "ice" else p)
+		f.face = inward
+	strength.foes = _foes.size()
+
+
+## Where the foes set foot on the map.
+func entry(r: Dictionary) -> Vector2:
+	var side := float(r.side)
+	match r.way:
+		"ice":
+			var x := side * (Land.HALF - 5.0)
+			return Vector2(x, land.river_z(x))
+		"ship":
+			var x := side * 62.0
+			return Land.centre(land.open_cell(land.riders, Land.cell(Vector2(x, land.river_z(x) + land.river_half(x) + 5.0))))
+	# by land: where the way to the fire is easiest
+	if not r.has("from"):
+		var best := INF
+		for z in range(40, 240, 40):
+			var p := Land.centre(land.open_cell(land.riders, Land.cell(Vector2(side * (Land.HALF - 6.0), z))))
+			var way := land.way(land.riders, p, Village.FIRE + Vector2(0, 3))
+			var cost := land.cost(land.riders, way) if not way.is_empty() and way[-1].distance_to(Village.FIRE) < 9.0 else INF
+			if cost < best:
+				best = cost
+				r.from = p
+		if not r.has("from"):
+			r.from = Land.centre(land.open_cell(land.riders, Land.cell(Vector2(side * (Land.HALF - 6.0), 60.0))))
+	return r.from
+
+
+func finish(won: bool) -> void:
+	if phase != "":
+		phase = ""
+		over.emit(won)
+
+
+## Spring sends everybody home, whatever they were doing.
+func break_off() -> void:
+	finish(true)
 
 
 # --- orders ------------------------------------------------------------------
@@ -159,7 +254,7 @@ func order_retreat(who: Array[Fighter]) -> void:
 			f.order = Order.RETREAT
 
 
-## Places side by side from a to b, in as many ranks as it takes.
+## Places side by side from a to b, in as many ranks as it takes. Those who shoot stand behind those who fight hand to hand.
 static func line(a: Vector2, b: Vector2, heads: int, space := 1.2) -> PackedVector2Array:
 	var along := (b - a).normalized() if a.distance_to(b) > 0.1 else Vector2.RIGHT
 	var per_rank := clampi(int(a.distance_to(b) / space) + 1, 1, maxi(heads, 1))
@@ -179,14 +274,32 @@ static func cluster(at: Vector2, heads: int, space := 1.3) -> PackedVector2Array
 	return spots
 
 
-## The helper of the cosy mode: stand where the riders' way is narrowest and there is room for a line.
+## Puts everybody into one line: spears and shields in front, bows six paces behind, horses on both wings.
+func order_line(who: Array[Fighter], a: Vector2, b: Vector2, look: Vector2, brace := true) -> void:
+	var foot: Array[Fighter] = []
+	var bows: Array[Fighter] = []
+	var horses: Array[Fighter] = []
+	for f in who:
+		(horses if f.unit.has("mounted") else (bows if f.unit.has("shoots") else foot)).append(f)
+	var along := (b - a).normalized()
+	order_move(foot, line(a, b, foot.size()), look, brace)
+	var back := -look * (6.0 if not foot.is_empty() else 0.0)
+	order_move(bows, line(a + back, b + back, bows.size(), 1.4), look, brace)
+	var left: Array[Fighter] = horses.slice(0, horses.size() / 2)
+	var right: Array[Fighter] = horses.slice(horses.size() / 2)
+	order_move(left, line(a - along * (4.0 + left.size() * 2.2), a - along * 4.0, left.size(), 2.2), look, false)
+	order_move(right, line(b + along * 4.0, b + along * (4.0 + right.size() * 2.2), right.size(), 2.2), look, false)
+
+
+## The helper of the cosy mode: stand where the foes' way is narrowest and there is room for a line.
 func let_captain_lead() -> void:
-	var men: Array[Fighter] = alive("spear").filter(func(f: Fighter) -> bool: return f.order != Order.FLEE)
+	var band: Array[Fighter] = men().filter(func(f: Fighter) -> bool: return f.order != Order.FLEE)
 	var path := forecast()
-	if men.is_empty() or path.size() < 4:
+	if band.is_empty() or path.size() < 4:
 		return
+	var foot := band.filter(func(f: Fighter) -> bool: return not f.unit.has("mounted")).size()
 	var best := INF
-	var spots := PackedVector2Array()
+	var ends := [Vector2.ZERO, Vector2.ZERO]
 	var look := Vector2.ZERO
 	for i in range(1, path.size() - 1):
 		var left := path[i].distance_to(path[-1])
@@ -195,17 +308,18 @@ func let_captain_lead() -> void:
 		var ahead := (path[i - 1] - path[i + 1]).normalized()
 		var gap := _gap(path[i], ahead)
 		var at := path[i] - ahead * (1.0 if land.fences.has(Land.cell(path[i])) else 2.4)
-		var half := ahead.orthogonal() * clampf(gap * 0.5 + 1.0, 3.0, 6.0)
-		var row := line(at + half, at - half, men.size())
+		var half := ahead.orthogonal() * clampf(gap * 0.5 + 1.0, 3.0, 6.0 + maxi(foot - 10, 0) * 0.15)
+		var row := line(at + half, at - half, maxi(foot, 1))
 		var score := gap * 0.5 + maxf(12.0 - left, 0.0) * 0.4
 		for p in row:
 			if land.walkers.is_point_solid(Land.cell(p)) or land.fences.has(Land.cell(p)) != land.fences.has(Land.cell(at)):
 				score += 1.5
 		if score < best:
 			best = score
-			spots = row
+			ends = [at + half, at - half]
 			look = ahead
-	order_move(men, spots, look, true)
+	if best < INF:
+		order_line(band, ends[0], ends[1], look)
 
 
 ## Metres of open ground across a way, up to 20.
@@ -220,13 +334,12 @@ func _gap(p: Vector2, along: Vector2) -> float:
 	return width
 
 
-## The way the riders would take right now, as the scouts see it.
+## The way the foes would take right now, as the scouts see it.
 func forecast() -> PackedVector2Array:
-	var now := Vector2i(land.changes, village.hearths_burning())
+	var now := Vector3i(land.changes, village.hearths_burning(), hash(village.raid.get("way", "")))
 	if now != _forecast_of:
 		_forecast_of = now
-		var x := village.raid_from * (Land.HALF - 5.0)
-		_forecast = _best_way(Vector2(x, land.river_z(x)))[1]
+		_forecast = _best_way(entry(village.raid))[1] if village.raid.has("way") else PackedVector2Array()
 	return _forecast
 
 
@@ -238,12 +351,22 @@ func open_road() -> bool:
 # --- the fight ---------------------------------------------------------------
 
 func tick(dt: float) -> void:
-	if fighters.is_empty():
+	if fighters.is_empty() and phase == "":
 		return
 	clock += dt
-	if phase != "" and _up.rider.any(func(f: Fighter) -> bool: return absf(f.pos.x) < NEAR):
+	_bold = 1.0 + village.power("courage") + village.drill * 0.2
+	_strike_more = 1.0 + village.power("strike") + village.drill * 0.15
+	if phase == "sail" and clock >= SAIL_SECONDS:
+		_arrive(village.raid)
+		_enter("gather")
+		_pick_target()
+		var spots := cluster(gate + (Village.FIRE - gate).normalized() * 6.0, _foes.size(), 1.5)
+		for i in _foes.size():
+			_foes[i].goal = spots[i]
+		landed.emit()
+	if phase != "" and _foes.any(func(f: Fighter) -> bool: return f.pos.distance_to(Village.FIRE) < NEAR):
 		raging += dt
-	_command_riders()
+	_command_foes()
 	for f in fighters:
 		f.speed = 0.0
 		if not f.up():
@@ -252,10 +375,12 @@ func tick(dt: float) -> void:
 			continue
 		f.cool = maxf(f.cool - dt, 0.0)
 		f.stale -= dt
-		match f.kind:
-			"spear": _spear(f, dt)
-			"rider": _rider(f, dt)
-			"archer": _archer(f)
+		if f.theirs:
+			_foe(f, dt)
+		elif f.post >= 0:
+			_shoot(f)
+		else:
+			_man(f, dt)
 		f.tired = clampf(f.tired + dt * (0.012 if f.speed > 1.0 or f.foe else -0.02), 0.0, 1.0)
 	if _someone_left:
 		_someone_left = false
@@ -264,31 +389,40 @@ func tick(dt: float) -> void:
 	_judge(dt)
 
 
-func _spear(f: Fighter, dt: float) -> void:
+## One of ours, on foot or on a horse, with a spear or a bow.
+func _man(f: Fighter, dt: float) -> void:
+	var reach := float(f.unit.reach)
+	var bow: bool = f.unit.has("shoots")
 	match f.order:
 		Order.FLEE, Order.RETREAT:
 			f.foe = null
 			if _walk(f, f.goal, dt, 1.15) and f.order == Order.RETREAT:
 				f.order = Order.FREE
 		Order.MOVE:
-			f.foe = _nearest(f, "rider", _unit(f).reach)
-			_strike(f, false)
+			if not bow:
+				f.foe = _nearest(f, _foes, reach)
+				_strike(f, false)
 			if _walk(f, f.goal, dt):
 				f.order = Order.HOLD if f.brace else Order.FREE
 				f.cool = maxf(f.cool, 0.8)
 		Order.HOLD:
+			if bow:
+				_shoot(f)
+				if f.foe == null and f.look != Vector2.ZERO:
+					f.face = f.look
+				return
 			# keep the line, but step up to a foe two paces away
-			f.foe = _nearest(f, "rider", float(_unit(f).reach) + 2.0)
-			if f.foe and f.pos.distance_to(f.foe.pos) > float(_unit(f).reach) and f.foe.pos.distance_to(f.goal) < float(_unit(f).reach) + 2.0:
+			f.foe = _nearest(f, _foes, reach + 2.0)
+			if f.foe and f.pos.distance_to(f.foe.pos) > reach and f.foe.pos.distance_to(f.goal) < reach + 2.0:
 				_walk(f, f.foe.pos, dt)
 			elif f.foe == null and f.pos.distance_to(f.goal) > 0.7:
 				_walk(f, f.goal, dt)
 			elif f.foe == null and f.look != Vector2.ZERO:
 				f.face = f.look
-			_strike(f, true)
+			_strike(f, not f.unit.has("mounted"))
 		Order.FREE, Order.ATTACK:
 			if f.foe == null or not f.foe.up() or f.order == Order.FREE:
-				f.foe = _nearest(f, "rider", 400.0 if f.order == Order.ATTACK else _unit(f).sight)
+				f.foe = _nearest(f, _foes, 400.0 if f.order == Order.ATTACK else float(f.unit.sight))
 			if f.foe:
 				_close_in(f, dt)
 			elif f.order == Order.ATTACK:
@@ -297,41 +431,52 @@ func _spear(f: Fighter, dt: float) -> void:
 				f.face = f.look
 
 
-func _archer(f: Fighter) -> void:
-	f.foe = _nearest(f, "rider", _unit(f).reach)
-	if f.foe == null or phase in ["flee", "leave"]:
+## Looses an arrow at whoever is nearest. True if there is somebody to shoot at.
+func _shoot(f: Fighter) -> bool:
+	f.foe = _nearest(f, _ours if f.theirs else _foes, f.unit.reach)
+	if f.foe == null or not f.theirs and phase in ["flee", "leave"]:
 		f.foe = null
-		return
+		return false
 	f.face = (f.foe.pos - f.pos).normalized()
 	if f.cool <= 0.0:
-		f.cool = _unit(f).seconds
-		var hit := rng.randf() < float(_unit(f).chance)
+		f.cool = f.unit.seconds
+		f.arrows -= 1
+		var hit := rng.randf() < float(f.unit.chance) * (1.0 - _cover(f.foe)) * (1.0 if f.theirs else 1.0 + village.power("arrows") * 0.5)
 		loosed.emit(f, f.foe, hit)
 		if hit:
-			_hurt(f.foe, _unit(f).damage)
+			_hurt(f.foe, float(f.unit.damage) * (1.0 if f.theirs else 1.0 + village.power("arrows")))
+	return true
 
 
-func _rider(f: Fighter, dt: float) -> void:
+## What a shield is worth; in a closed line it covers the neighbour too.
+func _cover(f: Fighter) -> float:
+	return minf(float(f.unit.get("guard", 0.0)) + (village.power("guard") if not f.theirs and f.order == Order.HOLD and f.unit.has("guard") else 0.0), 0.75)
+
+
+func _foe(f: Fighter, dt: float) -> void:
+	var skirmisher := f.arrows > 0
 	match phase:
 		"flee", "leave":
 			f.foe = null
-			var x := village.raid_from * (Land.HALF - 1.0)
-			_walk(f, Vector2(x, land.river_z(x)), dt, 1.2)
-			if absf(f.pos.x) > Land.HALF - 8.0 or clock > 75.0:
+			if _walk(f, gate, dt, 1.2) or f.pos.distance_to(gate) < 9.0 or clock > 75.0:
 				f.down = 99.0   # out of sight
-				strength.rider -= 1
+				strength.foes -= 1
 				_someone_left = true
 		"ride":
 			f.foe = null
 			_walk(f, village.hearth_spot(target), dt, 1.0 if clock < 200.0 else 1.3)
 		"gather":
-			f.foe = _nearest(f, "spear", _unit(f).reach + 0.5)
+			f.foe = _nearest(f, _ours, float(f.unit.reach) + 0.5 if not skirmisher else 4.0)
 			if f.foe:
 				_strike(f, false)
 			elif f.pos.distance_to(f.goal) > 2.5:
 				_walk(f, f.goal, dt)
 		"charge":
-			f.foe = _nearest(f, "spear", _unit(f).sight)
+			if skirmisher and _skirmish(f, dt):
+				return
+			f.foe = _nearest(f, _ours, f.unit.sight)
+			if f.foe and f.foe.post >= 0:
+				f.foe = null
 			if f.foe:
 				_close_in(f, dt)
 			elif f.pos.distance_to(village.hearth_spot(target)) < 4.5:
@@ -341,41 +486,58 @@ func _rider(f: Fighter, dt: float) -> void:
 				_walk(f, village.hearth_spot(target), dt)
 
 
-## One mind for the whole band: ride in, gather out of reach, then charge.
-func _command_riders() -> void:
-	if phase == "":
-		return
-	var band := alive("rider")
-	if band.is_empty():
+## Riders of the steppe never let anybody come close: they shoot, turn away as if in flight, and shoot again.
+func _skirmish(f: Fighter, dt: float) -> bool:
+	var near := _nearest(f, _ours, f.unit.sight)
+	if near == null or near.post >= 0:
+		return false
+	var d := f.pos.distance_to(near.pos)
+	var away := (f.pos - near.pos).normalized()
+	if d < float(f.unit.keeps):
+		_walk(f, f.pos + (away + away.orthogonal() * (0.6 if f.id % 2 else -0.6)).normalized() * 12.0, dt, 1.1)
+	elif d > float(f.unit.reach) * 0.92:
+		_walk(f, near.pos, dt)
+	else:
+		_walk(f, f.pos + away.orthogonal() * (8.0 if f.id % 2 else -8.0), dt, 0.6)
+	_shoot(f)
+	return true
+
+
+## One mind for the whole band: come in, gather out of reach, then charge.
+func _command_foes() -> void:
+	if phase in ["", "sail"] or _foes.is_empty():
 		return
 	if phase in ["ride", "gather", "charge"]:
-		if raging > float(Data.rules.raid.patience_seconds):
+		if raging > float(Data.rules.raid.patience_seconds) * (2.0 if village.camp else 1.0):
 			_enter("leave")
 		elif not village.burning(target) and not _pick_target():
 			_enter("leave")
-		elif village.cozy and village.hearths_burning() <= 1:
+		elif village.raid.way == "ship" and prizes >= ENOUGH:
+			_enter("leave")
+		elif village.cozy and village.hearths_burning() <= 1 and not village.camp:
 			_enter("leave")   # the cosy mode always leaves you one fire
 	if phase == "ride":
 		var first: Fighter = null
-		for f in band:
+		for f in _foes:
 			if first == null or _threat(f.pos) < _threat(first.pos):
 				first = f
 		if _threat(first.pos) < float(Data.units.gather_metres):
 			_enter("gather")
-			var spots := cluster(first.pos, band.size(), 2.6)
-			for i in band.size():
-				band[i].goal = spots[i]
+			var spots := cluster(first.pos, _foes.size(), 2.6)
+			for i in _foes.size():
+				_foes[i].goal = spots[i]
 	elif phase == "gather":
-		var near := band.filter(func(f: Fighter) -> bool: return f.pos.distance_to(f.goal) < 4.0)
-		if clock > float(Data.units.gather_seconds) and (clock > 20.0 or near.size() >= band.size() - 2):
+		var near := _foes.filter(func(f: Fighter) -> bool: return f.pos.distance_to(f.goal) < 4.0)
+		if clock > float(Data.units.gather_seconds) and (clock > 20.0 or near.size() >= _foes.size() - 2):
 			_enter("charge")
 
 
 ## How close a spot is to something worth fighting for.
 func _threat(p: Vector2) -> float:
 	var best := p.distance_to(village.hearth_spot(target))
-	for f in alive("spear"):
-		best = minf(best, p.distance_to(f.pos))
+	for f in _ours:
+		if f.post < 0:
+			best = minf(best, p.distance_to(f.pos))
 	var ahead := land.fence_between(p, p + (village.hearth_spot(target) - p).limit_length(30.0))
 	return best if ahead.x < 0 else minf(best, p.distance_to(Land.centre(ahead)) + 6.0)
 
@@ -386,10 +548,9 @@ func _enter(next: String) -> void:
 
 
 func _pick_target() -> bool:
-	var band := alive("rider")
-	if band.is_empty():
+	if _foes.is_empty():
 		return false
-	target = _best_way(band[0].pos)[0]
+	target = _best_way(_foes[0].pos)[0]
 	return target > -2
 
 
@@ -397,37 +558,37 @@ func _pick_target() -> bool:
 func _best_way(from: Vector2) -> Array:
 	var best := INF
 	var found := [-2, PackedVector2Array()]
-	for id in village.hearth_ids():
-		if village.burning(id):
-			var way := land.way(land.riders, from, village.hearth_spot(id))
-			var cost := land.cost(land.riders, way) + (400.0 if way.is_empty() else way[-1].distance_to(village.hearth_spot(id)) * 8.0)
-			if cost < best:
-				best = cost
-				found = [id, way]
+	var ids := village.hearth_ids().filter(village.burning)
+	# a large town has many hearths: only the nearest ones are worth a closer look
+	ids.sort_custom(func(a: int, b: int) -> bool: return village.hearth_centre(a).distance_squared_to(from) < village.hearth_centre(b).distance_squared_to(from))
+	for id: int in ids.slice(0, 6):
+		var way := land.way(land.riders, from, village.hearth_spot(id))
+		var cost := land.cost(land.riders, way) + (400.0 if way.is_empty() else way[-1].distance_to(village.hearth_spot(id)) * 8.0)
+		if cost < best:
+			best = cost
+			found = [id, way]
 	return found
 
 
 func _judge(dt: float) -> void:
-	if phase in ["ride", "gather", "charge"] and courage("rider") <= 0.0:
+	if phase in ["ride", "gather", "charge"] and courage(true) <= 0.0:
 		_enter("flee")
-	if phase != "" and alive("rider").is_empty():
-		var won := phase == "flee"
-		phase = ""
-		over.emit(won)
-	var men := alive("spear")
-	if men.is_empty():
+	if phase not in ["", "sail"] and _foes.is_empty():
+		finish(phase == "flee")
+	var band := men()
+	if band.is_empty():
 		return
-	if courage("spear") <= 0.0 and rally <= 0.0:
-		rally = Data.units.rally_seconds
-		var hide := cluster(Village.FIRE + Vector2(0, 42), men.size(), 3.0)
-		for i in men.size():
-			men[i].order = Order.FLEE
-			men[i].goal = hide[i]
+	if courage(false) <= 0.0 and rally <= 0.0:
+		rally = float(Data.units.rally_seconds) * (1.0 - village.power("rally"))
+		var hide := cluster(Village.FIRE + Vector2(0, 42), band.size(), 3.0)
+		for i in band.size():
+			band[i].order = Order.FLEE
+			band[i].goal = hide[i]
 	elif rally > 0.0:
 		rally -= dt
 		if rally <= 0.0:
-			strength.spear = men.size()
-			for f in men:
+			strength.men = band.size()
+			for f in band:
 				f.order = Order.FREE
 				f.look = Vector2.ZERO
 			rallied.emit()
@@ -435,44 +596,48 @@ func _judge(dt: float) -> void:
 
 # --- small steps -------------------------------------------------------------
 
-func _unit(f: Fighter) -> Dictionary:
-	return Data.units[f.kind]
-
-
-func _nearest(f: Fighter, kind: String, within: float) -> Fighter:
+func _nearest(f: Fighter, among: Array[Fighter], within: float) -> Fighter:
 	var best: Fighter = null
 	var best_d := within * within
-	for o: Fighter in _up[kind]:
+	for o in among:
 		var d := f.pos.distance_squared_to(o.pos)
-		if d < best_d and o.up() and o.order != Order.FLEE:
+		if d < best_d and o.up() and o.order != Order.FLEE and (o.post < 0 or f.unit.has("shoots")):
 			best = o
 			best_d = d
 	return best
 
 
 func _close_in(f: Fighter, dt: float) -> void:
-	if f.pos.distance_to(f.foe.pos) > float(_unit(f).reach) * 0.85:
+	if f.pos.distance_to(f.foe.pos) > f.reach() * 0.85:
 		_walk(f, f.foe.pos, dt)
-	_strike(f, false)
+	if f.unit.has("shoots") and not f.theirs:
+		_shoot(f)
+	else:
+		_strike(f, false)
 
 
 func _strike(f: Fighter, braced: bool) -> void:
-	if f.foe == null or f.pos.distance_to(f.foe.pos) > float(_unit(f).reach):
+	if f.foe == null or f.pos.distance_to(f.foe.pos) > f.reach():
 		return
 	f.face = (f.foe.pos - f.pos).normalized()
 	if f.cool > 0.0:
 		return
-	f.cool = float(_unit(f).seconds) * (1.0 + 0.25 * f.tired)
-	var chance: float = _unit(f).chance
+	f.cool = float(f.unit.seconds) * (1.0 + 0.25 * f.tired)
+	var chance: float = float(f.unit.chance) * (1.0 - _cover(f.foe))
+	if not f.theirs:
+		chance *= _strike_more * (1.0 + (village.power("strike.horse") if f.unit.has("mounted") else 0.0))
+		if land.forest(Land.cell(f.pos)) > 0.6:
+			chance *= 1.0 + village.power("ambush")
 	if land.fence_between(f.pos, f.foe.pos).x >= 0:
-		chance *= float(_unit(f).over_fence)
+		chance *= float(f.unit.over_fence)
 		braced = false   # nobody rides into the spear there
 	var hit := rng.randf() < chance
 	struck.emit(f, f.foe, hit)
 	if hit:
-		if braced:
+		var hard := braced and f.foe.unit.has("mounted") and f.unit.has("damage_braced")
+		if hard:
 			f.foe.cool = maxf(f.foe.cool, float(Data.units.shy_seconds))   # the horse shies
-		_hurt(f.foe, _unit(f).damage_braced if braced else _unit(f).damage)
+		_hurt(f.foe, float(f.unit.damage_braced) * (1.0 + village.power("braced")) if hard else float(f.unit.damage))
 
 
 func _hurt(f: Fighter, amount: float) -> void:
@@ -480,8 +645,11 @@ func _hurt(f: Fighter, amount: float) -> void:
 	if f.hp <= 0.0 and f.up():
 		f.down = 0.0
 		f.foe = null
-		_up[f.kind] = _up[f.kind].filter(func(o: Fighter) -> bool: return o != f)
-		village.tally[f.kind] = village.tally.get(f.kind, 0) + 1
+		(_foes if f.theirs else _ours).erase(f)
+		var key := "foes" if f.theirs else "fallen"
+		village.tally[key] = village.tally.get(key, 0) + 1
+		if f.theirs and f.unit.has("mounted"):
+			village.tally.horses = village.tally.get("horses", 0) + 1
 		fell.emit(f)
 
 
@@ -490,7 +658,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	if f.pos.distance_to(goal) < 0.35:
 		f.way.clear()
 		return true
-	var grid := land.riders if f.kind == "rider" else land.walkers
+	var grid := land.riders if f.theirs else land.walkers
 	if f.stale <= 0.0 or f.way_to.distance_to(goal) > 2.0:
 		f.stale = rng.randf_range(1.0, 1.6)
 		f.way_to = goal
@@ -508,29 +676,34 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 			return true   # as close as it gets
 	var here := Land.cell(f.pos)
 	var step := (next - f.pos).normalized()
-	if f.kind == "rider":
-		var gate := land.fence_between(f.pos, f.pos + step * 1.1)
-		if gate.x >= 0:
-			_hack(f, gate)
+	if f.theirs:
+		var stakes := land.fence_between(f.pos, f.pos + step * 1.1)
+		if stakes.x >= 0:
+			_hack(f, stakes)
 			return false
-	var pace: float = _unit(f).speed
-	if f.kind == "rider" and land.is_river(here):
-		pace = _unit(f).speed_ice
-	if f.kind == "rider" and absf(f.pos.x) > NEAR:
-		pace *= 2.2
-	pace *= haste * (1.0 - 0.2 * f.tired) / (1.0 + (1.6 if f.kind == "rider" else 0.3) * land.forest(here))
-	if land.fences.has(here):
+	var mounted: bool = f.unit.has("mounted")
+	var pace: float = f.unit.speed
+	if f.theirs:
+		if mounted and land.is_river(here):
+			pace = f.unit.speed_ice
+		if f.pos.distance_to(Village.FIRE) > NEAR:
+			pace *= 2.2
+	else:
+		pace *= 1.0 + village.power("speed") + (village.power("speed.horse") if mounted else 0.0) + (village.power("speed.winter") if land.frozen and not mounted else 0.0)
+	pace *= haste * (1.0 - 0.2 * f.tired) / (1.0 + (1.6 if mounted else 0.3) * land.forest(here))
+	if land.fences.has(here) and not land.gates.has(here):
 		pace *= 0.4   # own people climb over
-	for kind: String in ["spear", "rider"]:
-		var room: float = (float(_unit(f).space) + float(Data.units[kind].space)) * 0.5
-		for o: Fighter in _up[kind]:
+	var space := float(f.unit.space)
+	for band: Array[Fighter] in [_ours, _foes]:
+		for o in band:
 			var gap := f.pos - o.pos
-			if o != f and gap.length_squared() < room * room:
+			var room: float = (space + float(o.unit.space)) * 0.5
+			if o != f and o.post < 0 and gap.length_squared() < room * room:
 				step += gap.normalized() * (1.0 - gap.length() / room) * 1.6 if gap != Vector2.ZERO else Vector2.from_angle(rng.randf() * TAU)
 	var move := step.limit_length(1.0) * minf(pace * dt, f.pos.distance_to(next))
 	for way: Vector2 in [move, Vector2(move.x, 0), Vector2(0, move.y)]:
 		var c := Land.cell(f.pos + way)
-		if c == here or not grid.is_point_solid(c) and not (f.kind == "rider" and land.fences.has(c)):
+		if c == here or not grid.is_point_solid(c) and not (f.theirs and land.fences.has(c)):
 			f.pos += way
 			f.speed = way.length() / dt
 			break
@@ -543,11 +716,11 @@ func _hack(f: Fighter, c: Vector2i) -> void:
 	f.face = (Land.centre(c) - f.pos).normalized()
 	if f.cool > 0.0:
 		return
-	f.foe = _nearest(f, "spear", _unit(f).reach + 0.8)
-	if f.foe and rng.randf() < float(Data.units.strikes_over_fence):
+	f.foe = _nearest(f, _ours, float(f.unit.reach) + 0.8)
+	if f.foe and f.foe.post < 0 and not f.unit.has("shoots") and rng.randf() < float(Data.units.strikes_over_fence):
 		_strike(f, false)
 		return
-	f.cool = _unit(f).seconds
+	f.cool = f.unit.seconds
 	var left := land.fences[c] - 1
 	land.set_fence(c, left)
 	fence_struck.emit(c, left <= 0)
@@ -563,16 +736,18 @@ func save() -> Dictionary:
 			d[key] = f.get(key)
 		list.append(d)
 	return {"fighters": list, "strength": strength, "phase": phase, "clock": clock, "raging": raging,
-		"target": target, "rally": rally, "next_id": next_id, "rng": rng.state}
+		"target": target, "prizes": prizes, "gate": gate, "rally": rally, "next_id": next_id, "rng": rng.state}
 
 
 func restore(d: Dictionary) -> void:
-	for key: String in ["strength", "phase", "clock", "raging", "target", "rally", "next_id"]:
+	for key: String in ["strength", "phase", "clock", "raging", "target", "prizes", "gate", "rally", "next_id"]:
 		set(key, d[key])
 	rng.state = d.rng
-	for entry: Dictionary in d.fighters:
+	for entry_of: Dictionary in d.fighters:
 		var f := Fighter.new()
-		for key: String in entry:
-			f.set(key, entry[key])
+		for key: String in entry_of:
+			f.set(key, entry_of[key])
+		f.unit = Data.units[f.kind]
+		f.theirs = f.unit.has("foe")
 		fighters.append(f)
 	_count()

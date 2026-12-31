@@ -35,6 +35,7 @@ var leaves := 0.0
 var autumn := 0.0
 var ice := 0.0
 var thaw := 0.0
+var after_winter := false       # the river is still full of ice when this spring begins
 var sun_from := -1.0            # set for the title picture, where the sun stands where it looks best
 var flakes := GPUParticles3D.new()
 
@@ -213,6 +214,10 @@ func show_minute(m: float) -> void:
 	autumn = _curve([[2.0, 0.0], [10.8, 0.0], [12.3, 1.0], [15.5, 1.0], [15.6, 0.0]], m)
 	ice = _curve([[14.9, 0.0], [15.24, 1.0], [30.0, 1.0]], m)
 	thaw = _curve([[19.98, 0.0], [21.2, 1.0]], m)
+	if after_winter and m < 1.6:
+		snow = _curve([[0.0, 0.85], [1.4, 0.0]], m)
+		ice = _curve([[1.15, 1.0], [1.5, 0.0]], m)
+		thaw = _curve([[0.0, 0.0], [1.15, 1.0]], m)
 	g.call("snow_amount", snow)
 	g.call("leaf_amount", leaves)
 	g.call("autumn_amount", autumn)

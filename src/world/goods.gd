@@ -43,9 +43,24 @@ static func draw(k: Kit, what: String) -> bool:
 		"ore":
 			for i in 7:
 				var a := i * 2.4
-				k.blob(Vector3(cos(a) * 0.38 * sqrt(i / 7.0), 0.18 + 0.36 * (1.0 - i / 7.0), sin(a) * 0.38 * sqrt(i / 7.0)), Vector3(0.52, 0.42, 0.46), k.tint(Color(0.62, 0.30, 0.15), 0.2), Kit.Stuff.ROCK, 0.18, 4, 7)
-		"iron", "steel", "silver":
-			var c: Color = {"iron": Color(0.40, 0.39, 0.42), "steel": Color(0.66, 0.70, 0.78), "silver": Color(0.92, 0.92, 0.90)}[what]
+				k.blob(Vector3(cos(a) * 0.38 * sqrt(i / 7.0), 0.18 + 0.36 * (1.0 - i / 7.0), sin(a) * 0.38 * sqrt(i / 7.0)), Vector3(0.52, 0.42, 0.46), k.tint(Color(0.62, 0.30, 0.15), 0.2), Kit.Stuff.CLAY, 0.18, 4, 7)
+		"cabbage":
+			k.blob(Vector3(0, 0.46, 0), Vector3(0.82, 0.76, 0.82), Color(0.62, 0.74, 0.40), Kit.Stuff.CLAY, 0.05, 8, 14)
+			for i in 9:
+				var a := i * 2.4
+				k.inside(Transform3D(Basis(Y, a) * Basis(Vector3.RIGHT, 0.55 - i * 0.05), Vector3(0, 0.12 + i * 0.03, 0)), func() -> void:
+					k.blob(Vector3(0, 0.22, 0.40), Vector3(0.80, 0.70, 0.12), k.tint(Color(0.42, 0.60, 0.30), 0.18), Kit.Stuff.CLAY, 0.08, 6, 10))
+		"silver":       # weighed, not counted: dirhams from the south and a ring
+			for e: Array in [[Vector3(-0.28, 0, 0.12), 5], [Vector3(0.30, 0, -0.10), 8], [Vector3(0.22, 0, 0.46), 2]]:
+				for i: int in e[1]:
+					k.lathe(e[0] + Vector3(k.rng.randf_range(-0.03, 0.03), i * 0.075, k.rng.randf_range(-0.03, 0.03)), [Vector2(0.30, 0), Vector2(0.31, 0.03), Vector2(0.30, 0.066), Vector2(0.24, 0.056), Vector2(0, 0.056)], k.tint(Color(0.90, 0.90, 0.92), 0.05), Kit.Stuff.IRON, 18)
+			k.inside(Transform3D(Basis(Vector3.RIGHT, -1.0) * Basis(Y, 0.4), Vector3(-0.42, 0.42, 0.42)), func() -> void:
+				k.lathe(Vector3.ZERO, [Vector2(0.28, 0), Vector2(0.33, 0.05), Vector2(0.28, 0.10), Vector2(0.23, 0.05), Vector2(0.28, 0)], Color(0.86, 0.87, 0.90), Kit.Stuff.IRON, 20))
+		"steel":        # bars as the smith likes them
+			for e: Array in [[Vector3(-0.26, 0.07, 0), 0.0], [Vector3(0.02, 0.07, 0), 0.0], [Vector3(0.30, 0.07, 0), 0.0], [Vector3(-0.10, 0.21, 0), 0.0], [Vector3(0.18, 0.21, 0), 0.0], [Vector3(0.05, 0.36, 0), 0.5]]:
+				k.box(e[0], Vector3(0.22, 0.12, 1.35), k.tint(Color(0.56, 0.64, 0.76), 0.08), Kit.Stuff.IRON, Basis(Y, e[1]))
+		"iron":
+			var c := Color(0.40, 0.39, 0.42)
 			for e: Array in [[Vector3(-0.30, 0.15, 0.05), 0.2], [Vector3(0.32, 0.15, -0.05), -0.15], [Vector3(0.0, 0.45, 0.0), 0.7]]:
 				k.inside(Transform3D(Basis(Y, e[1]), e[0]), func() -> void:
 					var t := [Vector3(-0.17, 0.14, 0.36), Vector3(0.17, 0.14, 0.36), Vector3(0.17, 0.14, -0.36), Vector3(-0.17, 0.14, -0.36)]
@@ -89,7 +104,7 @@ static func draw(k: Kit, what: String) -> bool:
 				k.beam(e[0] + Y * s * 0.30, e[0] + Vector3(0.05, 0.66, 0) * s, 0.02, Kit.DARK, 5)
 		"honey":
 			C.pot(k, Vector3(0, 0, 0), 0.44, 0.80, Color(0.70, 0.42, 0.24))
-			k.blob(Vector3(0, 0.74, 0), Vector3(0.62, 0.20, 0.62), Color(0.95, 0.62, 0.14), Kit.Stuff.CLAY, 0.0, 5, 12)
+			k.blob(Vector3(0, 0.74, 0), Vector3(0.62, 0.20, 0.62), Color(0.88, 0.44, 0.03), Kit.Stuff.CLAY, 0.0, 5, 12)
 			k.beam(Vector3(0.05, 0.75, 0.05), Vector3(0.40, 1.28, -0.05), 0.035, Kit.HONEY, 7, Kit.Stuff.PLANK)
 		"fish", "smoked":
 			var c := Color(0.52, 0.62, 0.66) if what == "fish" else Color(0.66, 0.42, 0.20)
@@ -100,7 +115,7 @@ static func draw(k: Kit, what: String) -> bool:
 				k.beam(Vector3(0.48, 0.05, 0.08), Vector3(0.48, 0.05, 0.13), 0.05, Color(0.1, 0.1, 0.12), 9, Kit.Stuff.IRON)
 				k.carve(PackedVector2Array([Vector2(0.10, 0.26), Vector2(-0.12, 0.44), Vector2(-0.24, 0.20)]), 0.08, RED if what == "fish" else c * 0.7))
 			if what == "smoked":
-				k.beam(Vector3(-0.15, 0.9, 0.05), Vector3(-0.35, 1.25, 0.05), 0.02, Kit.STRAW, 5, Kit.Stuff.WICKER)
+				k.beam(Vector3(-0.42, 0.40, 0.05), Vector3(-0.42, 1.10, 0.05), 0.02, Kit.STRAW, 5, Kit.Stuff.WICKER)
 		"meat":
 			k.inside(Transform3D(Basis(Z, 0.7), Vector3(0.0, 0.45, 0)), func() -> void:
 				k.blob(Vector3(0.10, 0, 0), Vector3(0.95, 0.66, 0.60), Color(0.62, 0.24, 0.16), Kit.Stuff.CLAY, 0.04, 8, 13)
@@ -112,7 +127,14 @@ static func draw(k: Kit, what: String) -> bool:
 			k.lathe(Vector3.ZERO, [Vector2(0.0, 0), Vector2(0.56, 0.0), Vector2(0.60, 0.06), Vector2(0.60, 0.36), Vector2(0.56, 0.42), Vector2(0, 0.42)], Color(0.90, 0.70, 0.34), Kit.Stuff.CLAY, 20)
 			k.inside(Transform3D(Basis(Y, 0.5), Vector3(0.1, 0.43, 0)), func() -> void: k.carve(PackedVector2Array([Vector2(-0.45, 0), Vector2(0.35, 0), Vector2(0.35, 0.34)]), 0.40, Color(0.96, 0.84, 0.52), 0.0, Kit.Stuff.CLAY, true))
 		"mead":
-			horn(k, Color(0.82, 0.72, 0.56))
+			k.lathe(Vector3(-0.1, 0, 0), [Vector2(0.0, 0), Vector2(0.46, 0.0), Vector2(0.42, 0.30), Vector2(0.38, 0.92), Vector2(0.33, 0.92), Vector2(0.32, 0.80), Vector2(0, 0.80)], Kit.HONEY, Kit.Stuff.PLANK, 18)
+			for y: float in [0.14, 0.72]:
+				k.lathe(Vector3(-0.1, y, 0), [Vector2(0.455 - y * 0.06, 0), Vector2(0.47 - y * 0.06, 0.05), Vector2(0.45 - y * 0.06, 0.10)], GOLD, Kit.Stuff.IRON, 18)
+			for i in 7:
+				var a := i * 2.4
+				k.blob(Vector3(-0.1 + cos(a) * 0.07 * sqrt(i), 0.90 + 0.05 * sin(i * 3.0), sin(a) * 0.07 * sqrt(i)), Vector3(0.34, 0.22, 0.34), Color(0.98, 0.94, 0.82), Kit.Stuff.CLAY, 0.0, 6, 9)
+			for e: Array in [[Vector3(0.28, 0.74, 0), Vector3(0.62, 0.70, 0)], [Vector3(0.62, 0.70, 0), Vector3(0.66, 0.36, 0)], [Vector3(0.66, 0.36, 0), Vector3(0.32, 0.22, 0)]]:
+				k.beam(e[0], e[1], 0.06, Kit.HONEY, 8, Kit.Stuff.PLANK)
 		"feast":
 			k.lathe(Vector3.ZERO, [Vector2(0.0, 0), Vector2(0.62, 0.0), Vector2(0.66, 0.08), Vector2(0.60, 0.06), Vector2(0, 0.05)], Kit.HONEY, Kit.Stuff.PLANK, 18)
 			k.blob(Vector3(0, 0.30, 0), Vector3(0.86, 0.52, 0.60), Color(0.64, 0.32, 0.14), Kit.Stuff.CLAY, 0.04, 8, 13)
@@ -136,11 +158,25 @@ static func draw(k: Kit, what: String) -> bool:
 			k.plate(Vector3(0, 0.12, 0.09), Vector3(0.84, 0, 0), Y * 0.18, RED, Kit.Stuff.FRIEZE, Rect2(0, 0.254, 0.75, 0.242))
 			k.plate(Vector3(0, 0.62, 0.09), Vector3(0.78, 0, 0), Y * 0.08, RED if what == "clothes" else GOLD, Kit.Stuff.CLOTH)
 			k.plate(Vector3(0, 0.92, 0.09), Vector3(0.12, 0, 0), Y * 0.32, RED, Kit.Stuff.BRAID, Rect2(0, 0, 1, 1.5))
-		"hide", "leather", "fur":
-			var c: Color = {"hide": Color(0.62, 0.46, 0.32), "leather": Color(0.56, 0.32, 0.17), "fur": Color(0.62, 0.40, 0.23)}[what]
+		"leather":
+			for e: Array in [[Vector3(-0.55, 0.19, 0.16), 0.19, Color(0.52, 0.28, 0.14)], [Vector3(-0.55, 0.17, -0.22), 0.17, Color(0.40, 0.21, 0.11)], [Vector3(-0.50, 0.47, -0.02), 0.18, Color(0.60, 0.36, 0.19)]]:
+				k.beam(e[0], e[0] + Vector3(1.1, 0, 0), e[1], e[2], 16, Kit.Stuff.CLAY)
+				k.beam(e[0] + Vector3(0.45, 0, 0), e[0] + Vector3(0.56, 0, 0), e[1] + 0.02, Kit.STRAW, 16, Kit.Stuff.WICKER)
+		"hide", "fur":
+			var c := Color(0.66, 0.52, 0.40) if what == "hide" else Color(0.50, 0.27, 0.13)
+			if what == "hide":       # stretched to dry
+				for x: float in [-0.74, 0.74]:
+					k.beam(Vector3(x, -0.30, -0.12), Vector3(x, 1.42, -0.12), 0.045, Kit.HONEY, 7, Kit.Stuff.PLANK)
+				for y: float in [-0.20, 1.30]:
+					k.beam(Vector3(-0.86, y, -0.12), Vector3(0.86, y, -0.12), 0.045, Kit.HONEY, 7, Kit.Stuff.PLANK)
+				for e: Array in [[-0.55, 1.05], [0.55, 1.05], [0.58, 0.10], [-0.58, 0.10]]:
+					k.beam(Vector3(e[0], e[1], -0.02), Vector3(signf(e[0]) * 0.74, e[1] + (0.25 if e[1] > 0.5 else -0.25), -0.12), 0.014, Kit.CUT, 4, Kit.Stuff.WICKER)
 			k.inside(Transform3D(Basis(Vector3.RIGHT, -0.2), Vector3(0, 0.55, 0)), func() -> void:
 				k.carve(PackedVector2Array([Vector2(-0.55, 0.55), Vector2(-0.18, 0.38), Vector2(-0.10, 0.60), Vector2(0.10, 0.60), Vector2(0.18, 0.38), Vector2(0.55, 0.55), Vector2(0.40, 0.05), Vector2(0.58, -0.45),
-					Vector2(0.22, -0.32), Vector2(0.06, -0.38), Vector2(0.0, -0.75), Vector2(-0.06, -0.38), Vector2(-0.22, -0.32), Vector2(-0.58, -0.45), Vector2(-0.40, 0.05)]), 0.10, c, 0.0, Kit.Stuff.CLAY if what == "leather" else Kit.Stuff.FUR))
+					Vector2(0.22, -0.32), Vector2(0.06, -0.38), Vector2(0.0, -0.75), Vector2(-0.06, -0.38), Vector2(-0.22, -0.32), Vector2(-0.58, -0.45), Vector2(-0.40, 0.05)]), 0.10, c, 0.0, Kit.Stuff.FUR)
+				if what == "fur":        # a thick tail and a light belly
+					k.blob(Vector3(0, -0.72, 0.02), Vector3(0.26, 0.62, 0.20), c * 0.8, Kit.Stuff.FUR, 0.05, 8, 10)
+					k.blob(Vector3(0, 0.02, 0.05), Vector3(0.34, 0.90, 0.08), Color(0.86, 0.72, 0.54), Kit.Stuff.FUR, 0.04, 8, 10))
 		"pottery":
 			C.pot(k, Vector3(-0.26, 0, 0), 0.34, 0.82, Color(0.62, 0.36, 0.22))
 			C.pot(k, Vector3(0.36, 0, 0.12), 0.26, 0.55, Color(0.46, 0.34, 0.27))
@@ -213,17 +249,17 @@ static func draw(k: Kit, what: String) -> bool:
 			k.lathe(Vector3(0, 0.10, 0), [Vector2(0.44, 0), Vector2(0.50, 0.08), Vector2(0.46, 0.17), Vector2(0.36, 0.17), Vector2(0.33, 0.08), Vector2(0.36, 0.0), Vector2(0.44, 0)], Color(0.98, 0.72, 0.28), Kit.Stuff.IRON, 22)
 			for i in 5:
 				var a := PI / 2 + (i - 2) * 0.5
-				k.blob(Vector3(cos(a) * 0.48, 0.20, sin(a) * 0.48), Vector3(0.17, 0.17, 0.17), Color(0.95, 0.46, 0.10) if i % 2 == 0 else BLUE, Kit.Stuff.CLAY, 0.0, 6, 9)
+				k.blob(Vector3(cos(a) * 0.48, 0.20, sin(a) * 0.48), Vector3(0.17, 0.17, 0.17), Color(0.86, 0.34, 0.02) if i % 2 == 0 else BLUE, Kit.Stuff.CLAY, 0.0, 6, 9)
 			C.disc(k, Vector3(0, 0.62, 0), 0.36, GOLD, 0, 0.06)
 		"amber":
 			for e: Array in [[Vector3(-0.24, 0.26, 0.05), Vector3(0.56, 0.52, 0.44)], [Vector3(0.32, 0.20, 0.10), Vector3(0.44, 0.38, 0.38)], [Vector3(0.10, 0.60, -0.05), Vector3(0.42, 0.42, 0.36)]]:
-				k.blob(e[0], e[1], k.tint(Color(0.95, 0.52, 0.10)), Kit.Stuff.CLAY, 0.08, 6, 9)
+				k.blob(e[0], e[1], k.tint(Color(0.86, 0.34, 0.02)), Kit.Stuff.CLAY, 0.08, 9, 14)
 		"barrel":
 			C.barrel(k, Vector3.ZERO, 0.46, 1.1)
 		"candle":
 			for e: Array in [[-0.30, 0.55], [0.0, 0.85], [0.30, 0.68]]:
 				k.lathe(Vector3(e[0], 0, 0), [Vector2(0.115, 0), Vector2(0.11, e[1] - 0.03), Vector2(0.09, e[1]), Vector2(0, e[1] - 0.02)], Color(0.95, 0.84, 0.56), Kit.Stuff.CLAY, 13)
-				k.lathe(Vector3(e[0], e[1], 0), [Vector2(0.03, 0.03), Vector2(0.06, 0.10), Vector2(0.035, 0.20), Vector2(0.0, 0.32)], Color(1.0, 0.75, 0.3), Kit.Stuff.EMBER, 9)
+				k.lathe(Vector3(e[0], e[1], 0), [Vector2(0.03, 0.03), Vector2(0.06, 0.10), Vector2(0.035, 0.20), Vector2(0.0, 0.32)], Color(1.6, 1.0, 0.30), Kit.Stuff.CLAY, 9)
 		"horse":
 			k.lathe(Vector3.ZERO, [Vector2(0.42, 0), Vector2(0.42, 0.10), Vector2(0.30, 0.14), Vector2(0.26, 0.24), Vector2(0, 0.24)], Kit.DARK, Kit.Stuff.PLANK, 15)
 			C._head(k, Vector3(-0.12, 0.30, 0), "horse", 0.95, Color(0.62, 0.36, 0.20), 1.0)
@@ -242,7 +278,7 @@ static func draw(k: Kit, what: String) -> bool:
 				k.carve(PackedVector2Array([Vector2(-0.10, 0.10), Vector2(0.12, 0.12), Vector2(0.46, 0.30), Vector2(0.52, 0.0), Vector2(0.44, -0.32), Vector2(0.12, -0.10), Vector2(-0.10, -0.10)]), 0.12, STEEL, 0.0, Kit.Stuff.IRON))
 		"ice":
 			for e: Array in [[Vector3(-0.42, 0.10, 0.18), 0.3, 0.8], [Vector3(0.44, 0.10, 0.10), -0.5, 0.75], [Vector3(-0.02, 0.10, -0.55), 0.1, 0.8]]:
-				k.box(e[0], Vector3(e[2], 0.20, 0.62), Color(0.70, 0.88, 0.98), Kit.Stuff.ROCK, Basis(Y, e[1]) * Basis(Vector3.RIGHT, 0.10))
+				k.box(e[0], Vector3(e[2], 0.20, 0.62), Color(0.70, 0.88, 0.98), Kit.Stuff.CLAY, Basis(Y, e[1]) * Basis(Vector3.RIGHT, 0.10))
 			k.beam(Vector3(-0.30, 0.16, 0.30), Vector3(0.40, 1.02, 0.30), 0.045, Kit.HONEY, 9, Kit.Stuff.PLANK)
 			k.beam(Vector3(-0.44, -0.02, 0.30), Vector3(-0.28, 0.18, 0.30), 0.08, STEEL, 6, Kit.Stuff.IRON, 0.0)
 		"palisade", "fence":

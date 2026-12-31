@@ -1,5 +1,5 @@
 extends Node3D
-## The mood test: a finished village between a summer evening and a winter night.
+## The mood test: a finished hillfort between a summer evening and a winter night.
 
 const SUMMER := 10.25
 const WINTER := 17.9
@@ -19,8 +19,8 @@ func _ready() -> void:
 	add_child(_world)
 	_eye = Eye.new(_village.land)
 	add_child(_eye)
-	_eye.go(Vector2(2, -9), 66.0)
-	_eye.turn = 0.35
+	_eye.go(Vector2(-2, 14), 84.0)
+	_eye.turn = 0.45
 	_eye.place()
 	var layer := CanvasLayer.new()
 	add_child(layer)

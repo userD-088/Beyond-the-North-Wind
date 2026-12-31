@@ -21,6 +21,7 @@ var _stone := ShaderMaterial.new()
 var _mask: Image                              # r trodden, g built over, b tilled, a scorched; one pixel per metre
 var _lie: Image                               # at the corners of the cells: height, metres from the water, bog (stone below 0), forest
 var _holes: Image
+var _felled := {}
 var _trees := {}                              # cell -> {where: Transform3D, look: int, at: [[MultiMesh, index], ...]}
 var _chunks := {}                             # Vector2i -> MeshInstance3D of the ground
 var _paths := {}                              # site id -> the way its people have trodden
@@ -534,6 +535,7 @@ func fell(c: Vector2i, stump := true) -> Dictionary:
 		return t
 	_hide(t.at)
 	_trees.erase(c)
+	_felled[c] = t
 	if stump and _stumps.visible_instance_count < _stumps.instance_count:
 		_stumps.set_instance_transform(_stumps.visible_instance_count, t.where)
 		_stumps.visible_instance_count += 1
@@ -546,6 +548,17 @@ func fell(c: Vector2i, stump := true) -> Dictionary:
 	return t
 
 
+## A tree that was felled comes back.
+## shortcut: trees felled before this place came onto the screen only show again the next time it does.
+func grow(c: Vector2i) -> void:
+	var t: Dictionary = _felled.get(c, {})
+	if not t.is_empty():
+		_felled.erase(c)
+		_trees[c] = t
+		for at: Array in t.at:
+			at[0].set_instance_transform(at[1], t.where)
+
+
 ## Paths from every door to the fire, soil in the fields, no grass under houses.
 func tread(village: Village) -> void:
 	_mask.fill(Color(0, 0, 0, 0))
@@ -554,7 +567,7 @@ func tread(village: Village) -> void:
 	var ways := {}
 	for s in village.sites:
 		var a := Village.area(s)
-		var field: bool = s.type == "field"
+		var field: bool = s.has("crop") and s.type != "orchard"
 		for y in range(a.position.y * 2 + int(field), a.end.y * 2 - int(field)):
 			for x in range(a.position.x * 2 + int(field), a.end.x * 2 - int(field)):
 				_mask.set_pixel(x, y, Color(0, 0, 1, 0) if field else Color(0, 1, 0, 0))

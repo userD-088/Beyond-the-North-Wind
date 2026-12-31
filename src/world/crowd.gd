@@ -2,19 +2,19 @@ class_name Crowd extends Node3D
 ## Draws every living thing. Each frame: begin(), add() for everyone who is out and about, finish().
 
 enum Act { STAND, WALK, RUN, STRIKE, BRACE, SHOOT, FALLEN, WORK, SIT, KNEAD, TALK, CHEER, KNEEL, GRAZE }
-enum Hand { NOTHING, SPEAR, AXE, SACK, BOW, TORCH, LANCE, COLLAR, NO_RIDER, HAMMER, HOE, SWORD }
+enum Hand { NOTHING, SPEAR, AXE, SACK, BOW, TORCH, LANCE, COLLAR, NO_RIDER, HAMMER, HOE, SWORD, PIKE }      # SPEAR and SWORD come with a shield, PIKE is a spear alone
 
 const FLOATS := 16
 const NEAR := 24.0          # metres to the camera up to which every buckle shows
 const MIDDLE := 65.0
 ## Which motion belongs to an act, and with something in hand to that instead.
 const CLIPS := {
-	Act.STAND: {0: "stand", Hand.SPEAR: "guard", Hand.SWORD: "guard"}, Act.WALK: {0: "walk", Hand.SPEAR: "march", Hand.SWORD: "march", Hand.SACK: "carry", Hand.TORCH: "torch"},
-	Act.RUN: {0: "run", Hand.SPEAR: "charge", Hand.SWORD: "charge"}, Act.STRIKE: {0: "hammer", Hand.SPEAR: "strike", Hand.SWORD: "strike", Hand.AXE: "chop"}, Act.BRACE: {0: "brace"}, Act.SHOOT: {0: "shoot"},
+	Act.STAND: {0: "stand", Hand.SPEAR: "guard", Hand.SWORD: "guard", Hand.PIKE: "guard"}, Act.WALK: {0: "walk", Hand.SPEAR: "march", Hand.SWORD: "march", Hand.PIKE: "march", Hand.SACK: "carry", Hand.TORCH: "torch"},
+	Act.RUN: {0: "run", Hand.SPEAR: "charge", Hand.SWORD: "charge", Hand.PIKE: "charge"}, Act.STRIKE: {0: "hammer", Hand.SPEAR: "strike", Hand.SWORD: "strike", Hand.PIKE: "strike", Hand.AXE: "chop"}, Act.BRACE: {0: "brace"}, Act.SHOOT: {0: "shoot"},
 	Act.FALLEN: {0: "fall"}, Act.WORK: {0: "stoop"}, Act.SIT: {0: "sit"}, Act.KNEAD: {0: "knead"}, Act.TALK: {0: "talk"}, Act.CHEER: {0: "cheer"}, Act.KNEEL: {0: "kneel"}, Act.GRAZE: {0: "stoop"}}
 const RIDING := {Act.STAND: "ride", Act.WALK: "ride", Act.RUN: "gallop", Act.STRIKE: "ride_strike", Act.SHOOT: "ride_shoot"}
 const GAITS := {Act.WALK: "walk", Act.RUN: "run", Act.FALLEN: "fall", Act.GRAZE: "graze"}      # of animals
-const TOOLS := {Hand.SPEAR: ["spear", "shield"], Hand.AXE: ["axe"], Hand.SACK: ["sack"], Hand.BOW: ["bow"], Hand.TORCH: ["torch"], Hand.LANCE: ["lance"], Hand.HAMMER: ["hammer"], Hand.HOE: ["hoe"], Hand.SWORD: ["sword", "shield"]}
+const TOOLS := {Hand.SPEAR: ["spear", "shield"], Hand.AXE: ["axe"], Hand.SACK: ["sack"], Hand.BOW: ["bow"], Hand.TORCH: ["torch"], Hand.LANCE: ["lance"], Hand.HAMMER: ["hammer"], Hand.HOE: ["hoe"], Hand.SWORD: ["sword", "shield"], Hand.PIKE: ["spear"]}
 const STEPS := ["walk", "carry", "march", "torch"]                                              # go on with every metre walked
 const ONCE := ["strike", "shoot", "fall", "chop", "hammer", "ride_strike", "ride_shoot"]      # t says how far they are
 const SECONDS := {"stand": 6.0, "guard": 6.0, "talk": 5.0, "stoop": 2.6, "sit": 7.0, "knead": 1.7, "cheer": 1.1, "kneel": 6.0, "brace": 3.0, "graze": 7.0, "ride": 5.0}
@@ -25,6 +25,8 @@ const LOOKS := {
 	"woman": [[["scarf"], ["hair", "braid"], ["scarf"], ["hair", "braid"], ["scarf"]], [["scarf", "cloak"], ["cap", "hair", "braid"], ["hood", "cloak"], ["cap", "hair", "braid", "cloak"], ["scarf", "cloak"]]],
 	"child": [[["hair"], ["hair", "braid"], ["hair"], ["cap", "hair"]], [["cap", "hair"], ["hood"], ["cap", "hair", "braid", "cloak"], ["hood", "cloak"]]],
 	"warrior": [[["helmet", "beard"], ["hair", "beard"], ["helmet", "longbeard"], ["hood", "beard"], ["helmet"]], [["helmet", "beard", "cloak"], ["cap", "hair", "beard"], ["helmet", "longbeard"], ["hood", "beard"], ["helmet", "cloak"]]],
+	"guard": [[["helmet", "beard", "cloak"], ["helmet", "longbeard"], ["helmet", "cloak"]], [["helmet", "beard", "cloak"], ["helmet", "longbeard", "cloak"], ["helmet", "cloak"]]],
+	"raider": [[["helmet", "longbeard"], ["hair", "longbeard", "cloak"], ["helmet", "beard", "cloak"], ["hair", "beard"]], [["helmet", "longbeard", "cloak"], ["hood", "longbeard"], ["helmet", "beard", "cloak"]]],
 	"stranger": [[["cap", "hair", "beard"], ["cap", "hair", "longbeard"], ["helmet", "beard"]], [["cap", "hair", "beard", "cloak"], ["cap", "hair", "longbeard"], ["helmet", "beard", "cloak"]]]}
 
 ## How one kind does one thing, looked up once and then only read.
@@ -94,7 +96,7 @@ func begin(dt: float) -> void:
 
 
 ## face points where they look on the ground. metres: how far they have walked, so that no foot slides.
-## t is the progress of a blow or of falling, 0..1. kind also knows "warrior", "stranger" and "rider" (a stranger on his horse).
+## t is the progress of a blow or of falling, 0..1. kind also knows the looks "warrior", "guard", "raider" and "stranger", and on horses "horseman" (one of ours) and "rider" (a stranger).
 func add(kind: String, at: Vector3, face: Vector2, metres := 0.0, act := Act.STAND, hand := Hand.NOTHING, dress := 0, t := 0.0, size := 1.0) -> void:
 	var book: Dictionary = _ways.get_or_add(kind, {})
 	var way: Way = book.get(act * 16 + hand)
@@ -106,9 +108,9 @@ func add(kind: String, at: Vector3, face: Vector2, metres := 0.0, act := Act.STA
 		_put(way.mount, at, face, way.mount.first + beat * way.mount.frames, way.mount.pieces, Figures.row("horse", dress), size)
 		if hand != Hand.NO_RIDER:
 			# in a gallop the rider goes with the back of the horse
-			_put(way, at, face, way.first + (beat if way.runs == Way.STEP else _phase(way, metres, t, dress)) * way.frames, way.pieces | _wears(way.look, dress), Figures.stranger(dress), size)
+			_put(way, at, face, way.first + (beat if way.runs == Way.STEP else _phase(way, metres, t, dress)) * way.frames, way.pieces | _wears(way.look, dress), Figures.stranger(dress) if way.look == "stranger" else dress % Figures.FOLK, size)
 	elif way.look:
-		_put(way, at, face, way.first + _phase(way, metres / size, t, dress) * way.frames, way.pieces | _wears(way.look, dress), Figures.stranger(dress) if way.look == "stranger" else dress % Figures.FOLK, size)
+		_put(way, at, face, way.first + _phase(way, metres / size, t, dress) * way.frames, way.pieces | _wears(way.look, dress), Figures.stranger(dress) if way.look in ["stranger", "raider"] else dress % Figures.FOLK, size)
 	else:
 		_put(way, at, face, way.first + _phase(way, metres / size, t, dress) * way.frames, way.pieces, Figures.row(kind, dress), size)
 
@@ -130,16 +132,16 @@ func finish() -> void:
 func _way(kind: String, act: Act, hand: Hand) -> Way:
 	var w := Way.new()
 	var clip := ""
-	if kind == "rider":
+	if kind in ["rider", "horseman"]:
 		w.mount = _way("horse", act, Hand.NOTHING)
 		w.mount.pieces |= int(Figures.of("horse").bits.saddle)
-		w.look = "stranger"
+		w.look = "stranger" if kind == "rider" else "warrior"
 		w.kind = "man"
 		clip = RIDING.get(act, "ride")
 		w.pieces = Figures.of("man").bits[{Hand.BOW: "bow", Hand.SWORD: "sword"}.get(hand, "lance")]
 	elif LOOKS.has(kind):
 		w.look = kind
-		w.kind = "man" if kind in ["warrior", "stranger"] else kind
+		w.kind = kind if kind in ["woman", "child"] else "man"
 		clip = CLIPS[act].get(hand, CLIPS[act][0])
 		for tool: String in TOOLS.get(Hand.HAMMER if act == Act.STRIKE and hand == Hand.NOTHING else hand, []):
 			w.pieces |= int(Figures.of(w.kind).bits[tool])

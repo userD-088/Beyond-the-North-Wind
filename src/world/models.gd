@@ -47,6 +47,25 @@ static func palisade() -> ArrayMesh:
 	return _made["palisade"]
 
 
+## One stretch of rampart, 2 m long along x: boxes of logs full of earth, a walk on top and stakes on the side of the enemy (+z).
+static func rampart() -> ArrayMesh:
+	if not _made.has("rampart"):
+		var k := Kit.new(78)
+		for i in 5:
+			for z: float in [-0.80, 0.80]:
+				k.beam(Vector3(-1.03, 0.02 + i * 0.35, z), Vector3(1.03, 0.02 + i * 0.35, z), 0.185, k.tint(Kit.LOGWOOD, 0.14), 7)
+			if i < 4:
+				k.beam(Vector3(-0.62 + (i % 2) * 1.2, 0.20 + i * 0.35, -1.12), Vector3(-0.62 + (i % 2) * 1.2, 0.20 + i * 0.35, 1.12), 0.15, k.tint(Kit.DARK, 0.12), 7)
+		k.box(Vector3(0, 1.66, 0), Vector3(2.04, 0.10, 1.75), k.tint(Kit.OLD), Kit.Stuff.BOARDS)
+		for i in 8:
+			k.stake(Vector3(-0.875 + i * 0.25, 1.2, 0.62 + k.rng.randf_range(-0.03, 0.03)), 2.15 + k.rng.randf_range(-0.12, 0.18), 0.130, k.tint(Kit.OLD, 0.16), 7)
+		k.beam(Vector3(-1.02, 2.55, 0.46), Vector3(1.02, 2.55, 0.46), 0.07, k.tint(Kit.DARK), 6)
+		# the bank of earth in front of it, overgrown long ago
+		k.quad(Vector3(-1.02, 0.95, 0.90), Vector3(1.02, 0.95, 0.90), Vector3(1.02, -0.45, 2.45), Vector3(-1.02, -0.45, 2.45), Color(0.62, 0.72, 0.42), Kit.Stuff.MOSS)
+		_made["rampart"] = k.mesh()
+	return _made["rampart"]
+
+
 static func flame() -> ArrayMesh:
 	if not _made.has("flame"):
 		var v := PackedVector3Array()

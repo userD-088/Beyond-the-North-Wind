@@ -4,6 +4,13 @@ class_name Data extends RefCounted
 static var rules: Dictionary = read("data/rules.json")
 static var buildings: Dictionary = read("data/buildings.json")
 static var units: Dictionary = read("data/units.json")
+static var goods: Dictionary = read("data/goods.json")
+static var inventions: Dictionary = read("data/inventions.json")
+static var laws: Dictionary = read("data/laws.json")
+static var gods: Dictionary = read("data/gods.json")
+static var peoples: Dictionary = read("data/peoples.json")
+static var plots: Dictionary = read("data/plots.json")
+static var places: Dictionary = read("data/places.json")
 
 
 ## The finished game also has these files lying next to the program, and those win: anyone can try other numbers
