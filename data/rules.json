@@ -10,7 +10,7 @@
 	"trader": {"minute": 9.0, "sails_seconds": 24, "stays_seconds": 70, "iron": 12, "seconds_per_swap": 4},
 	"scouts_minute": 13.5,
 	"scouts_minute_cozy": 7.0,
-	"raid": {"earliest": 16.8, "latest": 17.3, "warning_seconds": 40, "riders": 12, "riders_cozy": 8, "patience_seconds": 260},
+	"raid": {"earliest": 16.8, "latest": 17.3, "warning_seconds": 40, "riders": 12, "riders_cozy": 8, "patience_seconds": 150},
 	"plunder": {"seconds": 26, "share": 0.25},
 	"relight_seconds": 20,
 	"chop_seconds": 2.0,

@@ -234,7 +234,12 @@ func why_not(type: String, c: Vector2i, rot: int) -> String:
 	if type == "field" and season() >= AUTUMN:
 		return "why.season"
 	var wooded := 0
-	for t in _cells(Rect2i(c, size_of(type, rot))):
+	var place := Rect2i(c, size_of(type, rot))
+	if type != "fence":     # an alley stays free round every house, so nobody is ever walled in
+		for t in _cells(place.grow(1)):
+			if _used.has(t):
+				return "why.taken"
+	for t in _cells(place):
 		if not Land.inside(t, 5):
 			return "why.edge"
 		if _used.has(t) or land.fences.has(t):

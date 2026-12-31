@@ -38,7 +38,7 @@ func _init(from_seed: int) -> void:
 	for i in N * N:
 		var p := centre(Vector2i(i % N, i / N))
 		river[i] = 1 if shore(p.x, p.y) < -0.8 else 0
-		trees[i] = _plant(p, rng)
+		trees[i] = plant(p, rng)
 	for grid: AStarGrid2D in [riders, walkers]:
 		grid.region = Rect2i(0, 0, N, N)
 		grid.diagonal_mode = AStarGrid2D.DIAGONAL_MODE_ONLY_IF_NO_OBSTACLES
@@ -79,22 +79,30 @@ func ground(p: Vector2) -> Vector3:
 	return Vector3(p.x, maxf(height(p.x, p.y), WATER_Y), p.y)
 
 
-## Which tree grows here, if any. Also used beyond the playable map.
-func _plant(p: Vector2, rng: RandomNumberGenerator) -> int:
+## How thickly trees stand here, 0..1. Also used beyond the playable map.
+func density(p: Vector2) -> float:
+	var d := shore(p.x, p.y)
+	if d < 2.0:
+		return 0.0
+	var patch := _rough.get_noise_2d(p.x * 0.8 + 500.0, p.y * 0.8)
+	if p.y > river_z(p.x):
+		return smoothstep(3.0, 9.0, d + patch * 4.0) * smoothstep(0.95, 1.3, _edge(p, patch))
+	return smoothstep(7.0, 15.0, d + patch * 9.0)
+
+
+## Distance from the middle of the clearing, 1 at its rim.
+func _edge(p: Vector2, patch: float) -> float:
+	return Vector2(p.x / 52.0, (p.y - 6.0) / 36.0).length() + patch * 0.3
+
+
+## Which tree grows here, if any.
+func plant(p: Vector2, rng: RandomNumberGenerator, share := 0.42) -> int:
 	var roll := rng.randf()
 	var kind := rng.randf()
 	var d := shore(p.x, p.y)
-	if d < 2.0:
+	if d < 2.0 or roll > maxf(density(p) * share, 0.006):
 		return Plant.NONE
-	var patch := _rough.get_noise_2d(p.x * 0.8 + 500.0, p.y * 0.8)
-	var density := 0.42 * smoothstep(2.0, 7.0, d + patch * 4.0)
-	var edge := 2.0
-	if p.y > river_z(p.x):
-		edge = Vector2(p.x / 52.0, (p.y - 6.0) / 36.0).length() + patch * 0.3
-		density *= smoothstep(0.95, 1.3, edge)
-	if roll > maxf(density, 0.006):
-		return Plant.NONE
-	if edge < 1.15 or d < 14.0:
+	if d < 14.0 or (p.y > river_z(p.x) and _edge(p, _rough.get_noise_2d(p.x * 0.8 + 500.0, p.y * 0.8)) < 1.15):
 		return Plant.BIRCH if kind < 0.68 else (Plant.ROWAN if kind < 0.78 else Plant.SPRUCE)
 	return Plant.SPRUCE if kind < 0.7 else (Plant.PINE if kind < 0.87 else Plant.BIRCH)
 

@@ -157,10 +157,7 @@ func plan_test() -> void:
 
 func save_test() -> void:
 	var v := Village.new(5)
-	play_year(v, 3, 990.0)
-	v.muster()
-	v.battle.raid(12, v.raid_from)
-	run(v, 25.0)
+	play_year(v, 3, v.raid_at + 25.0)
 	var bytes := var_to_bytes(v.save())   # what FileAccess.store_var writes
 	var w := Village.restore(bytes_to_var(bytes))
 	check(w.save() == v.save(), "a loaded game equals the saved one (%d kB)" % [bytes.size() / 1024])

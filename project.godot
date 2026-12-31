@@ -4,16 +4,92 @@ config_version=5
 [application]
 
 config/name="Beyond the North Wind"
+config/name_localized={
+"de": "Jenseits des Nordwindes"
+}
 config/version="0.1.0"
 run/main_scene="res://src/main.tscn"
 config/features=PackedStringArray("4.8", "Forward Plus")
 config/use_custom_user_dir=true
 config/custom_user_dir_name="BeyondTheNorthWind"
+boot_splash/bg_color=Color(0.055, 0.067, 0.11, 1)
+boot_splash/show_image=false
 
 [debug]
 
 gdscript/warnings/integer_division=0
 
+[display]
+
+window/size/viewport_width=1920
+window/size/viewport_height=1080
+window/stretch/mode="disabled"
+
 [rendering]
 
 textures/vram_compression/import_etc2_astc=false
+textures/default_filters/anisotropic_filtering_level=2
+lights_and_shadows/directional_shadow/size=4096
+lights_and_shadows/directional_shadow/soft_shadow_filter_quality=2
+anti_aliasing/quality/msaa_3d=1
+environment/volumetric_fog/volume_size=96
+environment/defaults/default_clear_color=Color(0.055, 0.067, 0.11, 1)
+
+[shader_globals]
+
+noise_tex={
+"type": "sampler2D",
+"value": "res://assets/noise.png"
+}
+world_time={
+"type": "float",
+"value": 0.0
+}
+snow_amount={
+"type": "float",
+"value": 0.0
+}
+leaf_amount={
+"type": "float",
+"value": 1.0
+}
+autumn_amount={
+"type": "float",
+"value": 0.0
+}
+lamp_amount={
+"type": "float",
+"value": 0.0
+}
+ice_amount={
+"type": "float",
+"value": 0.0
+}
+thaw_amount={
+"type": "float",
+"value": 0.0
+}
+star_amount={
+"type": "float",
+"value": 0.0
+}
+sun_dir={
+"type": "vec3",
+"value": Vector3(-0.6, 0.4, -0.5)
+}
+sun_glow={
+"type": "vec3",
+"value": Vector3(1, 0.7, 0.4)
+}
+moon_dir={
+"type": "vec3",
+"value": Vector3(0.5, 0.5, 0.5)
+}
+sky_high={
+"type": "vec3",
+"value": Vector3(0.2, 0.35, 0.6)
+}
+sky_low={
+"type": "vec3",
+"value": Vector3(0.8, 0.7, 0.6)
+}
