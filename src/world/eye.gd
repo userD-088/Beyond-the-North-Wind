@@ -1,0 +1,102 @@
+class_name Eye extends Node3D
+## The camera: looks at a spot on the ground, turns round it and comes closer. The closer, the flatter it looks.
+
+const NEAREST := 15.0
+const FARTHEST := 150.0
+const REACH := Vector2(100, 88)
+
+var land: Land
+var camera := Camera3D.new()
+var free := true           # false while something else moves the camera or a menu is open
+var spot := Village.FIRE   # where it wants to look
+var turn := 0.0            # 0 looks north, radians clockwise
+var far := 62.0
+var tilt := 0.0            # added to the usual angle, radians
+
+var _spot := Village.FIRE
+var _turn := 0.0
+var _far := 62.0
+var _tilt := 0.0
+
+
+func _init(over: Land) -> void:
+	land = over
+	camera.fov = 36.0
+	camera.near = 0.5
+	camera.far = 900.0
+	add_child(camera)
+	camera.make_current()
+	place()
+
+
+## Jumps there at once instead of gliding.
+func place() -> void:
+	_spot = spot
+	_turn = turn
+	_far = far
+	_tilt = tilt
+	_aim()
+
+
+func go(to: Vector2, distance := 0.0) -> void:
+	spot = to.clamp(-REACH, REACH)
+	if distance > 0.0:
+		far = distance
+
+
+func _process(dt: float) -> void:
+	if free:
+		var push := Vector2.ZERO
+		var key := func(a: Key, b: Key) -> float: return float(Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b))
+		push.x = key.call(KEY_D, KEY_RIGHT) - key.call(KEY_A, KEY_LEFT)
+		push.y = key.call(KEY_S, KEY_DOWN) - key.call(KEY_W, KEY_UP)
+		turn += (key.call(KEY_Q, KEY_Q) - key.call(KEY_E, KEY_E)) * dt * 1.6
+		if push == Vector2.ZERO and Game.settings.edge and DisplayServer.window_is_focused():
+			var m := get_viewport().get_mouse_position()
+			var s := get_viewport().get_visible_rect().size
+			push = Vector2(float(m.x > s.x - 4.0) - float(m.x < 4.0), float(m.y > s.y - 4.0) - float(m.y < 4.0))
+		if push != Vector2.ZERO:
+			slide(push.limit_length(1.0) * dt * (12.0 + far * 0.75))
+	var k := 1.0 - exp(-dt * 9.0)
+	_spot = _spot.lerp(spot, k)
+	_turn = lerpf(_turn, turn, k)
+	_far = lerpf(_far, far, k)
+	_tilt = lerpf(_tilt, tilt, k)
+	_aim()
+
+
+## Moves over the ground as seen from the camera: x to the right, y towards the viewer.
+func slide(by: Vector2) -> void:
+	spot = (spot + by.rotated(_turn)).clamp(-REACH, REACH)
+
+
+## steps > 0 comes closer, towards what lies under the mouse.
+func zoom(steps: float, mouse: Vector2) -> void:
+	var before := far
+	far = clampf(far * pow(0.88, steps), NEAREST, FARTHEST)
+	if steps > 0.0:
+		var under := ground_at(mouse)
+		spot = (under + (spot - under) * (far / before)).clamp(-REACH, REACH)
+
+
+func _aim() -> void:
+	var pitch := clampf(lerpf(deg_to_rad(23.0), deg_to_rad(50.0), smoothstep(NEAREST, 115.0, _far)) + _tilt, deg_to_rad(9.0), deg_to_rad(80.0))
+	var back := Vector2(0, 1).rotated(_turn)
+	var look := land.ground(_spot) + Vector3(0, 1.2, 0)
+	var at := look + Vector3(back.x * cos(pitch), sin(pitch), back.y * cos(pitch)) * _far
+	at.y = maxf(at.y, land.height(at.x, at.z) + 2.5)
+	camera.transform = Transform3D(Basis.looking_at(look - at), at)
+
+
+## The place on the ground under a point of the screen.
+func ground_at(mouse: Vector2) -> Vector2:
+	var from := camera.project_ray_origin(mouse)
+	var ray := camera.project_ray_normal(mouse)
+	if ray.y > -0.02:
+		ray.y = -0.02
+	var y := 0.0
+	var hit := Vector3.ZERO
+	for i in 4:
+		hit = from + ray * ((y - from.y) / ray.y)
+		y = land.ground(Vector2(hit.x, hit.z).clamp(Vector2(-200, -200), Vector2(200, 200))).y
+	return Vector2(hit.x, hit.z)

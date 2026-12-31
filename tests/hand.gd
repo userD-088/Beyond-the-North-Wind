@@ -1,0 +1,333 @@
+extends Node
+## Plays with a real mouse and keyboard:  godot --headless --path . res://tests/hand.tscn -- test
+## Everything goes through the window, just as a player's hand would.
+
+var play: Play
+var failed := 0
+var _at := Vector2(960, 540)
+var _mask := 0
+
+
+func _ready() -> void:
+	get_window().size = Vector2i(1920, 1080)
+	Game.settings.language = "de"
+	Game.settings.cozy = false
+	Game.apply()
+	for file in DirAccess.get_files_at(Game.saves):
+		DirAccess.remove_absolute(Game.saves + file)
+	await building()
+	await fencing()
+	await looking()
+	await menus()
+	await fighting()
+	await ending()
+	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
+	get_tree().quit(1 if failed else 0)
+
+
+func check(ok: bool, what: String) -> void:
+	print("   ", "ok    " if ok else "FAIL  ", what)
+	failed += int(not ok)
+
+
+# --- a hand ------------------------------------------------------------------
+
+func frames(n := 3) -> void:
+	for i in n:
+		await get_tree().process_frame
+
+
+func move(to: Vector2) -> void:
+	var e := InputEventMouseMotion.new()
+	e.position = to
+	e.global_position = to
+	e.relative = to - _at
+	e.button_mask = _mask
+	_at = to
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+func press(down: bool, button := MOUSE_BUTTON_LEFT, shift := false, twice := false) -> void:
+	var e := InputEventMouseButton.new()
+	e.position = _at
+	e.global_position = _at
+	e.button_index = button
+	e.pressed = down
+	e.shift_pressed = shift
+	e.double_click = twice
+	_mask = _mask | (1 << (button - 1)) if down else _mask & ~(1 << (button - 1))
+	e.button_mask = _mask
+	Input.parse_input_event(e)
+	await frames(2)
+
+
+func click(at: Vector2, button := MOUSE_BUTTON_LEFT, shift := false) -> void:
+	await move(at)
+	await press(true, button, shift)
+	await press(false, button, shift)
+
+
+func drag(a: Vector2, b: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
+	await move(a)
+	await press(true, button)
+	for i in range(1, 6):
+		await move(a.lerp(b, i / 5.0))
+	await press(false, button)
+
+
+func key(code: Key, ctrl := false) -> void:
+	for down: bool in [true, false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.physical_keycode = code
+		e.pressed = down
+		e.ctrl_pressed = ctrl
+		Input.parse_input_event(e)
+		await frames(2)
+
+
+## Finds a button by what it says or by its tooltip and clicks its middle.
+func button(text: String, inside: Node = null) -> bool:
+	for b: Button in (inside if inside else get_tree().root).find_children("*", "Button", true, false):
+		if b.is_visible_in_tree() and not b.disabled and (b.text.begins_with(text) or b.get_tooltip().begins_with(text)):
+			await click(b.get_global_rect().get_center())
+			return true
+	check(false, "there is a button \"%s\"" % text)
+	return false
+
+
+func on_screen(p: Vector2) -> Vector2:
+	return play.eye.camera.unproject_position(play.village.land.ground(p))
+
+
+func begin(v: Village) -> void:
+	if play:
+		play.queue_free()
+	await frames()
+	play = Play.new(v)
+	get_tree().root.add_child(play)
+	get_tree().current_scene = play
+	play.paused = true
+	play.eye.go(Village.FIRE, 70.0)
+	play.eye.place()
+	await frames(5)
+
+
+## Somewhere near the fire where the building in hand may stand.
+func free_place() -> Vector2:
+	for r in range(4, 40):
+		for i in 24:
+			var p := Village.FIRE + Vector2.from_angle(i * TAU / 24.0) * r
+			if play.village.why_not(play.type, play._cell_for(p), play._rot()) == "":
+				return p
+	return Vector2.INF
+
+
+# --- what a player does ------------------------------------------------------
+
+func building() -> void:
+	print("\n== building")
+	await begin(Village.new(1))
+	var v := play.village
+	await button(tr("b.house"))
+	check(play.tool == Play.Tool.BUILD and play.type == "house", "a click on the tile takes the house in hand")
+	await move(on_screen(Village.FIRE))
+	check(play.hud._hint.visible and play._tint.albedo_color.r > 0.9, "over the fire the ghost turns red and says why")
+	var spot := free_place()
+	await move(on_screen(spot))
+	check(play._tint.albedo_color.g > 0.9, "over free ground it turns green")
+	await key(KEY_R)
+	check(play.rot == 1, "R turns it")
+	spot = free_place()
+	await click(on_screen(spot), MOUSE_BUTTON_LEFT, true)
+	check(v.sites.size() == 1 and v.stock.wood == 40 and play.tool == Play.Tool.BUILD, "Shift and click sets it and keeps it in hand")
+	await click(on_screen(spot))
+	check(v.sites.size() == 1, "nothing stands twice on one spot")
+	await click(_at, MOUSE_BUTTON_RIGHT)
+	check(play.tool == Play.Tool.NONE and play._ghost == null, "a right click puts it back")
+	play.paused = false
+	play.set_speed(2.0)
+	Engine.time_scale = 8.0
+	for i in 400:
+		await get_tree().process_frame
+		if v.sites[0].built >= 1.0:
+			break
+	Engine.time_scale = 1.0
+	play.paused = true
+	check(v.sites[0].built >= 1.0, "the house gets built while time runs")
+	await click(on_screen(Village.middle(v.sites[0])))
+	check(play.chosen.get("id", -9) == v.sites[0].id and play.hud._site.visible, "a click opens its panel")
+	await button(tr("b.woodcutter"))
+	await click(on_screen(free_place()))
+	var cutter: Dictionary = v.sites[1]
+	check(cutter.type == "woodcutter" and play.tool == Play.Tool.NONE, "the woodcutter is set and the hand is empty again")
+	cutter.built = 1.0
+	await click(on_screen(Village.middle(cutter)))
+	var was: bool = cutter.staffed
+	await button("Familie", play.hud._site)
+	check(cutter.staffed != was, "its button sends a family or calls it back")
+	await button("Abreißen", play.hud._site)
+	check(v.sites.size() == 1 and play.chosen.is_empty(), "pulling down removes it and closes the panel")
+	await click(on_screen(Village.FIRE))
+	check(play.chosen.get("id", -9) == -1, "a click on the fire shows the hearth")
+	await key(KEY_ESCAPE)
+	check(play.chosen.is_empty(), "Esc closes the panel")
+
+
+func fencing() -> void:
+	print("\n== palisade")
+	await begin(Village.new(2))
+	var v := play.village
+	v.stock.wood = 60
+	await button(tr("b.fence"))
+	var a := Village.FIRE + Vector2(-12, 10)
+	var b := Village.FIRE + Vector2(14, 16)
+	for c in Play.trail(Land.cell(a), Land.cell(b)):
+		v.land.trees[c.y * Land.N + c.x] = Land.Plant.NONE
+	await drag(on_screen(a), on_screen(b))
+	var laid := v.land.fences.size()
+	check(laid == Play.trail(Land.cell(a), Land.cell(b)).size() and v.stock.wood == 60 - laid * int(Data.buildings.fence.cost), "dragging sets a whole line of stakes (%d)" % laid)
+	await key(KEY_ESCAPE)
+	await button(tr("tool.pull"))
+	await drag(on_screen(a), on_screen(a.lerp(b, 0.3)))
+	check(v.land.fences.size() < laid, "the axe takes stakes away again")
+	await key(KEY_ESCAPE)
+	v.land.frozen = true
+	await frames(20)
+	await button(tr("tool.chop"))
+	var x := Village.FIRE.x
+	play.eye.go(Vector2(x, v.land.river_z(x)), 60.0)
+	play.eye.place()
+	await frames(5)
+	await drag(on_screen(Vector2(x - 6, v.land.river_z(x))), on_screen(Vector2(x + 6, v.land.river_z(x))))
+	check(v.chop.size() > 3, "ice to be chopped is marked (%d)" % v.chop.size())
+	await key(KEY_ESCAPE)
+
+
+func looking() -> void:
+	print("\n== camera and time")
+	await begin(Village.new(3))
+	var far := play.eye.far
+	await move(Vector2(900, 500))
+	await press(true, MOUSE_BUTTON_WHEEL_UP)
+	await press(false, MOUSE_BUTTON_WHEEL_UP)
+	check(play.eye.far < far, "the wheel comes closer")
+	var turn := play.eye.turn
+	await drag(Vector2(800, 500), Vector2(1000, 500), MOUSE_BUTTON_MIDDLE)
+	check(play.eye.turn != turn, "the middle button turns the view")
+	var spot := play.eye.spot
+	await drag(Vector2(800, 500), Vector2(1000, 500), MOUSE_BUTTON_RIGHT)
+	check(play.eye.spot != spot, "the right button pulls the ground along")
+	await key(KEY_HOME)
+	check(play.eye.spot == Village.FIRE, "Home goes back to the fire")
+	await key(KEY_SPACE)
+	check(not play.paused, "Space lets time run")
+	await key(KEY_TAB)
+	check(play.speed == 2.0, "Tab doubles it")
+	await key(KEY_SPACE)
+	check(play.paused, "Space stops it")
+	await button("1×")
+	check(play.speed == 1.0 and not play.paused, "so do the buttons")
+	play.paused = true
+
+
+func menus() -> void:
+	print("\n== menu and saved games")
+	await begin(Village.new(4))
+	await key(KEY_ESCAPE)
+	check(play.menu != null, "Esc opens the menu")
+	await button(tr("menu.save"), play.menu)
+	check(play.menu.page == "save", "the page for saving opens")
+	await key(KEY_ENTER)
+	check(play.menu == null and Game.list_saves().any(func(n: Dictionary) -> bool: return n.mark == ""), "Enter saves under the suggested name")
+	play.village.stock.wood = 7
+	await key(KEY_F5)
+	check(Game.load_game(Game.list_saves()[0].file).stock.wood == 7, "F5 saves at once")
+	await key(KEY_ESCAPE)
+	await button(tr("menu.settings"), play.menu)
+	await button("English", play.menu)
+	await frames(5)
+	check(TranslationServer.get_locale() == "en" and play.menu.page == "settings" and play.hud._live.top[0][0].text == "Spring", "the language changes at once, the page stays open")
+	await button("Deutsch", play.menu)
+	await frames(5)
+	await button("Gemütlich", play.menu)
+	check(play.village.cozy, "so does the difficulty")
+	await button("Fordernd", play.menu)
+	await key(KEY_ESCAPE)
+	await key(KEY_ESCAPE)
+	check(play.menu == null, "Esc leads back to the village")
+	play.village.stock.wood = 1
+	await key(KEY_F9)
+	await frames(6)
+	play = get_tree().current_scene
+	check(play.village.stock.wood == 7, "F9 loads the last save")
+
+
+func fighting() -> void:
+	print("\n== battle")
+	var v := Showcase.village()
+	v.time = 15.5 * 60.0
+	v.land.frozen = true
+	v.stock.spear = 10
+	await begin(v)
+	await key(KEY_G)
+	check(v.under_arms() and play.selected.size() == 10, "G calls ten to arms and has them selected")
+	for i in 200:
+		v.tick(0.1)
+	await frames(20)
+	await click(Vector2(1500, 300))
+	check(play.selected.is_empty(), "a click beside them lets them go")
+	play.eye.go(play._centre(v.battle.alive("spear")), 40.0)
+	play.eye.place()
+	await frames(30)
+	var low := Vector2.INF
+	var high := -Vector2.INF
+	for f in v.battle.alive("spear"):
+		low = low.min(play._on_screen(f))
+		high = high.max(play._on_screen(f))
+	await drag(low - Vector2(20, 20), high + Vector2(20, 20))
+	check(play.selected.size() == 10, "a box around them selects all")
+	var half := v.battle.alive("spear").slice(0, 5)
+	play.selected.assign(half)
+	await key(KEY_2, true)
+	await key(KEY_1)
+	check(play.groups.size() == 2 and play.selected.size() == 5 and not play.selected.any(func(f: Battle.Fighter) -> bool: return f in half), "Ctrl and 2 makes a second warband")
+	await key(KEY_2)
+	check(play.selected.size() == 5 and play.selected.all(func(f: Battle.Fighter) -> bool: return f in half), "2 calls it back")
+	var to := play._centre(v.battle.alive("spear")) + Vector2(6, 5)
+	await click(on_screen(to), MOUSE_BUTTON_RIGHT)
+	check(half.all(func(f: Battle.Fighter) -> bool: return f.order == Battle.Order.MOVE and f.goal.distance_to(to) < 7.0), "a right click sends them there")
+	var from := to + Vector2(-5, -4)
+	await drag(on_screen(from), on_screen(from + Vector2(10, 0)), MOUSE_BUTTON_RIGHT)
+	var wide := half.map(func(f: Battle.Fighter) -> float: return f.goal.x)
+	check(wide.max() - wide.min() > 7.0 and half.all(func(f: Battle.Fighter) -> bool: return f.brace), "a line drawn with the right button sets width and face")
+	await key(KEY_H)
+	check(half.all(func(f: Battle.Fighter) -> bool: return f.order == Battle.Order.HOLD), "H lets them hold")
+	await key(KEY_R)
+	check(half.all(func(f: Battle.Fighter) -> bool: return f.order == Battle.Order.RETREAT), "R calls them back")
+	await key(KEY_G)
+	check(not v.under_arms(), "G sends them home")
+
+
+func ending() -> void:
+	print("\n== the end")
+	var v := Village.new(6)
+	await begin(v)
+	v._end(false)
+	Engine.time_scale = 6.0
+	for i in 600:
+		await get_tree().process_frame
+		if not play.find_children("*", "Ending", true, false).is_empty() or i > 500:
+			break
+	var last: Ending = play.get_children().filter(func(c: Node) -> bool: return c is Ending)[0]
+	for i in 3000:
+		await get_tree().process_frame
+		if last._page.get_child_count() == 2 and last._page.get_child(1).modulate.a > 0.95:
+			break
+	Engine.time_scale = 1.0
+	check(play.world.wolves and not play.hud.visible, "wolves come when the last fire is out")
+	await button(tr("end.again"), last)
+	await frames(6)
+	play = get_tree().current_scene
+	check(play is Play and play.village.over == "" and play.village.time < 2.0, "a new year can begin")

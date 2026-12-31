@@ -27,7 +27,7 @@ vec2 hash2(vec2 p) {
 }
 
 vec3 linear(vec3 c) {
-	return pow(c, vec3(2.2));
+	return pow(max(c, vec3(0.0)), vec3(2.2));    // at antialiased edges vertex colours can slip below zero
 }
 
 // Meadow colour of a place, shared by the ground and the tufts growing on it.

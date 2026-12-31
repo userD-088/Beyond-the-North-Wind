@@ -9,7 +9,11 @@ var scenery: Scenery
 var light := Daylight.new()
 var crowd := Crowd.new()
 var folk: Folk
+var ear: Ear
 var wood := ShaderMaterial.new()
+
+var show_at := -1.0              # shows this minute of the year whatever the village's clock says
+var wolves := false              # when the last fire is out
 
 var _fire := ShaderMaterial.new()
 var _dirty := true
@@ -21,6 +25,7 @@ var _hearth: Node3D
 var _torches: Array[Node3D] = []
 var _seen := {}                  # fighter id -> [shown position, stride]
 var _loose: Array[Array] = []    # riderless horses: [position, direction, seconds]
+var _pack: Array[Array] = []     # wolves: [position, face, way, stride, pace]
 
 
 func _init(v: Village) -> void:
@@ -32,6 +37,9 @@ func _init(v: Village) -> void:
 	add_child(scenery)
 	add_child(light)
 	add_child(crowd)
+	ear = Ear.new(v.land, light)
+	ear.fire = Village.FIRE
+	add_child(ear)
 	_hearth = _building("hearth", 0, Village.FIRE, 0.0)
 	_burn(_hearth, Vector3(0, 0.12, 0), 1.35, 13.0, 3.4, true)
 	_fences.multimesh = MultiMesh.new()
@@ -62,6 +70,7 @@ func _init(v: Village) -> void:
 	v.tree_felled.connect(_on_tree)
 	v.battle.fell.connect(_on_fell)
 	v.battle.loosed.connect(_on_loosed)
+	v.battle.struck.connect(func(_by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void: Sound.at(self, "hit" if hit else "clash", v.land.ground(foe.pos)))
 	v.battle.fence_struck.connect(_on_fence_struck)
 
 
@@ -102,6 +111,9 @@ func _glow(on: Node3D, at: Vector3, reach: float, energy: float, shadow := false
 	l.omni_attenuation = 1.3
 	l.light_energy = energy
 	l.shadow_enabled = shadow
+	l.distance_fade_enabled = true
+	l.distance_fade_begin = 130.0
+	l.distance_fade_length = 40.0
 	l.position = at
 	l.set_meta("energy", energy)
 	on.add_child(l)
@@ -215,10 +227,11 @@ func _set_smoke() -> void:
 func show_frame(dt: float, live: float) -> void:
 	if _dirty:
 		_refresh()
-	light.show_minute(village.time / 60.0)
+	light.show_minute(show_at if show_at >= 0.0 else village.time / 60.0)
 	var lamps: float = light.lamps
 	var flicker := 0.88 + 0.12 * sin(Time.get_ticks_msec() * 0.011) * sin(Time.get_ticks_msec() * 0.0067)
 	_tend(_hearth, village.hearth, flicker, 1.0)
+	ear.burning = village.hearth
 	for s in village.sites:
 		var node: Node3D = _nodes[s.id]
 		node.set_instance_shader_parameter("built", s.built)
@@ -227,7 +240,7 @@ func show_frame(dt: float, live: float) -> void:
 				node.set_instance_shader_parameter("hearth", s.fire)
 				_tend(node, s.fire, flicker, lamps)
 			"bakery", "smithy":
-				var busy := 1.0 if s.staffed and s.built >= 1.0 and s.note == "" else 0.12
+				var busy := 1.0 if s.staffed and s.built >= 1.0 and s.note == "" else (0.0 if wolves else 0.12)
 				node.set_instance_shader_parameter("hearth", busy)
 				_tend(node, busy, flicker, 0.35 + 0.65 * lamps)
 			"tower":
@@ -235,10 +248,15 @@ func show_frame(dt: float, live: float) -> void:
 			"field":
 				_show_crop(s, node.get_node("Crop"))
 	_sail(live)
-	folk.move(live, light.stars > 0.35)
 	crowd.begin()
-	folk.draw(crowd, village.land)
-	_draw_fighters(dt, live)
+	if wolves:
+		_run_wolves(dt)
+	else:
+		folk.move(live, light.stars > 0.35)
+		folk.draw(crowd, village.land)
+		for b in folk.blows:
+			Sound.at(self, b[0], b[1])
+		_draw_fighters(dt, live)
 	crowd.finish()
 
 
@@ -349,6 +367,10 @@ func _draw_fighters(dt: float, live: float) -> void:
 				crowd.add("person", at, f.face, seen[1], act, Crowd.Hand.SPEAR, (f.id * 5) % 8, blow)
 	for i in range(torch, _torches.size()):
 		_torches[i].visible = false
+	var fast := village.battle.alive("rider").filter(func(f: Battle.Fighter) -> bool: return f.speed > 1.0)
+	ear.galloping = minf(fast.size() / 6.0, 1.0) if live > 0.0 else 0.0
+	if not fast.is_empty():
+		ear.riders = fast.reduce(func(sum: Vector2, f: Battle.Fighter) -> Vector2: return sum + f.pos, Vector2.ZERO) / fast.size()
 	for h in _loose:
 		h[2] += live
 		h[0] += h[1] * 7.5 * live
@@ -365,6 +387,7 @@ func _on_fell(f: Battle.Fighter) -> void:
 
 func _on_loosed(by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void:
 	var from := village.land.ground(by.pos) + Vector3(0, Models.TOWER_TOP + 1.3, 0)
+	Sound.at(self, "arrow", from)
 	var aim := village.land.ground(foe.pos + foe.face * foe.speed * 0.6) + Vector3(0, 1.5 if hit else 0.1, 0)
 	if not hit:
 		aim += Vector3(randf_range(-2.0, 2.0), 0, randf_range(-2.0, 2.0))
@@ -389,6 +412,8 @@ func _on_loosed(by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void:
 
 
 func _on_fence_struck(c: Vector2i, broken: bool) -> void:
+	var p := Land.centre(c)
+	Sound.at(self, "crash" if broken else "chop", village.land.ground(p))
 	if broken or village.land.fences[c] % 4 == 0:
 		_set_fences()
 
@@ -409,6 +434,35 @@ func _on_tree(c: Vector2i) -> void:
 	var axis := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
 	var tw := create_tween()
 	tw.tween_method(func(a: float) -> void: pivot.basis = Basis(axis, a), 0.0, 1.48, 1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	Sound.at(self, "creak", pivot.position)
+	tw.tween_callback(func() -> void: Sound.at(self, "crash", pivot.position))
 	tw.tween_interval(3.0)
 	tw.tween_property(pivot, "position:y", pivot.position.y - 3.0, 2.5)
 	tw.tween_callback(pivot.queue_free)
+
+
+## They come out of the forest and trot through the lanes from house to house, in ones and twos.
+func _run_wolves(dt: float) -> void:
+	var land := village.land
+	while _pack.size() < 9:
+		var i := _pack.size()
+		_pack.append([Village.FIRE + Vector2.from_angle(0.7 + i * 0.35) * (34.0 + i * 3.5), Vector2.UP, PackedVector2Array(), i * 0.3, 3.4 + (i % 3) * 0.5])
+	for w in _pack:
+		var way: PackedVector2Array = w[2]
+		if way.is_empty():
+			var goal := Village.FIRE + Vector2.from_angle(randf() * TAU) * randf_range(3.0, 24.0)
+			if not village.sites.is_empty() and randf() < 0.6:
+				goal = village.door(village.sites[randi() % village.sites.size()]) + Vector2(randf_range(-1, 1), randf_range(0, 2))
+			way = land.way(land.walkers, w[0], goal)
+			w[2] = way
+			continue
+		var to := way[0] - (w[0] as Vector2)
+		var step: float = w[4] * dt
+		if to.length() < step + 0.3:
+			way.remove_at(0)
+			w[2] = way
+			continue
+		w[1] = (w[1] as Vector2).lerp(to.normalized(), 1.0 - exp(-dt * 6.0))
+		w[0] += to.normalized() * step
+		w[3] += step * 0.42
+		crowd.add("wolf", land.ground(w[0]), w[1], w[3], Crowd.Act.RUN, 0, 12 + int(w[4] * 2.0) % 2)

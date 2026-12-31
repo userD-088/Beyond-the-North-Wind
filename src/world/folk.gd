@@ -2,6 +2,8 @@ class_name Folk extends RefCounted
 ## What the villagers do all day. Only for the eyes: the rules never ask where anybody is.
 
 const PACE := 1.7
+const SWINGS := 0.75       # blows of an axe per second
+const LANDS := 0.6         # at which part of the swing it hits
 ## Where the first of the two stands to work, seen from the front of the building; the second carries things.
 const POSTS := {"woodcutter": Vector2(1.7, 2.7), "pier": Vector2(0.3, -4.2), "bakery": Vector2(1.55, 3.9), "hunter": Vector2(1.4, 3.0), "smithy": Vector2(-0.6, 0.9), "field": Vector2(0, 0)}
 
@@ -21,9 +23,12 @@ class Soul:
 	var step := 0                 # where in the round of errands
 	var inside := false
 	var home := false             # on the way to bed
+	var ring := ""                # what their tool sounds like
 
 var village: Village
 var souls: Array[Soul] = []
+var blows: Array[Array] = []      # [sound, place] of every tool that landed since the last picture
+var _drawn := 0.0                 # village time of the last picture
 var rng := RandomNumberGenerator.new()
 
 
@@ -88,6 +93,7 @@ func _go(s: Soul, to: Vector2, then: Crowd.Act, seconds: float, carry := Crowd.H
 	s.hand = carry
 	s.hand_then = tool
 	s.look = look
+	s.ring = "hammer"
 	s.left = seconds * rng.randf_range(0.8, 1.2)
 
 
@@ -123,12 +129,14 @@ func _labour(s: Soul, job: Dictionary) -> void:
 				if s.step % 2 == 0:
 					var beside := t + (s.pos - t).normalized() * 1.1
 					_go(s, beside, Crowd.Act.STRIKE, 9.0, Crowd.Hand.AXE, Crowd.Hand.AXE, t - beside)
+					s.ring = "chop"
 				else:
 					_go(s, post + front * 1.2, Crowd.Act.WORK, 2.0, Crowd.Hand.SACK)
 			elif s.step % 3 == 0:
 				_go(s, depot, Crowd.Act.WORK, 1.5, Crowd.Hand.SACK)
 			else:
 				_go(s, post, Crowd.Act.STRIKE, 8.0, Crowd.Hand.NOTHING, Crowd.Hand.AXE, -front)
+				s.ring = "chop"
 		"hunter":
 			if s.role == 0 and s.step % 3 == 1:
 				var trees := village.land.trees_near(Land.cell(middle), 26.0)
@@ -139,6 +147,7 @@ func _labour(s: Soul, job: Dictionary) -> void:
 		"smithy":
 			if s.role == 0:
 				_go(s, post, Crowd.Act.STRIKE if job.note == "" else Crowd.Act.STAND, 12.0, Crowd.Hand.NOTHING, Crowd.Hand.AXE, -front)
+				s.ring = "anvil"
 			else:
 				_go(s, depot if s.step % 2 else post + Vector2(1.9, 0.4).rotated(-turn), Crowd.Act.WORK, 4.0, Crowd.Hand.SACK)
 		_:
@@ -186,6 +195,7 @@ func _depot() -> Vector2:
 
 
 func draw(crowd: Crowd, land: Land) -> void:
+	blows.clear()
 	for s in souls:
 		if s.inside:
 			continue
@@ -195,4 +205,8 @@ func draw(crowd: Crowd, land: Land) -> void:
 			y = World.DECK
 		elif not under.is_empty() and under.type != "field":
 			y += 0.1
-		crowd.add("person", Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, (s.family * 3 + s.role) % 8, fmod(village.time * 0.75 + s.family * 0.37, 1.0), 0.62 if s.role == 2 else 1.0)
+		var swing := s.family * 0.37 + s.role * 0.21
+		crowd.add("person", Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, (s.family * 3 + s.role) % 8, fmod(village.time * SWINGS + swing, 1.0), 0.62 if s.role == 2 else 1.0)
+		if s.act == Crowd.Act.STRIKE and floorf(village.time * SWINGS + swing - LANDS) > floorf(_drawn * SWINGS + swing - LANDS):
+			blows.append([s.ring, Vector3(s.pos.x, y + 1.0, s.pos.y)])
+	_drawn = village.time

@@ -51,6 +51,8 @@ var next_id := 0
 
 var _village: WeakRef
 var _someone_left := false
+var _forecast := PackedVector2Array()
+var _forecast_of := Vector2i(-1, -1)
 var _up := {"spear": [] as Array[Fighter], "rider": [] as Array[Fighter], "archer": [] as Array[Fighter]}
 
 
@@ -218,8 +220,17 @@ func _gap(p: Vector2, along: Vector2) -> float:
 
 ## The way the riders would take right now, as the scouts see it.
 func forecast() -> PackedVector2Array:
-	var x := village.raid_from * (Land.HALF - 5.0)
-	return _best_way(Vector2(x, land.river_z(x)))[1]
+	var now := Vector2i(land.changes, village.hearths_burning())
+	if now != _forecast_of:
+		_forecast_of = now
+		var x := village.raid_from * (Land.HALF - 5.0)
+		_forecast = _best_way(Vector2(x, land.river_z(x)))[1]
+	return _forecast
+
+
+## True if that way leads into the village without meeting a single stake.
+func open_road() -> bool:
+	return not Array(forecast()).any(func(p: Vector2) -> bool: return land.fences.has(Land.cell(p)))
 
 
 # --- the fight ---------------------------------------------------------------
@@ -452,7 +463,7 @@ func _strike(f: Fighter, braced: bool) -> void:
 	f.cool = float(_unit(f).seconds) * (1.0 + 0.25 * f.tired)
 	var chance: float = _unit(f).chance
 	if land.fence_between(f.pos, f.foe.pos).x >= 0:
-		chance *= float(Data.units.over_fence)
+		chance *= float(_unit(f).over_fence)
 		braced = false   # nobody rides into the spear there
 	var hit := rng.randf() < chance
 	struck.emit(f, f.foe, hit)

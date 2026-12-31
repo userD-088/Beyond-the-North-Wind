@@ -1,0 +1,308 @@
+class_name Menu extends Control
+## All pages with buttons: the title menu, the pause menu, saves, settings, controls.
+
+var play: Play            # null on the title screen
+var page := ""
+
+var _frame := MarginContainer.new()
+var _saves: Array[Dictionary] = []
+
+
+func _init(of: Play = null) -> void:
+	play = of
+
+
+func _ready() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	theme = Look.theme()
+	if play:
+		var dark := ColorRect.new()
+		dark.color = Color(0.03, 0.04, 0.09, 0.62)
+		dark.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(dark)
+	else:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_frame)
+	open("main")
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_TRANSLATION_CHANGED and page != "":
+		open.call_deferred(page)
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e.is_pressed() and e.keycode == KEY_ESCAPE:
+		if page != "main":
+			open("main")
+		elif play:
+			play.close_menu()
+		get_viewport().set_input_as_handled()
+
+
+func open(what: String) -> void:
+	page = what
+	for c in _frame.get_children():
+		_frame.remove_child(c)
+		c.queue_free()
+	var inside: Control = call("_" + what)
+	_frame.add_child(inside if what == "main" and play == null else Look.panel(inside))
+	_place()
+
+
+## The title menu stands at the left edge, everything else in the middle.
+func _place() -> void:
+	var first := page == "main" and play == null
+	_frame.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_frame.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for side: String in ["left", "right", "top", "bottom"]:
+		_frame.add_theme_constant_override("margin_" + side, {"left": 110, "bottom": 70}.get(side, 10) if first else 10)
+	var inside: Control = _frame.get_child(0)
+	inside.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN if first else Control.SIZE_SHRINK_CENTER
+	inside.size_flags_vertical = Control.SIZE_SHRINK_END if first else Control.SIZE_SHRINK_CENTER
+
+
+func _go(key: String, action: Callable, wide := 360.0) -> Button:
+	var b := Look.button(tr(key), func() -> void:
+		Sound.ui("click")
+		action.call())
+	b.add_theme_font_size_override("font_size", 25)
+	b.custom_minimum_size.x = wide
+	return b
+
+
+func _to(where: String) -> Callable:
+	return func() -> void: open(where)
+
+
+func _back() -> Button:
+	return _go("menu.back", _to("main"), 220)
+
+
+# --- the first page ----------------------------------------------------------
+
+func _main() -> Control:
+	_saves = Game.list_saves()
+	var list: Array[Control] = []
+	if play:
+		list.append(Look.title(tr("menu.pause"), 34))
+		list.append(_go("menu.resume", play.close_menu))
+		list.append(_go("menu.save", _to("save")))
+	else:
+		if not _saves.is_empty():
+			list.append(_go("menu.continue", func() -> void: _load(_saves[0].file)))
+		list.append(_go("menu.new", _to("new")))
+	if not _saves.is_empty():
+		list.append(_go("menu.load", _to("load_page")))
+	if play == null:
+		list.append(_go("menu.mood", func() -> void: Game.open("res://src/mood.gd")))
+		list.append(_go("menu.bench", func() -> void: Game.open("res://src/bench.gd")))
+	list.append(_go("menu.settings", _to("settings")))
+	list.append(_go("menu.controls", _to("controls")))
+	if play:
+		list.append(_go("menu.to_title", func() -> void: _leave(Game.open_title)))
+	list.append(_go("menu.quit", func() -> void: _leave(func() -> void: get_tree().quit())))
+	for b in list:
+		if b is Label:
+			b.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	return Look.column(list, 10)
+
+
+var _then: Callable
+
+## Asks first if more than half a minute would be lost.
+func _leave(then: Callable) -> void:
+	_then = then
+	if play and play.village.over == "" and play.village.time - play.saved_at > 30.0:
+		open("sure")
+	else:
+		then.call()
+
+
+func _sure() -> Control:
+	return Look.column([Look.note(tr("menu.sure_quit"), 420, 23),
+		_go("menu.save_and_go", func() -> void:
+			if play.save(_default_name()):
+				_then.call(), 420),
+		_go("menu.just_go", func() -> void: _then.call(), 420),
+		_go("menu.cancel", _to("main"), 420)], 12)
+
+
+func _new() -> Control:
+	var words := Look.note(tr("mode.cozy.d" if Game.settings.cozy else "mode.hard.d"), 560, 20)
+	words.custom_minimum_size.y = 118
+	var modes := _choice([[false, "mode.hard"], [true, "mode.cozy"]], func() -> Variant: return Game.settings.cozy, func(v: Variant) -> void:
+		Game.settings.cozy = v
+		Game.apply()
+		words.text = tr("mode.cozy.d" if v else "mode.hard.d"))
+	return Look.column([Look.title(tr("menu.new"), 34), Look.note(tr("new.text"), 560, 21), HSeparator.new(), Look.label(tr("mode"), 20, Look.HONEY, true), modes, words, Look.note(tr("mode.any_time"), 560, 18, Look.DIM),
+		Look.row([_go("new.start", Game.new_game, 260), _back()], 12)], 14)
+
+
+# --- saves -------------------------------------------------------------------
+
+func _load(file: String) -> void:
+	var v := Game.load_game(file)
+	if v:
+		Game.start(v)
+	else:
+		_problem(tr("save.broken"))
+
+
+func _problem(text: String) -> void:
+	var l := Look.note(text, 420, 20, Look.ALARM)
+	(_frame.get_child(0).get_child(0) if _frame.get_child(0) is PanelContainer else _frame.get_child(0)).add_child(l)
+
+
+static func name_of(note: Dictionary) -> String:
+	if note.mark != "":
+		return Game.say("save.auto", {"season": Game.tr("season.%d" % note.season)})
+	return note.title
+
+
+static func details_of(note: Dictionary) -> String:
+	var when := Time.get_datetime_dict_from_unix_time(int(note.when) + int(Time.get_time_zone_from_system().bias) * 60)
+	return "%s   %02d.%02d.  %02d:%02d   %s" % [Game.say("save.default", {"season": Game.tr("season.%d" % note.season), "families": note.families}), when.day, when.month, when.hour, when.minute, Game.tr("mode.cozy" if note.cozy else "mode.hard")]
+
+
+## All saves with one main action each; the second button deletes, but only when clicked twice.
+func _list(action: Callable) -> Control:
+	var list := VBoxContainer.new()
+	list.add_theme_constant_override("separation", 6)
+	list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	for note in _saves:
+		var b := Look.button(name_of(note) + "\n" + details_of(note), func() -> void: action.call(note))
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		var away := Look.button(tr("save.delete"), func() -> void: pass)
+		away.pressed.connect(func() -> void:
+			if away.text == tr("save.delete"):
+				away.text = tr("save.delete_sure")
+			else:
+				Game.delete_save(note.file)
+				_saves = Game.list_saves()
+				open(page))
+		list.add_child(Look.row([b, away]))
+	var frame := ScrollContainer.new()
+	frame.custom_minimum_size = Vector2(700, clampf(_saves.size() * 72.0, 0.0, 430.0))
+	frame.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	frame.add_child(list)
+	return frame
+
+
+func _load_page() -> Control:
+	return Look.column([Look.title(tr("menu.load"), 34), _list(func(note: Dictionary) -> void: _load(note.file)) if not _saves.is_empty() else Look.label(tr("save.none"), 20, Look.DIM), _back()], 16)
+
+
+func _default_name() -> String:
+	return Game.say("save.default", {"season": tr("season.%d" % play.village.season()), "families": play.village.families})
+
+
+func _save() -> Control:
+	var name := LineEdit.new()
+	name.text = _default_name()
+	name.max_length = 60
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.select_all_on_focus = true
+	var store := func(title: String) -> void:
+		if play.save(title):
+			play.close_menu()
+		else:
+			_problem(tr("save.failed"))
+	name.text_submitted.connect(func(t: String) -> void: store.call(t))
+	name.ready.connect(func() -> void: name.grab_focus())
+	_saves = _saves.filter(func(n: Dictionary) -> bool: return n.mark == "")
+	var box := Look.column([Look.title(tr("menu.save"), 34), Look.label(tr("save.name"), 18, Look.DIM),
+		Look.row([name, _go("menu.save", func() -> void: store.call(name.text), 180)])], 12)
+	if not _saves.is_empty():
+		box.add_child(Look.label(tr("save.replace"), 18, Look.DIM))
+		box.add_child(_list(func(note: Dictionary) -> void: store.call(note.title)))
+	box.add_child(_back())
+	return box
+
+
+# --- settings ----------------------------------------------------------------
+
+## A row of buttons of which exactly one is on.
+func _choice(options: Array, now: Callable, action: Callable) -> Control:
+	var buttons: Array[Button] = []
+	for o: Array in options:
+		var b := Look.button(tr(o[1]), func() -> void: pass)
+		b.toggle_mode = true
+		b.custom_minimum_size.x = 130
+		buttons.append(b)
+	var show := func() -> void:
+		for i in options.size():
+			buttons[i].set_pressed_no_signal(options[i][0] == now.call())
+	for i in options.size():
+		buttons[i].pressed.connect(func() -> void:
+			Sound.ui("click")
+			action.call(options[i][0])
+			show.call())
+	show.call()
+	return Look.row(buttons, 6)
+
+
+func _settings() -> Control:
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 34)
+	grid.add_theme_constant_override("v_separation", 14)
+	var add := func(key: String, control: Control) -> void:
+		grid.add_child(Look.label(tr(key), 21))
+		grid.add_child(control)
+	var simple := func(key: String) -> Array:
+		return [func() -> Variant: return Game.settings[key], func(v: Variant) -> void:
+			Game.settings[key] = v
+			Game.apply()]
+	var language: Array = simple.call("language")
+	add.call("set.language", _choice([["de", "Deutsch"], ["en", "English"]], language[0], language[1]))
+	add.call("mode", _choice([[false, "mode.hard"], [true, "mode.cozy"]], func() -> Variant: return play.village.cozy if play else Game.settings.cozy, func(v: Variant) -> void:
+		Game.settings.cozy = v
+		if play:
+			play.village.cozy = v
+		Game.apply()))
+	var quality: Array = simple.call("quality")
+	add.call("set.quality", _choice(Game.QUALITIES.map(func(q: String) -> Array: return [q, "quality." + q]), quality[0], quality[1]))
+	for key: String in ["fullscreen", "advice", "edge"]:
+		var state: Array = simple.call(key)
+		add.call("set." + key, _choice([[true, "yes"], [false, "no"]], state[0], state[1]))
+	add.call("set.volume", _slider("volume", 0.0, 1.0, true))
+	add.call("set.size", _slider("size", 0.8, 1.3, false))
+	return Look.column([Look.title(tr("menu.settings"), 34), grid, _back()], 20)
+
+
+## The size only changes when the mouse lets go, or the slider would run away from under it.
+func _slider(key: String, low: float, high: float, at_once: bool) -> Control:
+	var s := HSlider.new()
+	s.min_value = low
+	s.max_value = high
+	s.step = 0.05
+	s.value = Game.settings[key]
+	s.custom_minimum_size = Vector2(300, 30)
+	s.focus_mode = Control.FOCUS_NONE
+	var number := Look.label("%d %%" % roundi(s.value * 100), 20)
+	number.custom_minimum_size.x = 60
+	var set_it := func() -> void:
+		Game.settings[key] = s.value
+		Game.apply()
+		_place()
+	s.value_changed.connect(func(v: float) -> void:
+		number.text = "%d %%" % roundi(v * 100)
+		if at_once:
+			set_it.call())
+	s.drag_ended.connect(func(_changed: bool) -> void: set_it.call())
+	return Look.row([s, number], 12)
+
+
+func _controls() -> Control:
+	var both := HBoxContainer.new()
+	both.add_theme_constant_override("separation", 44)
+	for part: Array in [["ctl.village", ["wasd", "wheel", "qe", "home", "click", "turn", "shift", "space", "tab", "save"]], ["ctl.battle", ["select", "go", "line", "group", "fhr", "muster"]]]:
+		var list := VBoxContainer.new()
+		list.add_theme_constant_override("separation", 9)
+		list.add_child(Look.label(tr(part[0]), 23, Look.HONEY, true))
+		for k: String in part[1]:
+			list.add_child(Look.column([Look.note(tr("key." + k), 430, 20), Look.note(tr("do." + k), 430, 18, Look.DIM)], 0))
+		both.add_child(list)
+	return Look.column([Look.title(tr("menu.controls"), 34), both, _back()], 16)

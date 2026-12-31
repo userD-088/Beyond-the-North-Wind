@@ -29,6 +29,13 @@ var fog := ShaderMaterial.new()
 var minute := 0.0
 var lamps := 0.0
 var stars := 0.0
+var snow := 0.0                 # these five run from 0 to 1 and go to the shaders as well
+var leaves := 0.0
+var autumn := 0.0
+var ice := 0.0
+var thaw := 0.0
+var sun_from := -1.0            # set for the title picture, where the sun stands where it looks best
+var flakes := GPUParticles3D.new()
 
 
 func _init() -> void:
@@ -89,6 +96,48 @@ func _init() -> void:
 	bank.position = Vector3(0, 3.4, -34)
 	bank.material = fog
 	add_child(bank)
+	_make_snowfall()
+	add_to_group("quality")
+	set_quality(Game.quality())
+
+
+func set_quality(level: int) -> void:
+	env.volumetric_fog_enabled = level > 0
+	env.ssao_enabled = level > 0
+	env.glow_enabled = level > 0
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if level > 0 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+	moon.directional_shadow_mode = sun.directional_shadow_mode
+
+
+## Flakes drift in a box in front of the camera and move with it.
+func _make_snowfall() -> void:
+	var way := ParticleProcessMaterial.new()
+	way.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	way.emission_box_extents = Vector3(34, 5, 34)
+	way.direction = Vector3(-0.35, -1, 0.1)
+	way.spread = 12.0
+	way.initial_velocity_min = 1.4
+	way.initial_velocity_max = 2.6
+	way.gravity = Vector3.ZERO
+	way.scale_min = 0.6
+	way.scale_max = 1.5
+	way.turbulence_enabled = true
+	way.turbulence_noise_strength = 0.35
+	way.turbulence_noise_scale = 3.0
+	var flake := QuadMesh.new()
+	flake.size = Vector2(0.075, 0.075)
+	flakes.draw_pass_1 = flake
+	flakes.material_override = ShaderMaterial.new()
+	flakes.material_override.shader = preload("res://shaders/snowflake.gdshader")
+	flakes.process_material = way
+	flakes.amount = 1800
+	flakes.lifetime = 12.0
+	flakes.preprocess = 12.0
+	flakes.local_coords = false
+	flakes.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flakes.visibility_aabb = AABB(Vector3(-60, -50, -60), Vector3(120, 80, 120))
+	flakes.emitting = false
+	add_child(flakes)
 
 
 ## Light from this side: a rotation for a directional light.
@@ -125,6 +174,8 @@ func show_minute(m: float) -> void:
 		mix.append((from as Color).lerp(to, t) if from is Color else lerpf(from, to, t))
 	var azimuth: float = lerpf(a[2], b[2], t) if absf(a[2] - b[2]) < 180.0 else (a[2] if t < 0.5 else b[2])
 	var elevation: float = lerpf(a[3], b[3], t)
+	if sun_from >= 0.0:
+		azimuth = sun_from
 	if a[1] in ["night", "cold night"] and b[1] in ["night", "cold night"]:
 		elevation = -9.0
 	sun.rotation = _turn(azimuth, maxf(elevation, 3.0))
@@ -150,13 +201,28 @@ func show_minute(m: float) -> void:
 	stars = mix[12]
 	g.call("lamp_amount", mix[11])
 	g.call("star_amount", mix[12])
-	g.call("snow_amount", _curve([[0.0, 0.42], [1.1, 0.0], [14.3, 0.0], [15.15, 1.0], [19.6, 1.0], [20.5, 0.75]], m))
-	g.call("leaf_amount", _curve([[0.4, 0.0], [2.6, 1.0], [12.9, 1.0], [14.9, 0.0], [20.0, 0.0]], m))
-	g.call("autumn_amount", _curve([[2.0, 0.0], [10.8, 0.0], [12.3, 1.0], [15.5, 1.0], [15.6, 0.0]], m))
-	g.call("ice_amount", _curve([[14.9, 0.0], [15.24, 1.0], [30.0, 1.0]], m))
-	g.call("thaw_amount", _curve([[19.98, 0.0], [21.2, 1.0]], m))
+	snow = _curve([[0.0, 0.42], [1.1, 0.0], [14.3, 0.0], [15.15, 1.0], [19.6, 1.0], [20.5, 0.75]], m)
+	leaves = _curve([[0.4, 0.0], [2.6, 1.0], [12.9, 1.0], [14.9, 0.0], [20.0, 0.0]], m)
+	autumn = _curve([[2.0, 0.0], [10.8, 0.0], [12.3, 1.0], [15.5, 1.0], [15.6, 0.0]], m)
+	ice = _curve([[14.9, 0.0], [15.24, 1.0], [30.0, 1.0]], m)
+	thaw = _curve([[19.98, 0.0], [21.2, 1.0]], m)
+	g.call("snow_amount", snow)
+	g.call("leaf_amount", leaves)
+	g.call("autumn_amount", autumn)
+	g.call("ice_amount", ice)
+	g.call("thaw_amount", thaw)
 	fog.set_shader_parameter("amount", mix[10])
+	# it snows until the ice bears, then the sky clears for the long night
+	show_snowfall(_curve([[14.5, 0.0], [15.0, 1.0], [15.9, 0.8], [16.5, 0.0]], m))
+
+
+func show_snowfall(share: float) -> void:
+	flakes.emitting = share > 0.02
+	flakes.amount_ratio = clampf(share, 0.02, 1.0)
 
 
 func _process(_dt: float) -> void:
+	var eye := get_viewport().get_camera_3d()
+	if eye and flakes.emitting:
+		flakes.global_position = eye.global_position - eye.global_basis.z * 22.0 + Vector3(0, 12, 0)
 	RenderingServer.global_shader_parameter_set("world_time", fmod(Time.get_ticks_msec() / 1000.0, 3600.0))

@@ -16,6 +16,8 @@ var solid := PackedByteArray()
 var fences: Dictionary[Vector2i, int] = {}   # cell -> blows it still takes
 var holes: Dictionary[Vector2i, bool] = {}   # chopped ice
 var frozen := false
+var clearing := 0.0    # no forest this close to the middle, for the town of the stress test
+var changes := 0       # counts up whenever a way may have changed
 var riders := AStarGrid2D.new()
 var walkers := AStarGrid2D.new()
 
@@ -82,7 +84,7 @@ func ground(p: Vector2) -> Vector3:
 ## How thickly trees stand here, 0..1. Also used beyond the playable map.
 func density(p: Vector2) -> float:
 	var d := shore(p.x, p.y)
-	if d < 2.0:
+	if d < 2.0 or maxf(absf(p.x), absf(p.y)) < clearing:
 		return 0.0
 	var patch := _rough.get_noise_2d(p.x * 0.8 + 500.0, p.y * 0.8)
 	if p.y > river_z(p.x):
@@ -189,9 +191,10 @@ func freeze(on: bool) -> void:
 
 
 func _weigh(c: Vector2i) -> void:
-	var closed := solid[c.y * N + c.x] == 1 or (is_river(c) and (not frozen or holes.has(c)))
-	riders.set_point_solid(c, closed)
-	walkers.set_point_solid(c, closed)
+	changes += 1
+	var closed := solid[c.y * N + c.x] == 1 or holes.has(c)
+	riders.set_point_solid(c, closed)      # riders only ever come over the ice, so their ways count on it
+	walkers.set_point_solid(c, closed or is_river(c) and not frozen)
 	var thick := forest(c)
 	riders.set_point_weight_scale(c, FENCE_COST if fences.has(c) else 1.0 + 3.0 * thick)
 	walkers.set_point_weight_scale(c, 3.0 if fences.has(c) else 1.0 + 0.4 * thick)

@@ -626,6 +626,11 @@ func scouted() -> bool:
 	return done.has("scouts")
 
 
+## From the tower one can tell which way the riders will come, once the scouts have seen them.
+func path_known() -> bool:
+	return scouted() and has("tower") and not done.has("raid")
+
+
 func _calendar() -> void:
 	var minute := time / 60.0
 	var rules := Data.rules

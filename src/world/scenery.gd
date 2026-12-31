@@ -23,6 +23,7 @@ func _init(of: Land) -> void:
 	plants.set_shader_parameter("sheet", preload("res://assets/leaves.png"))
 	ground.shader = preload("res://shaders/ground.gdshader")
 	river.shader = preload("res://shaders/river.gdshader")
+	river.set_shader_parameter("elk", preload("res://assets/elk.png"))
 	_mask = Image.create(240, 240, false, Image.FORMAT_RGBA8)
 	_mask.fill(Color(0, 0, 0, 0))
 	for y in Land.N:

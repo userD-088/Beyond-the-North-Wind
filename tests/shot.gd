@@ -179,3 +179,169 @@ func village() -> void:
 			print(s.family, s.role, " ", s.pos, " act ", s.act, " inside ", s.inside, " way ", s.way.size(), " left ", s.left)
 	await snap("", int(opts.get("frames", "4")))
 	tests.free()
+
+
+## Renders the pictures for the buttons from the models of the game into assets/icons.
+func icons() -> void:
+	get_viewport().transparent_bg = true
+	get_viewport().msaa_3d = Viewport.MSAA_8X
+	var env := WorldEnvironment.new()
+	env.environment = Environment.new()
+	env.environment.background_mode = Environment.BG_CLEAR_COLOR
+	env.environment.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.environment.ambient_light_color = Color(0.72, 0.76, 0.92)
+	env.environment.ambient_light_energy = 0.75
+	env.environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	env.environment.tonemap_exposure = 1.25
+	add_child(env)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-40, 38, 0)
+	sun.light_color = Color(1.0, 0.88, 0.70)
+	sun.light_energy = 2.4
+	sun.shadow_enabled = true
+	add_child(sun)
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	add_child(cam)
+	for name: String in ["house", "woodcutter", "pier", "field", "bakery", "hunter", "store", "landing", "smithy", "tower", "palisade", "wood", "fish", "rye", "bread", "fur", "iron", "spear", "loyalty", "axe", "ice", "family"]:
+		var m := put(Figures.shape("person") if name == "family" else Models.building(name), "wood", Vector3.ZERO)
+		var second: Node3D = null
+		if name == "family":
+			m.queue_free()
+			var crowd := Crowd.new()
+			add_child(crowd)
+			crowd.begin()
+			crowd.add("person", Vector3(-0.36, 0, 0), Vector2(0.25, 1), 0, 0, 0, 0)
+			crowd.add("person", Vector3(0.40, 0, 0.1), Vector2(-0.25, 1), 0, 0, 0, 1)
+			crowd.finish()
+			second = crowd
+		var box := m.mesh.get_aabb()
+		if name == "field":
+			var crop := put(Models.small("rye"), "plant", Vector3.ZERO)
+			crop.visible = false
+			for i in 12 * 10:
+				var t := put(Models.small("rye"), "plant", Vector3(-5.0 + (i % 12) * 0.9, 0, -4.0 + (i / 12) * 0.9), i * 1.3)
+				t.reparent(m)
+		elif name in ["pier", "landing"]:
+			box = AABB(Vector3(-2.4, -1.4, -4.6), Vector3(5.4, 5.0, 9.2))
+		var look := box.get_center()
+		if name == "family":
+			look = Vector3(0, 1.0, 0)
+		var turn := deg_to_rad(28.0 if name not in ["fish", "fur", "loyalty", "spear", "palisade", "family", "axe"] else 6.0)
+		var pitch := deg_to_rad(27.0 if name not in ["fish", "fur", "loyalty", "spear", "palisade", "family", "axe"] else 8.0)
+		cam.position = look + Vector3(sin(turn) * cos(pitch), sin(pitch), cos(turn) * cos(pitch)) * 40.0
+		cam.look_at(look)
+		var reach := 0.0
+		for i in 8:
+			var p := cam.global_transform.affine_inverse() * box.get_endpoint(i)
+			reach = maxf(reach, maxf(absf(p.x), absf(p.y)))
+		cam.size = reach * (1.82 if name not in ["fish", "fur", "loyalty", "spear", "wood", "bread", "iron", "rye", "axe", "ice"] else 2.0) if name != "family" else 2.35
+		for i in 3:
+			await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var image := get_viewport().get_texture().get_image()
+		image.convert(Image.FORMAT_RGBA8)
+		image.resize(192, 192, Image.INTERPOLATE_LANCZOS)
+		image.save_png("res://assets/icons/%s.png" % ("fence" if name == "palisade" else name))
+		m.queue_free()
+		if second:
+			second.queue_free()
+
+
+## The game with its surface:  game minute=12 do=tower|fence|chop|pick|muster|menu:settings lang=en
+func game() -> void:
+	Game.settings.language = opts.get("lang", "de")
+	Game.settings.size = float(opts.get("size", "1"))
+	Game.settings.cozy = opts.has("cozy")
+	Game.apply()
+	var v := Village.new(int(opts.get("seed", "5")))
+	v.cozy = opts.has("cozy")
+	var tests: Node = load("res://tests/run.gd").new()
+	if float(opts.get("minute", "0")) > 0.0:
+		tests.play_year(v, 3, float(opts.minute) * 60.0)
+	tests.free()
+	var p := Play.new(v)
+	add_child(p)
+	for key: String in ["far", "turn", "tilt"]:
+		if opts.has(key):
+			p.eye.set(key, float(opts[key]))
+	if opts.has("x"):
+		p.eye.spot = Vector2(float(opts.x), float(opts.z))
+	p.eye.place()
+	for i in int(opts.get("lead", "0")):
+		if v.over == "":
+			v.tick(0.05)
+		p.world.folk.move(0.05, p.world.light.stars > 0.35)
+	var mouse := Vector2(float(opts.get("mx", "960")), float(opts.get("my", "420")))
+	var what: String = opts.get("do", "")
+	if what in Data.buildings:
+		p.take_building(what)
+	elif what == "chop":
+		p.take_tool(Play.Tool.CHOP)
+	elif what.begins_with("pick:"):
+		p.pick(v.sites.filter(func(s: Dictionary) -> bool: return s.type == what.get_slice(":", 1))[0] if what != "pick:hearth" else Play.FIRE_SITE)
+	elif what == "muster":
+		p.muster()
+	elif what == "work":
+		p.hud._work.show()
+	elif what.begins_with("menu:"):
+		p.open_menu()
+		p.menu.open(what.get_slice(":", 1))
+	get_viewport().warp_mouse(mouse)
+	if opts.has("news"):
+		for key: String in opts.news.split(","):
+			p._on_said(key, {"n": 6, "side": "east", "furs": 8, "iron": 10, "left": 3}, Vector2.ZERO)
+	if opts.has("end"):
+		v.battle.disband()
+		v.battle.phase = ""
+		v.stock.wood = 200
+		if opts.end == "lost":
+			v.hearth = 0.0
+			for h in v.sites:
+				if h.type == "house":
+					h.fire = 0.0
+		v._end(opts.end == "won")
+	Engine.time_scale = float(opts.get("haste", "1"))
+	RenderingServer.render_loop_enabled = false     # waiting needs no pictures
+	await get_tree().create_timer(float(opts.get("wait", "1.0"))).timeout
+	RenderingServer.render_loop_enabled = true
+	await snap("", 3)
+
+
+## The outline of an elk as a soft white shape, for the sky and the ice.
+func elk() -> void:
+	get_viewport().transparent_bg = true
+	get_viewport().msaa_3d = Viewport.MSAA_4X
+	var cam := Camera3D.new()
+	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
+	cam.position = Vector3(20, 1.62, -0.25)
+	cam.rotation.y = PI / 2
+	cam.size = 3.9
+	add_child(cam)
+	var crowd := Crowd.new()
+	add_child(crowd)
+	crowd.begin()
+	crowd.add("elk", Vector3.ZERO, Vector2(0, -1), 0.6, Crowd.Act.STAND)
+	crowd.finish()
+	for i in 4:
+		await get_tree().process_frame
+	await RenderingServer.frame_post_draw
+	get_viewport().get_texture().get_image().save_png(opts.out)
+
+
+## A scene of its own:  scene file=title wait=2 page=new
+func scene() -> void:
+	Game.settings.language = opts.get("lang", "de")
+	Game.apply()
+	var n: Node = load("res://src/%s.gd" % opts.file).new()
+	for key: String in opts:
+		if key in n:
+			n.set(key, float(opts[key]) if opts[key].is_valid_float() else opts[key])
+	add_child(n)
+	Engine.time_scale = float(opts.get("haste", "1"))
+	if opts.has("page"):
+		(n.find_children("*", "Menu", true, false)[0] as Menu).open(opts.page)
+	RenderingServer.render_loop_enabled = false
+	await get_tree().create_timer(float(opts.get("wait", "1.0"))).timeout
+	RenderingServer.render_loop_enabled = true
+	await snap("", 4)

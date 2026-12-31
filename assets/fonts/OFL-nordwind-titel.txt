@@ -1,3 +1,6 @@
+"Nordwind Titel" is a modified version of the font named below: its letters "u" and "ü" were redrawn from the "n",
+so that German words stay readable. It is published under the same license.
+
 Copyright (c) 2011-2012 by Sorkin Type Co (www.sorkintype.com),
 with Reserved Font Name "Metamorphous".
 

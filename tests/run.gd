@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [land_test, plan_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, land_test, plan_test, advice_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -69,6 +69,46 @@ func run(v: Village, seconds: float) -> void:
 		v.tick(STEP)
 
 
+## Both languages say the same things with the same blanks, and every text the game asks for exists.
+func texts_test() -> void:
+	var de := Data.read("res://lang/de.json")
+	var en := Data.read("res://lang/en.json")
+	check(de.keys() == en.keys(), "both files have the same %d texts in the same order" % de.size())
+	var blank := RegEx.create_from_string("\\{(\\w+)\\}")
+	var blanks := func(text: String) -> Array:
+		var list := blank.search_all(text).map(func(m: RegExMatch) -> String: return m.get_string(1))
+		list.sort()
+		return list
+	check(de.keys().filter(func(k: String) -> bool: return blanks.call(de[k]) != blanks.call(en.get(k, "")) or de[k].strip_edges() == "").is_empty(), "the blanks to fill in match")
+	# texts named in the code as they are, and those put together from a list
+	var code := ""
+	for folder: String in ["src", "src/sim", "src/ui", "src/world"]:
+		for file in DirAccess.get_files_at("res://" + folder):
+			if file.ends_with(".gd"):
+				code += FileAccess.get_file_as_string("res://%s/%s" % [folder, file])
+	var word := RegEx.create_from_string("\"([a-z_]+(?:\\.[a-z_0-9]+)+)\"")
+	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "line_hint": 1, "chop_hint": 1, "pull_hint": 1, "turn_hint": 1, "trees_near": 1}
+	for m in word.search_all(code):
+		if de.keys().any(func(k: String) -> bool: return k.begins_with(m.get_string(1).get_slice(".", 0) + ".")):
+			wanted[m.get_string(1)] = 1
+	for type: String in Data.buildings:
+		wanted["b." + type] = 1
+		wanted["b.%s.d" % type] = 1
+	for good: String in Hud.GOODS:
+		wanted["good." + good] = 1
+		wanted["good.%s.d" % good] = 1
+	for i in 4:
+		wanted["season.%d" % i] = 1
+		wanted["season.%d.d" % i] = 1
+	for m in RegEx.create_from_string("said\\.emit\\(\"(\\w*[a-z])\"").search_all(code):
+		wanted["news." + m.get_string(1)] = 1
+	var missing := wanted.keys().filter(func(k: String) -> bool: return not de.has(k))
+	check(missing.is_empty(), "every text the code names exists %s" % [missing])
+	# these are put together while playing; advice_test hears the ones about the village
+	var spare := de.keys().filter(func(k: String) -> bool: return not wanted.has(k) and k.get_slice(".", 0) not in ["quality", "set", "key", "do", "group", "note", "tool", "war", "side", "news", "advice", "chron", "bench", "b"])
+	check(spare.is_empty(), "no text is left over %s" % [spare])
+
+
 func land_test() -> void:
 	for s in 20:
 		var land := Land.new(s)
@@ -76,15 +116,13 @@ func land_test() -> void:
 		for i in land.trees:
 			t += int(i != 0)
 		var from := Vector2(116, land.river_z(116))
-		var closed := land.way(land.riders, from, Village.FIRE + Vector2(0, 3))
-		land.freeze(true)
 		var open := land.way(land.riders, from, Village.FIRE + Vector2(0, 3))
 		var free := 0
 		for y in range(50, 80):
 			for x in range(40, 80):
 				free += int(land.forest(Vector2i(x, y)) < 0.4 and not land.is_river(Vector2i(x, y)))
 		if s < 3:
-			print("   seed %d: %d trees, %d free cells, way %d points, cost %.0f, summer end %s" % [s, t, free, open.size(), land.cost(land.riders, open), closed[-1] if closed.size() else "none"])
+			print("   seed %d: %d trees, %d free cells, way %d points, cost %.0f" % [s, t, free, open.size(), land.cost(land.riders, open)])
 		if open.is_empty() or open[-1].distance_to(Village.FIRE) > 5.0:
 			check(false, "seed %d: riders find the village over the ice" % s)
 
@@ -153,6 +191,57 @@ func plan_test() -> void:
 			check(v.tally.get("lost", 0) == 0, "three cutters: nobody starves or freezes")
 		else:
 			check(fence < 25, "two cutters: the village is not finished by winter")
+
+
+## A newcomer who does nothing but what the elders say has to come through the winter.
+func advice_test() -> void:
+	for s in 3:
+		if arg("seed", s) != s:
+			continue
+		var v := Village.new(40 + s)
+		var heard: Array[String] = []
+		var led := false
+		var texts := Data.read("res://lang/de.json")
+		var mute := {}
+		v.said.connect(func(key: String, _args: Dictionary, _at: Vector2) -> void: if not texts.has("news." + key): mute["news." + key] = 1)
+		while v.over == "":
+			v.tick(STEP)
+			if int(v.time / STEP) % 20 != 0:
+				continue
+			var a := Advice.of(v)
+			for key: String in ["advice." + a.key] + v.sites.map(func(site: Dictionary) -> String: return "note." + site.note):
+				if not texts.has(key):
+					mute[key] = 1
+			if heard.is_empty() or heard[-1].get_slice(" ", 1) != a.key:
+				heard.append("%.1f %s" % [v.time / 60.0, a.key])
+			match a.key:
+				"staff": v.staff(v.site(a.site), true)
+				"leave": v.staff(v.site(a.site), false)
+				"wait_wood": pass
+				"chop":
+					var cells: Array[Vector2i] = []
+					for i in range(-10, 30):
+						var x := float(i * 2 * v.raid_from)
+						cells.append(Land.cell(Vector2(x, v.land.river_z(x) + v.land.river_half(x) - 5.0)))
+					v.order_chop(cells)
+				"muster": v.muster()
+				"line": v.battle.let_captain_lead()
+				"fence", "fence_gap":
+					var middle := Land.cell(Village.FIRE)
+					for i in 23 * 2 + 29 * 2:
+						var c := Vector2i(i - 11, -14) if i < 23 else (Vector2i(11, i - 23 - 14) if i < 52 else (Vector2i(-11, i - 52 - 14) if i < 81 else Vector2i(i - 81 - 11, 14)))
+						if v.why_not("fence", middle + c, 0) == "":
+							v.build("fence", middle + c)
+							break
+				_:
+					if a.has("type"):
+						put(v, a.type)
+			if v.battle.raiding() and not led and v.time > v.raid_at + 8.0:
+				led = true
+				v.battle.let_captain_lead()
+		print("   seed %d: %s" % [s, ", ".join(heard)])
+		check(mute.is_empty(), "everything said on the way has words %s" % [mute.keys()])
+		check(v.over == "won" and v.tally.get("lost", 0) == 0, "whoever follows the elders wins: %d hearths, %d families, raid %s, %s" % [v.hearths_burning(), v.families, v.done.get("raid_result", "-"), v.tally])
 
 
 func save_test() -> void:
@@ -243,11 +332,12 @@ func draw(v: Village) -> void:
 		print(row)
 
 
-## The concept's own table leaves out terrain, so this is a bare field: one fire, ten spears, twelve riders.
+## The concept's own table leaves out terrain, so this is a clearing: one fire, ten spears, twelve riders.
 func battle_setup(s: int, level: int) -> Village:
 	var v := Village.new(1000 + s)
 	for i in Land.N * Land.N:
-		v.land.trees[i] = Land.Plant.NONE
+		if Land.centre(Vector2i(i % Land.N, i / Land.N)).distance_to(Village.FIRE) < 55.0:
+			v.land.trees[i] = Land.Plant.NONE
 	v.families = 8
 	v.stock = {"wood": 1000, "fish": 20, "bread": 20, "rye": 0, "fur": 0, "iron": 0, "spear": 10}
 	if level >= 2:
@@ -265,7 +355,7 @@ func battle_setup(s: int, level: int) -> Village:
 					v.land.set_fence(middle + Vector2i(x, y), int(Data.units.fence_blows))
 	# open water along the bank, so the riders have to go round it
 	if level >= 4:
-		for x in range(-20, 100, 2):
+		for x in range(-20, 62, 2):
 			var xx := float(x * v.raid_from)
 			v.land.set_hole(Land.cell(Vector2(xx, v.land.river_z(xx) + v.land.river_half(xx) - 5.0)))
 	v.land.freeze(true)

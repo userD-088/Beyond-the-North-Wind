@@ -28,6 +28,7 @@ static func building(type: String, variant := 0) -> ArrayMesh:
 			"hall": _hall(k)
 			"ship": _ship(k)
 			"sled": _sled(k)
+			_: _good(k, type)
 		_made[key] = k.mesh()
 	return _made[key]
 
@@ -710,6 +711,64 @@ static func _hall(k: Kit) -> void:
 			k.at = old * Transform3D(Basis(Vector3.UP, side * PI / 2), Vector3(side * 6.85, 0, -4.8 + i * 4.8))
 			_window(k, Vector3(0, 3.4, 0), Kit.TURQUOISE, 1.4, 1.6)
 	k.at = old
+
+
+## Small pictures of goods and ideas, only ever seen as icons. About one metre in size.
+static func _good(k: Kit, what: String) -> void:
+	match what:
+		"wood":
+			for p: Vector2 in [Vector2(-0.27, 0.24), Vector2(0.27, 0.24), Vector2(0.0, 0.70)]:
+				k.beam(Vector3(p.x, p.y, 0.55), Vector3(p.x, p.y, -0.55), 0.25, k.tint(Kit.DARK, 0.15), 10)
+		"fish":
+			k.at = Transform3D(Basis(Vector3.BACK, 0.35), Vector3(0, 0.5, 0))
+			k.carve(PackedVector2Array([Vector2(0.72, 0.02), Vector2(0.52, 0.20), Vector2(0.15, 0.29), Vector2(-0.22, 0.20), Vector2(-0.46, 0.05), Vector2(-0.74, 0.28), Vector2(-0.66, 0.0),
+				Vector2(-0.74, -0.28), Vector2(-0.46, -0.05), Vector2(-0.22, -0.18), Vector2(0.15, -0.25), Vector2(0.52, -0.16)]), 0.2, Color(0.56, 0.68, 0.72), Kit.Stuff.CLOTH)
+			k.beam(Vector3(0.48, 0.05, 0.08), Vector3(0.48, 0.05, 0.13), 0.05, Color(0.1, 0.1, 0.12), 8)
+			k.carve(PackedVector2Array([Vector2(0.10, 0.26), Vector2(-0.12, 0.44), Vector2(-0.24, 0.20)]), 0.08, Kit.OXBLOOD)
+		"rye":
+			for i in 26:
+				var a := i * 2.4
+				var r := 0.16 * sqrt(i / 26.0)
+				var foot := Vector3(cos(a) * r * 1.7, 0, sin(a) * r * 1.7)
+				var neck := Vector3(cos(a) * r * 0.8, 0.52, sin(a) * r * 0.8)
+				var top := Vector3(cos(a) * r * 3.0, 1.0 + 0.1 * cos(i), sin(a) * r * 3.0)
+				k.beam(foot, neck, 0.02, Color(0.86, 0.68, 0.34), 4, Kit.Stuff.STRAW)
+				k.beam(neck, top, 0.02, Color(0.86, 0.68, 0.34), 4, Kit.Stuff.STRAW)
+				k.beam(top, top + (top - neck) * 0.38, 0.05, Color(0.95, 0.76, 0.36), 5, Kit.Stuff.STRAW, 0.015)
+			k.beam(Vector3(0, 0.47, 0), Vector3(0, 0.58, 0), 0.19, Kit.OXBLOOD, 10, Kit.Stuff.CLOTH)
+		"bread":
+			k.blob(Vector3(0, 0.36, 0), Vector3(1.35, 0.78, 0.95), Color(0.80, 0.50, 0.22), Kit.Stuff.STRAW, 0.03, 8, 14)
+			for i in 3:
+				k.blob(Vector3(-0.33 + i * 0.33, 0.68 - absf(i - 1) * 0.06, 0.06), Vector3(0.11, 0.17, 0.62), Color(0.98, 0.88, 0.66), Kit.Stuff.STRAW, 0.0, 5, 8)
+		"fur":
+			k.at = Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3(0, 0.5, 0))
+			k.carve(PackedVector2Array([Vector2(-0.55, 0.55), Vector2(-0.18, 0.38), Vector2(-0.10, 0.60), Vector2(0.10, 0.60), Vector2(0.18, 0.38), Vector2(0.55, 0.55), Vector2(0.40, 0.05), Vector2(0.58, -0.45),
+				Vector2(0.22, -0.32), Vector2(0.06, -0.38), Vector2(0.0, -0.75), Vector2(-0.06, -0.38), Vector2(-0.22, -0.32), Vector2(-0.58, -0.45), Vector2(-0.40, 0.05)]), 0.12, Color(0.55, 0.34, 0.19), Kit.Stuff.CLOTH)
+			k.at = k.at * Transform3D(Basis.IDENTITY.scaled(Vector3(0.62, 0.62, 1)), Vector3(0, 0.02, 0.05))
+			k.carve(PackedVector2Array([Vector2(-0.4, 0.4), Vector2(0.4, 0.4), Vector2(0.32, 0), Vector2(0.4, -0.35), Vector2(-0.4, -0.35), Vector2(-0.32, 0)]), 0.08, Color(0.78, 0.60, 0.42), Kit.Stuff.CLOTH)
+		"iron":
+			for e: Array in [[Vector3(-0.32, 0.17, 0.05), 0.2], [Vector3(0.34, 0.17, -0.05), -0.15], [Vector3(0.0, 0.50, 0.0), 0.7]]:
+				k.box(e[0], Vector3(0.52, 0.30, 0.92), k.tint(Color(0.58, 0.62, 0.70), 0.1), Kit.Stuff.CLOTH, Basis(Vector3.UP, e[1]))
+		"spear":
+			for s: float in [-1.0, 1.0]:
+				k.beam(Vector3(-s * 0.55, 0, s * 0.06), Vector3(s * 0.38, 0.95, s * 0.06), 0.045, Kit.HONEY, 7)
+				k.beam(Vector3(s * 0.36, 0.93, s * 0.06), Vector3(s * 0.62, 1.20, s * 0.06), 0.12, Color(0.72, 0.76, 0.83), 4, Kit.Stuff.CLOTH, 0.01)
+				k.beam(Vector3(s * 0.30, 0.87, s * 0.06), Vector3(s * 0.36, 0.93, s * 0.06), 0.075, Kit.OXBLOOD, 7, Kit.Stuff.CLOTH)
+		"loyalty":
+			_sun(k, Vector3(0, 0.55, 0), 0.62)
+		"axe":
+			k.beam(Vector3(-0.42, 0, 0), Vector3(0.36, 1.02, 0), 0.05, Kit.HONEY, 8)
+			k.at = Transform3D(Basis(Vector3.BACK, -0.65), Vector3(0.28, 0.90, 0))
+			k.carve(PackedVector2Array([Vector2(-0.10, 0.10), Vector2(0.12, 0.12), Vector2(0.46, 0.30), Vector2(0.52, 0.0), Vector2(0.44, -0.32), Vector2(0.12, -0.10), Vector2(-0.10, -0.10)]), 0.12, Color(0.70, 0.74, 0.82), Kit.Stuff.CLOTH)
+		"ice":
+			for e: Array in [[Vector3(-0.42, 0.10, 0.18), 0.3, 0.8], [Vector3(0.44, 0.10, 0.10), -0.5, 0.75], [Vector3(-0.02, 0.10, -0.55), 0.1, 0.8]]:
+				k.box(e[0], Vector3(e[2], 0.20, 0.62), Color(0.74, 0.90, 0.98), Kit.Stuff.CLOTH, Basis(Vector3.UP, e[1]) * Basis(Vector3.RIGHT, 0.10))
+			k.beam(Vector3(-0.30, 0.16, 0.30), Vector3(0.40, 1.02, 0.30), 0.045, Kit.HONEY, 8)
+			k.beam(Vector3(-0.44, -0.02, 0.30), Vector3(-0.28, 0.18, 0.30), 0.08, Color(0.62, 0.66, 0.74), 6, Kit.Stuff.CLOTH, 0.0)
+		"palisade":
+			for i in 4:
+				k.stake(Vector3(-0.51 + i * 0.34, 0, 0), 1.25 - absf(i - 1.4) * 0.09, 0.17, k.tint(Kit.HONEY, 0.1), 9)
+			k.beam(Vector3(-0.75, 0.42, 0.17), Vector3(0.75, 0.42, 0.17), 0.055, Kit.DARK, 6)
 
 
 # --- plants ------------------------------------------------------------------

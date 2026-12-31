@@ -1,0 +1,677 @@
+class_name Play extends Node3D
+## One running year: the village, the picture of it, the player's hand and the surface.
+
+enum Tool { NONE, BUILD, PULL, CHOP }
+
+const STEP := 0.1
+const HEIGHTS := {"house": 7.5, "tower": 12.0, "field": 1.2, "landing": 3.0, "pier": 3.5}   # how tall buildings are for the mouse
+const FIRE_SITE := {"id": -1, "type": "hearth"}
+
+var village: Village
+var world: World
+var eye: Eye
+var marks: Marks
+var hud: Hud
+var menu: Menu                             # the open page, or null
+
+var speed := 1.0
+var paused := false
+var tool := Tool.NONE
+var type := ""                             # what is being built
+var rot := 0
+var chosen := {}                           # the building whose panel is open
+var selected: Array[Battle.Fighter] = []
+var groups := {}                           # number -> {"ids": fighter ids, "size": heads when it was stored}
+var in_line := true                        # formation: a line, or a loose band
+var box := Rect2()
+var boxing := false
+var saved_at := 0.0                        # village time of the last save, to know what would be lost
+
+var _ghost: MeshInstance3D
+var _tint := StandardMaterial3D.new()
+var _left := false
+var _left_from := Vector2.ZERO
+var _left_ground := Vector2.ZERO
+var _right := false
+var _right_from := Vector2.ZERO
+var _right_ground := Vector2.ZERO
+var _turning := false
+var _rest := 0.0                           # village time not played yet
+var _autosave := -1
+var _last_number := [-1, 0]
+var _hovered := {}
+
+
+func _init(v: Village) -> void:
+	village = v
+
+
+func _ready() -> void:
+	world = World.new(village)
+	add_child(world)
+	eye = Eye.new(village.land)
+	add_child(eye)
+	marks = Marks.new(village.land)
+	add_child(marks)
+	_tint.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_tint.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	hud = Hud.new(self)
+	add_child(hud)
+	saved_at = village.time
+	village.said.connect(_on_said)
+	village.season_began.connect(func(i: int) -> void:
+		_autosave = i
+		hud.card("season.%d" % i, "season.%d.d" % i))
+	village.ended.connect(_on_ended)
+	village.site_gone.connect(func(s: Dictionary) -> void: if chosen.get("id", -9) == s.id: pick({}))
+	if village.time == 0.0:
+		_autosave = 0
+		eye.far = 95.0
+		eye.place()
+		eye.far = 58.0
+		hud.card.call_deferred("season.0", "season.0.d")
+	if village.under_arms():
+		_new_groups()
+
+
+func _process(dt: float) -> void:
+	var live := 0.0
+	if village.over == "" and not paused and menu == null:
+		live = minf(dt, 0.1) * speed
+		_rest += live
+		while _rest >= STEP and village.over == "":
+			_rest -= STEP
+			village.tick(STEP)
+	if _autosave >= 0:
+		autosave("auto%d" % _autosave)
+		_autosave = -1
+	world.show_frame(dt, live)
+	selected = selected.filter(func(f: Battle.Fighter) -> bool: return f.up() and f in village.battle.fighters)
+	# a button let go over a panel never reaches _unhandled_input
+	var mouse := get_viewport().get_mouse_position()
+	if _left and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
+		_left_up(mouse, false)
+	if _right and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+		_right_up(mouse)
+	_show_hand(mouse)
+
+
+# --- saving ------------------------------------------------------------------
+
+func autosave(mark: String) -> void:
+	if village.over == "" and Game.save_game("", village, mark):
+		saved_at = village.time
+
+
+func save(title: String) -> bool:
+	var fine := Game.save_game(title, village)
+	if fine:
+		saved_at = village.time
+	hud.tell("save.done" if fine else "save.failed", {}, Vector2.INF, fine)
+	return fine
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST and is_inside_tree():
+		autosave("exit")
+
+
+# --- time and tools ----------------------------------------------------------
+
+func toggle_pause() -> void:
+	paused = not paused
+	Sound.ui("click")
+	hud.refresh()
+
+
+func set_speed(x: float) -> void:
+	speed = x
+	paused = false
+	hud.refresh()
+
+
+func open_menu() -> void:
+	if menu == null:
+		drop_tool()
+		menu = Menu.new(self)
+		hud.add_child(menu)
+		eye.free = false
+
+
+func close_menu() -> void:
+	if menu:
+		menu.queue_free()
+		menu = null
+	eye.free = true
+	hud.refresh()
+
+
+func take_building(what: String) -> void:
+	drop_tool()
+	pick({})
+	selected.clear()
+	tool = Tool.BUILD
+	type = what
+	if what != "fence":
+		_ghost = MeshInstance3D.new()
+		_ghost.mesh = Models.building(what)
+		_ghost.material_override = world.wood
+		_ghost.material_overlay = _tint
+		_ghost.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(_ghost)
+
+
+func take_tool(what: Tool) -> void:
+	drop_tool()
+	pick({})
+	selected.clear()
+	tool = what
+
+
+func drop_tool() -> void:
+	tool = Tool.NONE
+	type = ""
+	_left = false
+	_hovered = {}
+	if _ghost:
+		_ghost.queue_free()
+		_ghost = null
+	hud.hint("")
+
+
+func pick(site: Dictionary) -> void:
+	chosen = site
+	hud.show_site()
+
+
+# --- the hand ----------------------------------------------------------------
+
+func _unhandled_input(e: InputEvent) -> void:
+	if menu or village.over != "":
+		return
+	if e is InputEventKey and e.pressed and not e.echo:
+		_key(e)
+	elif e is InputEventMouseButton:
+		_button(e)
+	elif e is InputEventMouseMotion:
+		if _turning:
+			eye.turn += e.relative.x * 0.006
+			eye.tilt = clampf(eye.tilt + e.relative.y * 0.004, -0.35, 0.5)
+		elif _right and selected.is_empty():
+			eye.slide(-e.relative * eye.far * 0.0012)
+
+
+func _key(e: InputEventKey) -> void:
+	match e.keycode:
+		KEY_ESCAPE:
+			if tool != Tool.NONE:
+				drop_tool()
+			elif not chosen.is_empty():
+				pick({})
+			elif not selected.is_empty():
+				selected.clear()
+			else:
+				open_menu()
+		KEY_SPACE: toggle_pause()
+		KEY_TAB: set_speed(1.0 if speed > 1.0 else 2.0)
+		KEY_HOME: eye.go(Village.FIRE, 58.0)
+		KEY_F: reform()
+		KEY_H: hold()
+		KEY_R:
+			if tool == Tool.BUILD:
+				rot = (rot + 1) % 4
+			else:
+				retreat()
+		KEY_G: muster() if not village.under_arms() else dismiss()
+		KEY_F5: save(Game.say("save.default", {"season": tr("season.%d" % village.season()), "families": village.families}))
+		KEY_F9:
+			var list := Game.list_saves()
+			if not list.is_empty():
+				var v := Game.load_game(list[0].file)
+				if v:
+					Game.start(v)
+		_:
+			if e.keycode >= KEY_0 and e.keycode <= KEY_9:
+				_number(e.keycode - KEY_0, e.ctrl_pressed)
+			else:
+				return
+	get_viewport().set_input_as_handled()
+
+
+func _button(e: InputEventMouseButton) -> void:
+	match e.button_index:
+		MOUSE_BUTTON_WHEEL_UP:
+			if e.pressed:
+				eye.zoom(maxf(e.factor, 1.0), e.position)
+		MOUSE_BUTTON_WHEEL_DOWN:
+			if e.pressed:
+				eye.zoom(-maxf(e.factor, 1.0), e.position)
+		MOUSE_BUTTON_MIDDLE:
+			_turning = e.pressed
+		MOUSE_BUTTON_LEFT:
+			if e.pressed:
+				_left = true
+				_left_from = e.position
+				_left_ground = eye.ground_at(e.position)
+				if e.double_click and tool == Tool.NONE and _fighter_at(e.position, "spear"):
+					select_all()
+					_left = false
+			elif _left:
+				_left_up(e.position, e.shift_pressed)
+		MOUSE_BUTTON_RIGHT:
+			if e.pressed:
+				if tool != Tool.NONE:
+					drop_tool()
+				else:
+					_right = true
+					_right_from = e.position
+					_right_ground = eye.ground_at(e.position)
+			elif _right:
+				_right_up(e.position)
+
+
+func _left_up(mouse: Vector2, more: bool) -> void:
+	_left = false
+	var at := eye.ground_at(mouse)
+	match tool:
+		Tool.BUILD:
+			if type == "fence":
+				var laid := 0
+				for c in _planned_fence(at):
+					laid += int(village.build("fence", c))
+				Sound.ui("build" if laid else "no")
+			elif village.build(type, _cell_for(at), _rot()):
+				Sound.ui("build")
+				if not more:
+					drop_tool()
+			else:
+				Sound.ui("no")
+		Tool.CHOP:
+			if village.order_chop(trail(Land.cell(_left_ground), Land.cell(at))) > 0:
+				Sound.ui("click")
+		Tool.PULL:
+			var s := _site_at(mouse)
+			if village.land.fences.has(Land.cell(at)):
+				for c in trail(Land.cell(_left_ground), Land.cell(at)):
+					village.pull_fence(c)
+				Sound.ui("build")
+			elif not s.is_empty() and s.id >= 0:
+				village.demolish(s)
+				Sound.ui("build")
+		Tool.NONE:
+			if boxing:
+				selected = village.battle.alive("spear").filter(func(f: Battle.Fighter) -> bool: return box.has_point(_on_screen(f)))
+				if not selected.is_empty():
+					pick({})
+			else:
+				_click(mouse)
+	boxing = false
+
+
+func _click(mouse: Vector2) -> void:
+	var f := _fighter_at(mouse, "spear")
+	if f:
+		selected = _band_of(f)
+		pick({})
+		Sound.ui("click")
+		return
+	var s := _site_at(mouse)
+	if not s.is_empty():
+		Sound.ui("click")
+	selected.clear()
+	pick(s)
+
+
+func _right_up(mouse: Vector2) -> void:
+	_right = false
+	if selected.is_empty():
+		return
+	var at := eye.ground_at(mouse)
+	var foe := _fighter_at(mouse, "rider")
+	if _right_from.distance_to(mouse) > 14.0:
+		var look := (at - _right_ground).normalized().orthogonal()
+		in_line = true
+		village.battle.order_move(selected, Battle.line(_right_ground, at, selected.size()), look, true)
+	elif foe:
+		village.battle.order_attack(selected, foe)
+	else:
+		_form(at, _outlook(at), false)
+	Sound.ui("order")
+
+
+# --- finding things under the mouse ------------------------------------------
+
+func _on_screen(f: Battle.Fighter) -> Vector2:
+	var p := village.land.ground(world.shown(f)) + Vector3(0, 1.0, 0)
+	return Vector2.INF if eye.camera.is_position_behind(p) else eye.camera.unproject_position(p)
+
+
+func _fighter_at(mouse: Vector2, kind: String) -> Battle.Fighter:
+	var best: Battle.Fighter = null
+	var near := clampf(1400.0 / eye.far, 16.0, 60.0)
+	for f in village.battle.alive(kind):
+		var d := _on_screen(f).distance_to(mouse)
+		if d < near:
+			near = d
+			best = f
+	return best
+
+
+func _site_at(mouse: Vector2) -> Dictionary:
+	var from := eye.camera.project_ray_origin(mouse)
+	var ray := eye.camera.project_ray_normal(mouse)
+	var best := {}
+	var near := INF
+	var y := village.land.ground(Village.FIRE).y
+	if AABB(Vector3(Village.FIRE.x - 2.2, y, Village.FIRE.y - 2.2), Vector3(4.4, 2.0, 4.4)).intersects_ray(from, ray) != null:
+		best = FIRE_SITE
+		near = from.distance_to(Vector3(Village.FIRE.x, y, Village.FIRE.y))
+	for s in village.sites:
+		var a := Village.area(s)
+		var low := Vector2(a.position) * Land.CELL - Vector2(Land.HALF, Land.HALF)
+		var room := AABB(Vector3(low.x, village.land.ground(Village.middle(s)).y - 0.5, low.y), Vector3(a.size.x * Land.CELL, HEIGHTS.get(s.type, 5.5), a.size.y * Land.CELL)).grow(-0.3)
+		var hit: Variant = room.intersects_ray(from, ray)
+		if hit != null and from.distance_to(hit) < near:
+			near = from.distance_to(hit)
+			best = s
+	return best
+
+
+func _rot() -> int:
+	return 0 if Data.buildings[type].get("shore", false) else rot
+
+
+func _cell_for(at: Vector2) -> Vector2i:
+	var size := Village.size_of(type, _rot())
+	var c := Land.cell(at - Vector2(size - Vector2i.ONE) * Land.CELL * 0.5)
+	return village.shore_cell(type, c.x) if Data.buildings[type].get("shore", false) else c
+
+
+## All cells from a to b, each sharing an edge with the next, so that nobody slips through a fence diagonally.
+static func trail(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var list: Array[Vector2i] = [a]
+	var d := (b - a).abs()
+	var s := (b - a).sign()
+	var i := Vector2i.ZERO
+	while i != d:
+		if (i.x + 0.5) * d.y < (i.y + 0.5) * d.x:
+			i.x += 1
+		else:
+			i.y += 1
+		list.append(a + i * s)
+	return list
+
+
+## The pieces that can really be set between where the button went down and here.
+func _planned_fence(at: Vector2) -> Array[Vector2i]:
+	var cells: Array[Vector2i] = []
+	for c in trail(Land.cell(_left_ground), Land.cell(at)):
+		if cells.size() < village.stock.wood / int(Data.buildings.fence.cost) and village.why_not("fence", c, 0) == "":
+			cells.append(c)
+	return cells
+
+
+# --- showing what the hand is about to do ------------------------------------
+
+func _show_hand(mouse: Vector2) -> void:
+	var land := village.land
+	var at := eye.ground_at(mouse)
+	marks.begin()
+	boxing = _left and tool == Tool.NONE and _left_from.distance_to(mouse) > 8.0
+	box = Rect2(_left_from, mouse - _left_from).abs()
+	var busy := menu != null or village.over != ""
+	match tool:
+		Tool.BUILD when type == "fence":
+			var cells := _planned_fence(at) if _left else ([Land.cell(at)] as Array[Vector2i])
+			var why := village.why_not("fence", Land.cell(at), 0) if not _left else ""
+			for c in trail(Land.cell(_left_ground), Land.cell(at)) if _left else cells:
+				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.GREEN if why == "" and c in cells else Look.ALARM)
+			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": ceili(cells.size() / 2.0), "cost": cells.size()}), why == "")
+		Tool.BUILD:
+			_show_ghost(at)
+		Tool.CHOP:
+			var cells := trail(Land.cell(_left_ground), Land.cell(at)) if _left else ([Land.cell(at)] as Array[Vector2i])
+			for c in cells:
+				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.TURQUOISE if land.is_river(c) and not land.holes.has(c) else Look.ALARM)
+			hud.hint(tr("chop_hint"))
+		Tool.PULL:
+			var s := _site_at(mouse)
+			var c := Land.cell(at)
+			if land.fences.has(c):
+				for t in trail(Land.cell(_left_ground), c) if _left else ([c] as Array[Vector2i]):
+					if land.fences.has(t):
+						marks.put(Marks.FIELD, Land.centre(t), 1.0, Look.ALARM)
+			elif not s.is_empty() and s.id >= 0:
+				_outline(s, Look.ALARM)
+			hud.hint(tr("pull_hint"))
+	if not chosen.is_empty():
+		if chosen.id == -1:
+			marks.put(Marks.RING, Village.FIRE, 3.4, Color(Look.HONEY, 0.9))
+		else:
+			_outline(chosen, Look.HONEY)
+			if chosen.type in ["woodcutter", "hunter"]:
+				_reach(Village.middle(chosen), Data.buildings[chosen.type].forest)
+	for c in village.chop:
+		marks.put(Marks.FIELD, Land.centre(c), 0.9, Color(Look.TURQUOISE, 0.7))
+	if village.path_known() and not busy:
+		var strong := tool != Tool.NONE or village.under_arms() or hud.advice_key == "fence_gap"
+		var way := village.battle.forecast()
+		for i in range(1, way.size() - 1):
+			var ahead := (way[i + 1] - way[i - 1]).normalized()
+			var wave := 0.5 + 0.5 * sin(i * 0.55 - Time.get_ticks_msec() * 0.005)
+			marks.put(Marks.ARROW, way[i], 0.95, Color(1.0, 0.27, 0.16, (0.55 + 0.45 * wave) if strong else (0.18 + 0.30 * wave)), ahead)
+	if busy:
+		marks.finish()
+		return
+	for f in selected:
+		marks.put(Marks.RING, world.shown(f), 0.85, Look.TURQUOISE)
+		if f.order in [Battle.Order.MOVE, Battle.Order.RETREAT]:
+			marks.put(Marks.DOT, f.goal, 0.5, Color(Look.TURQUOISE, 0.6))
+	if _right and not selected.is_empty() and _right_from.distance_to(mouse) > 14.0:
+		var look := (at - _right_ground).normalized().orthogonal()
+		for p in Battle.line(_right_ground, at, selected.size()):
+			marks.put(Marks.ARROW, p, 0.8, Look.TURQUOISE, look)
+	var foe := _fighter_at(mouse, "rider") if not selected.is_empty() else null
+	if foe:
+		marks.put(Marks.RING, world.shown(foe), 1.5, Look.ALARM)
+	marks.finish()
+
+
+func _show_ghost(at: Vector2) -> void:
+	var c := _cell_for(at)
+	var why := village.why_not(type, c, _rot())
+	var s := {"type": type, "cell": c, "rot": _rot()}
+	var m := Village.middle(s)
+	_tint.albedo_color = Color(0.45, 1.0, 0.45, 0.30) if why == "" else Color(1.0, 0.25, 0.15, 0.45)
+	_ghost.position = Vector3(m.x, World.DECK if Data.buildings[type].get("shore", false) else village.land.ground(m).y, m.y)
+	_ghost.rotation.y = -_rot() * PI / 2
+	_outline(s, Look.GREEN if why == "" else Look.ALARM)
+	var text := tr(why) if why != "" else tr("turn_hint")
+	if Data.buildings[type].has("forest"):
+		_reach(m, Data.buildings[type].forest)
+		text = Game.say("trees_near", {"n": village.land.trees_near(Land.cell(m), Data.buildings[type].forest).size()}) + "\n" + text
+	hud.hint(text, why == "")
+
+
+func _outline(s: Dictionary, color: Color) -> void:
+	var a := Village.area(s)
+	for y in range(a.position.y, a.end.y):
+		for x in range(a.position.x, a.end.x):
+			if x == a.position.x or y == a.position.y or x == a.end.x - 1 or y == a.end.y - 1:
+				marks.put(Marks.FIELD, Land.centre(Vector2i(x, y)), 1.0, Color(color, 0.8))
+
+
+func _reach(m: Vector2, radius: float) -> void:
+	for i in 72:
+		var d := Vector2.from_angle(i * TAU / 72.0)
+		marks.put(Marks.DOT, m + d * radius, 0.9, Look.HONEY)
+
+
+# --- warbands ----------------------------------------------------------------
+
+func muster() -> void:
+	if village.stock.spear > 0 or village.has("tower"):
+		village.muster()
+		_new_groups()
+		Sound.ui("horn")
+	else:
+		hud.tell("war.no_arms", {}, Vector2.INF, false)
+		Sound.ui("no")
+	hud.refresh()
+
+
+func dismiss() -> void:
+	village.dismiss()
+	selected.clear()
+	hud.refresh()
+
+
+func _new_groups() -> void:
+	selected.assign(village.battle.alive("spear"))
+	groups = {1: _store(selected)}
+
+
+func _store(men: Array[Battle.Fighter]) -> Dictionary:
+	return {"ids": men.map(func(f: Battle.Fighter) -> int: return f.id), "size": men.size()}
+
+
+func men_of(n: int) -> Array[Battle.Fighter]:
+	return village.battle.alive("spear").filter(func(f: Battle.Fighter) -> bool: return f.id in groups[n].ids)
+
+
+## Everyone who marches together: own groups, those in none, the archers and the riders.
+func bands() -> Array[Dictionary]:
+	var list: Array[Dictionary] = []
+	var battle := village.battle
+	var loose := battle.alive("spear")
+	for n: int in groups:
+		var men := men_of(n)
+		loose = loose.filter(func(f: Battle.Fighter) -> bool: return f not in men)
+		if not men.is_empty():
+			list.append(_band("spear", n, men, groups[n].size, battle.courage("spear")))
+	if not loose.is_empty():
+		list.append(_band("spear", 0, loose, loose.size(), battle.courage("spear")))
+	if not battle.alive("archer").is_empty():
+		list.append(_band("archer", 0, battle.alive("archer"), battle.alive("archer").size(), 1.0))
+	if not battle.alive("rider").is_empty():
+		list.append(_band("rider", 0, battle.alive("rider"), int(Data.rules.raid.riders_cozy if village.cozy else Data.rules.raid.riders), battle.courage("rider")))
+	return list
+
+
+func _band(kind: String, n: int, men: Array[Battle.Fighter], size: int, courage: float) -> Dictionary:
+	var tired: float = men.reduce(func(sum: float, f: Battle.Fighter) -> float: return sum + f.tired, 0.0) / men.size()
+	return {"kind": kind, "n": n, "men": men, "strength": men.size() / float(maxi(size, 1)), "courage": courage, "tired": tired}
+
+
+func _band_of(f: Battle.Fighter) -> Array[Battle.Fighter]:
+	for b in bands():
+		if f in b.men:
+			return b.men.duplicate()
+	return [f]
+
+
+func select_all() -> void:
+	selected.assign(village.battle.alive("spear"))
+	pick({})
+
+
+func _number(n: int, store: bool) -> void:
+	if store:
+		if not selected.is_empty():
+			for other: int in groups.keys():      # nobody belongs to two warbands
+				groups[other].ids = groups[other].ids.filter(func(id: int) -> bool: return not selected.any(func(f: Battle.Fighter) -> bool: return f.id == id))
+				groups[other].size = groups[other].ids.size()
+				if groups[other].ids.is_empty():
+					groups.erase(other)
+			groups[n] = _store(selected)
+	elif groups.has(n):
+		selected = men_of(n)
+		var now := Time.get_ticks_msec()
+		if _last_number[0] == n and now - _last_number[1] < 450 and not selected.is_empty():
+			eye.go(_centre(selected), 45.0)
+		_last_number = [n, now]
+
+
+func _centre(men: Array[Battle.Fighter]) -> Vector2:
+	var sum := Vector2.ZERO
+	for f in men:
+		sum += f.pos
+	return sum / maxi(men.size(), 1)
+
+
+## Which way to face there: towards the nearest rider, else towards their trail, else onwards.
+func _outlook(at: Vector2) -> Vector2:
+	var near := INF
+	var look := (at - _centre(selected)).normalized()
+	for f in village.battle.alive("rider"):
+		if f.pos.distance_to(at) < minf(near, 90.0):
+			near = f.pos.distance_to(at)
+			look = (f.pos - at).normalized()
+	if near == INF and village.path_known():
+		var way := village.battle.forecast()
+		for i in range(4, way.size()):
+			if way[i].distance_to(at) < minf(near, 12.0):
+				near = way[i].distance_to(at)
+				look = (way[i - 4] - way[i]).normalized()
+	return look if look != Vector2.ZERO else Vector2.UP
+
+
+func _form(at: Vector2, look: Vector2, brace: bool) -> void:
+	var spots := Battle.cluster(at, selected.size())
+	if in_line:
+		var half := Vector2(-look.y, look.x) * minf(selected.size() - 1, 9) * 0.6
+		spots = Battle.line(at - half, at + half, selected.size())
+	village.battle.order_move(selected, spots, look, brace)
+
+
+func reform() -> void:
+	if selected.is_empty():
+		return
+	in_line = not in_line
+	var at := _centre(selected)
+	var look := selected[0].look if selected[0].look != Vector2.ZERO else _outlook(at)
+	_form(at, look, selected[0].order == Battle.Order.HOLD or selected[0].brace)
+	Sound.ui("order")
+
+
+func hold() -> void:
+	if not selected.is_empty():
+		village.battle.order_hold(selected)
+		Sound.ui("order")
+
+
+func retreat() -> void:
+	if not selected.is_empty():
+		village.battle.order_retreat(selected)
+		Sound.ui("order")
+
+
+# --- news --------------------------------------------------------------------
+
+func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
+	hud.tell("news." + key, args, at, key in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied"])
+	match key:
+		"alarm", "riders":
+			set_speed(0.5 if village.cozy and key == "riders" else 1.0)
+			drop_tool()
+			if not village.battle.alive("spear").is_empty() and (groups.is_empty() or men_of(groups.keys()[0]).is_empty()):
+				_new_groups()
+			Sound.ui("horn")
+			hud.card("news." + key, "", args)
+		"raid_won", "raid_left":
+			set_speed(1.0)
+			selected.clear()
+			Sound.ui("gusli" if key == "raid_won" else "drum")
+			hud.card("news." + key, "", args)
+		"newcomers", "trader_docks", "rallied": Sound.ui("gusli")
+		"scouts", "hearth_out", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost": Sound.ui("drum")
+		"frozen": Sound.ui("ice")
+	hud.refresh()
+
+
+func _on_ended(won: bool) -> void:
+	drop_tool()
+	pick({})
+	selected.clear()
+	hud.hide()
+	add_child(Ending.new(self, won))
