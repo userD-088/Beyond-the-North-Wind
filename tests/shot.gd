@@ -126,6 +126,7 @@ func gallery() -> void:
 			var name: String = list[i].rstrip("0123456789")
 			var m := put(Models.building(name, int(list[i].trim_prefix(name)), opts.has("far")), "wood", at)
 			m.set_instance_shader_parameter("built", float(opts.get("built", "1")))
+			m.rotation.y = deg_to_rad(float(opts.get("turn", "0")))
 			if i < 1 or opts.has("count"):
 				print(list[i], " tris ", m.mesh.surface_get_array_index_len(0) / 3)
 	var cam := Camera3D.new()
@@ -225,7 +226,16 @@ func people() -> void:
 func village() -> void:
 	var tests: Node = load("res://tests/run.gd").new()
 	var v := Village.new(int(opts.get("seed", "5")))
-	tests.play_year(v, 3, float(opts.get("minute", "12")) * 60.0)
+	if opts.has("great"):       # the finished hillfort, its great hall so far:  great=1.5 of four stages
+		Showcase.fill(v)
+		v.time = float(opts.get("minute", "6")) * 60.0
+		for s in v.sites:
+			if s.has("stage"):
+				s.stage = int(float(opts.great))
+				s.built = float(opts.great) / 4.0
+				s.staffed = s.stage < 4
+	else:
+		tests.play_year(v, 3, float(opts.get("minute", "12")) * 60.0)
 	var w := World.new(v)
 	add_child(w)
 	if not opts.has("look"):
@@ -271,7 +281,7 @@ func icons() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	add_child(cam)
-	var names: Array = Data.goods.keys() + Data.buildings.keys() + ["family", "loyalty", "axe", "ice", "idea", "horn", "map"]
+	var names: Array = Data.goods.keys() + Data.buildings.keys() + ["family", "loyalty", "axe", "ice", "idea", "horn", "map", "sled"]
 	if opts.has("list"):
 		names = opts.list.split(",")
 	var part: String = opts.get("part", "0/1")
@@ -365,6 +375,16 @@ func game() -> void:
 	var tests: Node = load("res://tests/run.gd").new()
 	if float(opts.get("minute", "0")) > 0.0:
 		tests.play_year(v, 3, float(opts.minute) * 60.0)
+	elif opts.has("march"):     # in the open field against these people, so many seconds into the battle
+		v.stock.spear += 30
+		v.stock.shield = v.stock.get("shield", 0) + 30
+		r.march(v, opts.march)
+		v = r.place()
+		while not v.battle.raiding():
+			r.tick(0.1)
+		v.battle.let_captain_lead()
+		for i in int(float(opts.get("raid", "20")) * 10.0):
+			r.tick(0.1)
 	elif opts.has("raid"):      # so many seconds into the attack
 		tests.play_year(v, 3, v.raid_at + float(opts.raid))
 	tests.free()

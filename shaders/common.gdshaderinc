@@ -77,9 +77,9 @@ vec3 sky_base(vec3 d, float soft) {
 	float lit = clamp(0.55 + (puff - ahead) * 4.5, 0.0, 1.0);
 	vec3 dark = mix(sky_low, sky_high, 0.45) * 0.80;
 	vec3 bright = sky_low * 0.75 + vec3(dot(sky_low, vec3(0.33))) * 0.45 + sun_glow * (0.22 + 0.7 * s * s);
-	c = mix(c, mix(dark, bright, lit), cloud * 0.85 * (1.0 - 0.7 * star_amount));
+	c = mix(c, mix(dark, bright, lit), cloud * 0.85 * (1.0 - 0.7 * star_amount) * (1.0 - 0.65 * soft));
 	float veil = smoothstep(0.45, 0.8, textureLod(noise_tex, d.xz / (h + 0.3) * vec2(0.021, 0.055) + 0.6 + world_time * 0.0002, 0.0).r) * smoothstep(0.05, 0.3, h);
-	return mix(c, bright, veil * 0.22 * (1.0 - star_amount));
+	return mix(c, bright, veil * 0.22 * (1.0 - star_amount) * (1.0 - soft));
 }
 
 const vec4 WAGON[7] = {

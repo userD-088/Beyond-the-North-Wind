@@ -36,6 +36,7 @@ var _uv := PackedVector2Array()
 var _uv2 := PackedVector2Array()
 var _i := PackedInt32Array()
 var _part := 0
+var staged := false               # a great work: all stone first, then all logs, all roofs and in the end the ornament
 
 
 func _init(from_seed := 1, for_distance := false) -> void:
@@ -386,10 +387,35 @@ func icicles(a: Vector3, b: Vector3) -> void:
 		x += rng.randf_range(0.2, 0.8)
 
 
+## When every part of a great work has its turn, from 0 to 1: four stages, each of them from below.
+func _turns() -> PackedFloat32Array:
+	const GROUND := [Stuff.WALL, Stuff.ROCK, Stuff.CLAY]
+	const ROOF := [Stuff.SHINGLE, Stuff.SCALE, Stuff.SNOW, Stuff.ICE]
+	const JEWELS := [Stuff.PAINT, Stuff.FRIEZE, Stuff.MEDAL, Stuff.GLASS, Stuff.CLOTH, Stuff.IRON]
+	var low := PackedFloat32Array()
+	low.resize(_part + 1)
+	low.fill(INF)
+	var stage := PackedByteArray()
+	stage.resize(_part + 1)
+	var top := 0.1
+	for i in _v.size():
+		var p := int(_uv2[i].y)
+		var stuff := int(_uv2[i].x)
+		low[p] = minf(low[p], maxf(_v[i].y, 0.0))
+		stage[p] = maxi(stage[p], 0 if stuff in GROUND else (2 if stuff in ROOF else (3 if stuff in JEWELS else 1)))
+		top = maxf(top, _v[i].y)
+	for p in low.size():
+		if stage[p] == 1 and low[p] > top * 0.4:       # what rides on the ridge cannot be there before the roof
+			stage[p] = 2
+		low[p] = (stage[p] + low[p] / top * 0.99) / 4.0 if low[p] < INF else 0.0
+	return low
+
+
 func mesh() -> ArrayMesh:
 	var wild := Vector3(rng.randf(), rng.randf(), rng.randf()) * TAU
+	var turns := _turns() if staged else PackedFloat32Array()
 	for i in _v.size():
-		_uv2[i].y = (_uv2[i].y - 1.0) / maxf(_part, 1.0)
+		_uv2[i].y = turns[int(_uv2[i].y)] if staged else (_uv2[i].y - 1.0) / maxf(_part, 1.0)
 		if crook > 0.0:
 			var p := _v[i]
 			_v[i] = p + Vector3(sin(p.y * 1.7 + p.z * 0.9 + wild.x), sin(p.x * 0.8 + wild.y) * sin(p.z * 0.7 + wild.z) * 1.6 * clampf(p.y, 0.0, 1.0), sin(p.y * 1.3 + p.x * 1.1 + wild.z)) * crook

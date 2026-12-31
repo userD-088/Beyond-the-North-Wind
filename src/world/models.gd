@@ -14,6 +14,7 @@ static func building(type: String, variant := 0, far := false) -> ArrayMesh:
 	var key := "%s%d%s" % [type, variant, "far" if far else ""]
 	if not _made.has(key):
 		var k := Kit.new(hash("%s%d" % [type, variant]), far)
+		k.staged = Data.buildings.get(type, {}).has("stages")
 		if VillagePlans.PLANS.has(type):
 			VillagePlans.PLANS[type].call(k, variant)
 		elif FortPlans.PLANS.has(type):
@@ -64,6 +65,51 @@ static func rampart() -> ArrayMesh:
 		k.quad(Vector3(-1.02, 0.95, 0.90), Vector3(1.02, 0.95, 0.90), Vector3(1.02, -0.45, 2.45), Vector3(-1.02, -0.45, 2.45), Color(0.62, 0.72, 0.42), Kit.Stuff.MOSS)
 		_made["rampart"] = k.mesh()
 	return _made["rampart"]
+
+
+const STOREY := 2.4
+const STOREYS := 6
+
+## Poles, planks and ladders round a great work. Every storey is a sixth of the whole.
+static func scaffold(type: String) -> ArrayMesh:
+	var key := "scaffold " + type
+	if not _made.has(key):
+		var k := Kit.new(79)
+		var half := Vector2(Data.buildings[type].size[0], Data.buildings[type].size[1]) * Land.CELL * 0.5
+		for n in STOREYS:
+			var y := n * STOREY
+			for side in 4:
+				var long := half.x if side % 2 == 0 else half.y
+				var away := half.y if side % 2 == 0 else half.x
+				k.inside(C.turned(Vector3.ZERO, side * PI / 2), func() -> void:
+					var spans := roundi(long * 2.0 / 2.6)
+					for i in spans + 1:
+						var x := lerpf(-long, long, float(i) / spans)
+						for z: float in [away - 0.35, away + 0.75]:
+							k.beam(Vector3(x, y - (0.4 if n == 0 else 0.0), z), Vector3(x + k.rng.randf_range(-0.05, 0.05), y + STOREY + 0.5, z), 0.055, k.tint(Kit.HONEY, 0.16), 5, Kit.Stuff.BARK if i % 3 else Kit.Stuff.BIRCH)
+						k.beam(Vector3(x, y + STOREY - 0.12, away - 0.55), Vector3(x, y + STOREY - 0.12, away + 0.95), 0.045, k.tint(Kit.HONEY, 0.16), 5, Kit.Stuff.BARK)
+						if i == spans:
+							break
+						var next := lerpf(-long, long, float(i + 1) / spans)
+						k.beam(Vector3(x, y + STOREY + 0.45, away + 0.77), Vector3(next, y + STOREY + 0.45, away + 0.77), 0.04, k.tint(Kit.HONEY, 0.16), 5, Kit.Stuff.BARK)
+						for j in 3:
+							if k.rng.randf() < 0.9:
+								k.box(Vector3((x + next) * 0.5, y + STOREY - 0.04, away - 0.14 + j * 0.34), Vector3(next - x + 0.3, 0.05, 0.30), k.tint(Kit.HONEY, 0.14), Kit.Stuff.PLANK, Basis(Vector3.BACK, k.rng.randf_range(-0.012, 0.012)))
+						if (i + n) % 4 == 1:
+							k.beam(Vector3(x, y + 0.1, away + 0.80), Vector3(next, y + STOREY, away + 0.80), 0.045, k.tint(Kit.HONEY, 0.16), 5, Kit.Stuff.BARK)
+						if (i + n * 3) % 7 == 3:       # a ladder up to the next storey
+							for s: float in [-0.2, 0.2]:
+								k.beam(Vector3((x + next) * 0.5 + s, y, away + 1.25), Vector3((x + next) * 0.5 + s, y + STOREY + 0.6, away + 0.85), 0.03, Kit.HONEY, 5)
+							for r in 8:
+								var up := (r + 0.7) / 9.0
+								k.beam(Vector3((x + next) * 0.5 - 0.2, y + up * (STOREY + 0.6), away + 1.25 - 0.4 * up), Vector3((x + next) * 0.5 + 0.2, y + up * (STOREY + 0.6), away + 1.25 - 0.4 * up), 0.02, Kit.HONEY, 4))
+		_made[key] = k.mesh()
+	return _made[key]
+
+
+## How much of the scaffold stands when so much of the building does.
+static func scaffolding(built: float) -> float:
+	return minf(built + 0.18, 1.0)
 
 
 static func flame() -> ArrayMesh:

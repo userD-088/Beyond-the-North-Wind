@@ -180,6 +180,12 @@ func _raise(s: Dictionary) -> MeshInstance3D:
 		_glow(node, g[0], g[1], g[2])
 	for f: Array in Models.marks(s.type, "fire", look):
 		_burn(node, f[0], f[1], f[2], f[3], false)
+	if s.has("stage") and s.built < 1.0:
+		var poles := MeshInstance3D.new()
+		poles.name = "Scaffold"
+		poles.mesh = Models.scaffold(s.type)
+		poles.material_override = wood
+		node.add_child(poles)
 	if def.has("crops") and not def.has("trees"):
 		node.add_child(_sow(s, m, node.position.y))
 	elif def.has("trees"):
@@ -291,6 +297,10 @@ func show_frame(dt: float, live: float) -> void:
 	for s in village.sites:
 		var node: MeshInstance3D = _nodes[s.id]
 		tell(node, "built", s.built)
+		if s.has("stage") and node.has_node("Scaffold"):
+			(node.get_node("Scaffold") as MeshInstance3D).set_instance_shader_parameter("built", Models.scaffolding(s.built))
+			if s.built >= 1.0:
+				node.get_node("Scaffold").free()
 		if s.has("fire"):
 			tell(node, "hearth", s.fire)
 			_tend(node, s.fire, flicker, lamps)

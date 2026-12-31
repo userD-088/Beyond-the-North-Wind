@@ -36,6 +36,8 @@ class Soul:
 	var home := false             # on the way to bed
 	var ring := ""                # what their tool sounds like
 	var trade := ""               # where they work
+	var up := 0.0                 # metres above the ground, on a scaffold
+	var high := 0.0               # where the ladder leads
 
 class Beast:
 	var kind := ""
@@ -94,6 +96,9 @@ func move(dt: float, dark: bool) -> void:
 			s.way.clear()
 			s.left = 0.0
 			continue
+		if s.up > 0.0 and not s.way.is_empty() or s.up != s.high and s.way.is_empty():     # on the ladder
+			s.up = move_toward(s.up, s.high if s.way.is_empty() else 0.0, dt * 1.3)
+			continue
 		if not s.way.is_empty():
 			var go := PACE * dt * (1.25 if s.role == 2 else 1.0)
 			s.stride += go
@@ -119,6 +124,7 @@ func move(dt: float, dark: bool) -> void:
 func _go(s: Soul, to: Vector2, then: Crowd.Act, seconds: float, carry := H.NOTHING, tool := H.NOTHING, look := Vector2.ZERO) -> void:
 	s.inside = false
 	s.home = false
+	s.high = 0.0
 	s.way = village.land.way(village.land.walkers, s.pos, to)
 	if s.way.is_empty() or s.way[-1].distance_to(to) < 3.5:
 		s.way.append(to)
@@ -213,6 +219,13 @@ func _labour(s: Soul, job: Dictionary) -> void:
 ## Someone hammers all round a building that is going up.
 func _raise(s: Soul, site: Dictionary) -> void:
 	var a := Village.area(site)
+	if site.has("stage"):     # half of them stand on the scaffold
+		var side := rng.randi() % 4
+		var half := Vector2(a.size) * Land.CELL * 0.5 + Vector2(0.2, 0.2)
+		var on := Vector2(rng.randf_range(-0.85, 0.85) * half.x, half.y * (1.0 if side == 0 else -1.0)) if side < 2 else Vector2(half.x * (1.0 if side == 2 else -1.0), rng.randf_range(-0.85, 0.85) * half.y)
+		_go(s, Village.middle(site) + on, A.STRIKE if s.role == 0 else A.WORK, 14.0, H.SACK if s.step % 3 == 0 else H.HAMMER, H.HAMMER if s.role == 0 else H.NOTHING, -on)
+		s.high = rng.randi_range(0, int(Models.scaffolding(site.built) * Models.STOREYS)) * Models.STOREY
+		return
 	var d := Vector2.from_angle(rng.randf() * TAU)
 	_go(s, Village.middle(site) + d * (Vector2(a.size) + Vector2(0.8, 0.8)), A.STRIKE, 5.0, H.SACK if s.step % 3 == 0 else H.AXE, H.AXE, -d)
 
@@ -334,6 +347,7 @@ func draw(crowd: Crowd, land: Land) -> void:
 			y = World.DECK
 		elif not under.is_empty() and not under.has("crop"):
 			y += 0.1
+		y += s.up
 		var swing := s.family * 0.37 + s.role * 0.21
 		crowd.add("guard" if s.trade == "barracks" and s.role == 0 else ["man", "woman", "child"][s.role], Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, s.family * 7 + s.role * 3, fmod(village.time * SWINGS + swing, 1.0), 0.95 + fmod(s.family * 0.618 + s.role * 0.3, 1.0) * 0.09)
 		if s.act == A.STRIKE and s.ring != "" and floorf(village.time * SWINGS + swing - LANDS) > floorf(_drawn * SWINGS + swing - LANDS):

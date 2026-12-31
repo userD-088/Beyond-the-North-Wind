@@ -87,7 +87,7 @@ void fragment() {
 	drifts = max(drifts, rim * 0.8) * ice;
 	float crack = smoothstep(0.055, 0.0, texture(noise_tex, p * 0.0165 + fine * 0.012).g) + 0.5 * smoothstep(0.05, 0.0, texture(noise_tex, p * 0.043 + 0.2).g);
 
-	vec3 deep = linear(vec3(0.055, 0.095, 0.098));
+	vec3 deep = linear(vec3(0.105, 0.165, 0.160));
 	vec3 shallow = linear(vec3(0.24, 0.25, 0.17));
 	vec3 water = mix(shallow, deep, smoothstep(0.2, -5.0, s));
 	vec3 black_ice = mix(linear(vec3(0.17, 0.26, 0.32)), linear(vec3(0.05, 0.11, 0.17)), smoothstep(0.0, -4.0, s));
@@ -115,13 +115,13 @@ void fragment() {
 	vec4 hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 image = mix(sky, hit.rgb, hit.a) * mix(1.0, mix(0.78, 1.16, smoothstep(0.32, 0.66, n1 * 0.55 + n2 * 0.45)), 1.0 - ice);     // lanes of wind
 	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 5.0);
-	float shine = mix(mix(0.13, 1.0, fresnel), mix(0.55, 1.0, fresnel), ice) * (1.0 - drifts) * (1.0 - foam);
+	float shine = mix(mix(0.07, 1.0, fresnel), mix(0.55, 1.0, fresnel), ice) * (1.0 - drifts) * (1.0 - foam);
 
 	ALBEDO = mix(body * (1.0 - shine * 0.6), vec3(0.88, 0.92, 0.97), drifts);
 	EMISSION = image * shine;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = mix(mix(0.12, 0.16, ice), 0.95, drifts);
-	SPECULAR = mix(0.5, 0.1, drifts);
+	SPECULAR = mix(mix(0.15, 0.5, ice), 0.1, drifts);      // open water mirrors the sky above by itself, not once more through the engine
 	// through shallow water one sees the bed, stained by the peat
 	float murk = 1.0 - exp(-2.6 * smoothstep(0.0, -10.0, s) * 2.1 / max(-look.y, 0.25) - 0.35 * smoothstep(0.1, -0.6, s));
 	ALPHA = smoothstep(0.35, -0.15, s + (fine - 0.5) * 0.6 * ice) * max(max(murk, ice), max(shine, foam * 2.0));

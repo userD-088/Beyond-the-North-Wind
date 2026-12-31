@@ -72,12 +72,10 @@ static func best_law(r: Realm) -> String:
 	return best
 
 
-## What the town will harvest and catch in a year from what stands there, in portions.
+## What the town will harvest and catch in a year from what stands there or is being built, in portions.
 static func larder(v: Village) -> float:
 	var sum := 0.0
 	for s in v.sites:
-		if s.built < 1.0:
-			continue
 		match s.type:
 			"pier": sum += 48.0 * v.skill("pier")
 			"field": sum += 80.0 * s.soil * v.skill("field") * float(s.crop != "flax")
@@ -103,7 +101,7 @@ static func _beyond(v: Village) -> Dictionary:
 		return {"key": "learn", "page": "learn"}
 	if v.homes() <= v.families + 2 and v.clock() < Village.season_start(Village.AUTUMN):
 		return _wish(v, "clanhouse" if v.unlocked("clanhouse") and v.can_pay(Village.price("clanhouse")) else "house", "house_more")
-	if larder(v) < v.families * 23.0 * (1.0 - v.power("less_food")) and v.families > 6:
+	if larder(v) < v.families * 28.0 * (1.0 - v.power("less_food")) and v.families > 6:
 		if season <= Village.SUMMER and v.clock() < 480.0 and _planned_count(v, "field") <= _planned_count(v, "pier"):
 			return _wish(v, "field", "more_food")
 		return _wish(v, "pier", "more_food")

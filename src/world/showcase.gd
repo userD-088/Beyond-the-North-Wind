@@ -6,9 +6,9 @@ class_name Showcase extends RefCounted
 const PLAN := [
 	# round the fire
 	["house", 19, -14, 0], ["pier", -14, -30, 0], ["landing", 9, -30, 0], ["field", -26, 64, 0], ["store", 32, -13, 0], ["sawpit", 60, 6, 1], ["carpenter", 37, 4, 1], ["claypit", -58, -20, 0], ["bakery", 31, 17, 1],
-	["greathall", -25, 3, 3], ["thing", 1, 19, 2], ["idol", -10, 18, 3], ["well", 9, 6, 0], ["clanhouse", 18, 0, 1], ["clanhouse", 18, 13, 1], ["clanhouse", -3, -14, 0], ["house", 8, -15, 0], ["house", -15, -16, 0],
-	["temple", -25, 24, 3], ["market", 30, -3, 1], ["brewery", 26, 31, 2], ["feasthall", 12, 34, 2], ["house", -1, 33, 2], ["house", -12, 32, 2], ["house", -40, 14, 3], ["house", -40, -7, 3], ["barracks", -27, -15, 0],
-	["smithy", 38, 11, 1], ["armourer", 38, 24, 1], ["weaver", -23, 37, 2], ["tailor", -34, 34, 2], ["potter", -41, 25, 3], ["herbalist", 6, 27, 2], ["bowyer", -41, 4, 3], ["house", 35, 32, 2],
+	["greathall", -27, 3, 3], ["thing", 1, 19, 2], ["idol", -12, 19, 3], ["well", 9, 6, 0], ["clanhouse", 18, 0, 1], ["clanhouse", 18, 13, 1], ["clanhouse", -3, -14, 0], ["house", 8, -15, 0], ["house", -15, -16, 0],
+	["temple", -25, 24, 3], ["market", 30, -3, 1], ["brewery", 26, 31, 2], ["feasthall", 12, 34, 2], ["house", -1, 33, 2], ["house", -12, 32, 2], ["house", -42, 20, 3], ["house", -40, -15, 0], ["barracks", -27, -15, 0],
+	["smithy", 38, 11, 1], ["armourer", 38, 24, 1], ["weaver", -23, 37, 2], ["tailor", -34, 34, 2], ["potter", -42, 29, 3], ["herbalist", 6, 27, 2], ["bowyer", 24, 24, 2], ["house", 35, 32, 2],
 	# in front of the walls
 	["mill", 30, -30, 0], ["boatyard", 42, -30, 0], ["pier", -24, -30, 0], ["field", -12, 64, 0], ["field", 22, 64, 0], ["field", 36, 62, 0], ["garden", 9, 60, 0], ["orchard", -42, 60, 0], ["farmyard", 60, 48, 1], ["stable", 60, 34, 1],
 	["beekeeper", -66, 44, 3], ["hunter", -66, 20, 3], ["woodcutter", 62, -10, 1], ["woodcutter", 68, 20, 1], ["collier", 72, 6, 1], ["smokehouse", -34, -26, 0], ["gatherer", -60, 60, 3]]

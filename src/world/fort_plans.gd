@@ -126,49 +126,79 @@ static func clanhouse(k: Kit, v: int) -> void:
 	C.idol(k, Vector3(-3.3, 0, 4.0), 2.3, 0.2, paint, "owl")
 
 
-## The Great Hall on its stone terrace: aisles, two round towers, a porch with columns and a tower riding on the ridge.
+## The hall where all come together, forty metres long: a nave under a steep roof, aisles and dormers on both sides,
+## a cross gable with a tower where the roofs meet, round towers beside the door and a round room for the elders behind.
 static func greathall(k: Kit, _v: int) -> void:
-	C.plinth(k, 14.6, 18.6, 1.3)
-	C.plinth(k, 15.8, 19.8, 0.55)
+	C.plinth(k, 15.0, 32.6, 1.3)
+	C.plinth(k, 16.4, 34.2, 0.55)
 	k.inside(C.turned(Vector3(0, 1.3, -1.2)), func() -> void:
-		var o := {"paint": RED, "strip": 2, "medal": -1, "wide": 0.62, "base": 0.15, "head": "deer", "size": 2.3, "hang": 1.3, "over": 1.7, "back": 1.2, "comb": true, "r": 0.24, "plinth": false}
-		C.hut(k, 8.2, 14.2, 6.4, 16.8, o)
-		for s: float in [-1.0, 1.0]:       # aisles under roofs of their own
-			k.inside(C.turned(Vector3(s * 5.55, 0, -0.6)), func() -> void: C.walls(k, 2.3, 11.8, 3.1, 0.1, Kit.LOGWOOD, 0.2))
-			k.inside(C.turned(Vector3(0, 0, -0.6), s * PI / 2), func() -> void:
-				C.lean_to(k, Vector3(-6.7, 2.75, 7.9), Vector3(6.7, 2.75, 7.9), Vector3(0, 2.5, -3.6))
-				k.frieze(Vector3(-6.7, 2.62, 7.92), Vector3(6.7, 2.62, 7.92), 0.36, Z, RED, 0)
-				for i in 4:
-					C.window(k, Vector3(-4.5 + i * 3.0, 1.75, 6.92), BLUE, 0.85, 1.0)
-				for i in 4:
-					C.window(k, Vector3(-4.5 + i * 3.0, 5.85, 4.36), GOLD, 0.6, 0.62, false, false)
-				for i in 3:
-					k.inside(C.turned(Vector3(-4.0 + i * 4.0, 8.0, 3.35)), func() -> void: C.dormer(k, Vector3.ZERO, 1.6, 1.15, 2.4, RED, "antler" if i != 1 else "spear")))
-			k.inside(C.turned(Vector3(s * 5.6, -1.0, 7.3)), func() -> void: roundel(k, 1.85, 6.8, 9.2, 17.6, RED, GOLD, 1.3))
-		C.door(k, Vector3(0, 0.15, 7.36), BLUE, 2.2, 3.1, RED)
-		for x: float in [-2.6, 2.6]:
-			C.window(k, Vector3(x, 2.2, 7.36), BLUE, 0.9, 1.3)
-			C.window(k, Vector3(x * 0.62, 9.3, 7.4), BLUE, 0.7, 0.95)
-		C.disc(k, Vector3(0, 13.0, 7.45), 1.35, GOLD, 0, 0.16)
-		C.gallery(k, -3.9, 3.9, 7.2, 7.3, 1.2, 2.2, RED, BLUE, 2)
-		C.door(k, Vector3(0, 7.2, 7.36), GOLD, 1.0, 1.9, RED)
-		C.porch(k, Vector3(0, -1.3, 7.3), 4.4, 2.9, 1.45, RED, GOLD, 2, 3.5)
-		k.inside(C.turned(Vector3(0, 14.6, -1.6)), func() -> void:       # the tower on the ridge
-			C.walls(k, 2.6, 2.6, 3.6, 0.0, Kit.LOGWOOD, 0.15)
-			round_about(k, 1.47, func() -> void:
-				C.window(k, Vector3(0, 2.45, 0), BLUE, 0.7, 1.0, false)
-				k.frieze(Vector3(-1.5, 1.5, 0.05), Vector3(1.5, 1.5, 0.05), 0.4, Z, RED, 3))
-			C.skirt(k, 4.6, 4.6, 3.3, 1.6, 1.6, 5.2, Kit.SHINGLE, Kit.Stuff.SCALE)
-			C.skirt(k, 1.6, 1.6, 5.2, 0.1, 0.1, 9.8, Kit.SHINGLE, Kit.Stuff.SCALE)
-			C.finial(k, Vector3(0, 9.8, 0), "cock", 1.3, GOLD))
-		for z: float in [-5.0, 2.6]:
-			C.chimney(k, Vector3(0, 16.2, z), 1.3, RED, 0.8)
-			k.mark("smoke", Vector3(0, 18.6, z), [0.8])
-		k.mark("glow", Vector3(0, 2.6, 11.4), [16.0, 2.8]))
+		var o := {"paint": RED, "strip": 2, "medal": -1, "wide": 0.66, "base": 0.15, "head": "deer", "size": 2.6, "hang": 1.3, "over": 1.7, "back": 1.2, "comb": true, "r": 0.24, "plinth": false}
+		C.hut(k, 8.8, 28.6, 6.6, 18.0, o)
+		for s: float in [-1.0, 1.0]:       # aisles under roofs of their own, on both sides of the cross gable
+			for q: float in [-8.6, 8.6]:
+				k.inside(C.turned(Vector3(s * 5.75, 0, q)), func() -> void: C.walls(k, 2.3, 10.4, 3.1, 0.1, Kit.LOGWOOD, 0.2))
+				k.inside(C.turned(Vector3(0, 0, q), s * PI / 2), func() -> void:
+					C.lean_to(k, Vector3(-5.9, 2.75, 8.1), Vector3(5.9, 2.75, 8.1), Vector3(0, 2.6, -3.7))
+					k.frieze(Vector3(-5.9, 2.62, 8.12), Vector3(5.9, 2.62, 8.12), 0.36, Z, RED, 0)
+					for i in 3:
+						C.window(k, Vector3(-3.4 + i * 3.4, 1.75, 7.12), BLUE, 0.85, 1.0)
+						C.window(k, Vector3(-3.4 + i * 3.4, 5.95, 4.66), GOLD, 0.6, 0.62, false, false)
+						k.inside(C.turned(Vector3(-3.7 + i * 3.7, 8.2, 3.65)), func() -> void: C.dormer(k, Vector3.ZERO, 1.6, 1.15, 2.4, RED if i != 1 else BLUE, "antler" if i != 1 else "spear"))
+					for i in 2:
+						k.inside(C.turned(Vector3(-1.85 + i * 3.7, 11.6, 2.25)), func() -> void: C.dormer(k, Vector3.ZERO, 1.0, 0.7, 1.5, RED, "")))
+			k.inside(C.turned(Vector3(s * 5.9, -1.0, 14.3)), func() -> void: roundel(k, 2.0, 7.2, 9.9, 19.6, RED, GOLD, 1.3))
+		k.inside(C.turned(Vector3.ZERO, PI / 2), func() -> void:
+			C.hut(k, 5.8, 17.4, 5.6, 14.6, o.merged({"head": "crane", "size": 1.7, "wide": 0.5, "over": 1.2, "back": 1.2, "hang": 0.9}, true)))
+		for s: float in [-1.0, 1.0]:
+			k.inside(C.turned(Vector3.ZERO, s * PI / 2), func() -> void:
+				C.door(k, Vector3(0, 0.15, 8.86), BLUE, 1.5, 2.3, RED)
+				C.gallery(k, -2.6, 2.6, 5.3, 8.8, 1.0, 2.0, RED, BLUE, 2)
+				C.door(k, Vector3(0, 5.3, 8.86), GOLD, 0.9, 1.8, RED)
+				C.disc(k, Vector3(0, 10.4, 8.92), 0.95, GOLD, 1 if s > 0.0 else 3, 0.14)
+				C.steps(k, Vector3(0, -1.3, 8.9), 2.0, 1.45)
+				C.trim(k, [Vector2(3.8, 5.0), Vector2(0.0, 14.6)] as Array[Vector2], 9.9, BLUE, 0, 0.18))
+		C.door(k, Vector3(0, 0.15, 14.56), BLUE, 2.3, 3.2, RED)
+		for x: float in [-2.8, 2.8]:
+			C.window(k, Vector3(x, 2.3, 14.56), BLUE, 0.9, 1.3)
+			C.window(k, Vector3(x * 0.6, 9.9, 14.6), BLUE, 0.7, 0.95)
+		C.disc(k, Vector3(0, 13.9, 14.65), 1.45, GOLD, 0, 0.16)
+		C.gallery(k, -4.1, 4.1, 7.5, 14.5, 1.2, 2.2, RED, BLUE, 2)
+		C.door(k, Vector3(0, 7.5, 14.56), GOLD, 1.0, 1.9, RED)
+		C.porch(k, Vector3(0, -1.3, 14.5), 4.8, 3.0, 1.45, RED, GOLD, 2, 3.7)
+		k.inside(C.turned(Vector3(0, 0, -14.6)), func() -> void:       # where the elders sit
+			C.drum(k, 8, 3.3, -1.3, 5.0)
+			C.tent(k, 8, 4.6, 4.7, 9.0, Kit.SHINGLE, Kit.Stuff.SCALE, 1.1)
+			C.drum(k, 8, 1.0, 8.7, 10.2, Kit.LOGWOOD, 0.10)
+			C.tent(k, 8, 1.8, 10.0, 13.6, Kit.SHINGLE, Kit.Stuff.SCALE)
+			C.finial(k, Vector3(0, 13.6, 0), "crane", 0.9, BLUE)
+			for a: float in [PI, PI * 0.75, PI * 1.25]:
+				k.inside(C.turned(Vector3.ZERO, a), func() -> void: C.window(k, Vector3(0, 2.4, 3.12), BLUE, 0.7, 1.1)))
+		k.inside(C.turned(Vector3(0, 15.4, 0)), func() -> void:       # the tower where the roofs meet
+			C.walls(k, 3.4, 3.4, 4.6, 0.0, Kit.LOGWOOD, 0.16)
+			round_about(k, 1.87, func() -> void:
+				C.window(k, Vector3(0, 3.3, 0), BLUE, 0.8, 1.1, false)
+				k.frieze(Vector3(-1.9, 2.3, 0.05), Vector3(1.9, 2.3, 0.05), 0.46, Z, RED, 3))
+			C.skirt(k, 5.8, 5.8, 4.2, 2.1, 2.1, 6.8, Kit.SHINGLE, Kit.Stuff.SCALE)
+			C.walls(k, 2.0, 2.0, 1.5, 6.4, Kit.LOGWOOD, 0.12)
+			C.skirt(k, 3.3, 3.3, 7.7, 1.2, 1.2, 9.0, Kit.SHINGLE, Kit.Stuff.SCALE)
+			C.skirt(k, 1.2, 1.2, 9.0, 0.1, 0.1, 13.4, Kit.SHINGLE, Kit.Stuff.SCALE)
+			C.finial(k, Vector3(0, 13.4, 0), "cock", 1.6, GOLD))
+		for z: float in [-8.4, 8.4]:       # and two small ones for the light
+			k.inside(C.turned(Vector3(0, 16.6, z)), func() -> void:
+				C.walls(k, 1.5, 1.5, 2.6, 0.0, Kit.LOGWOOD, 0.12)
+				round_about(k, 0.85, func() -> void: C.window(k, Vector3(0, 1.95, 0), GOLD, 0.45, 0.6, false, false))
+				C.skirt(k, 2.8, 2.8, 2.4, 0.1, 0.1, 6.2, Kit.SHINGLE, Kit.Stuff.SCALE)
+				C.finial(k, Vector3(0, 6.2, 0), "crane", 0.9, RED))
+		for z: float in [-11.6, -4.6, 4.6, 11.6]:
+			C.chimney(k, Vector3(0, 17.5, z), 1.3, RED, 0.8)
+			k.mark("smoke", Vector3(0, 19.9, z), [0.7])
+		k.mark("glow", Vector3(0, 2.6, 18.2), [17.0, 2.8])
+		k.mark("glow", Vector3(10.4, 1.8, 0), [9.0, 1.6])
+		k.mark("glow", Vector3(-10.4, 1.8, 0), [9.0, 1.6]))
 	for s: float in [-1.0, 1.0]:
-		C.idol(k, Vector3(s * 3.4, 0, 10.6), 4.6, 0.36, RED, "god" if s > 0.0 else "owl")
-		k.mark("fire", Vector3(s * 5.6, 1.35, 10.4), [0.55, 12.0, 2.2])
-		k.lathe(Vector3(s * 5.6, 0, 10.4), [Vector2(0.10, 0), Vector2(0.08, 1.0), Vector2(0.42, 1.25), Vector2(0.36, 1.25), Vector2(0, 1.12)], Kit.IRON, Kit.Stuff.IRON, 11)
+		C.idol(k, Vector3(s * 3.7, 0, 18.4), 4.8, 0.36, RED, "god" if s > 0.0 else "owl")
+		k.mark("fire", Vector3(s * 5.9, 1.35, 18.2), [0.55, 12.0, 2.2])
+		k.lathe(Vector3(s * 5.9, 0, 18.2), [Vector2(0.10, 0), Vector2(0.08, 1.0), Vector2(0.42, 1.25), Vector2(0.36, 1.25), Vector2(0, 1.12)], Kit.IRON, Kit.Stuff.IRON, 11)
 
 
 ## The way through the palisade: two log towers, a bridge between them, birds on the roof. The passage runs along z, 4 m wide.
