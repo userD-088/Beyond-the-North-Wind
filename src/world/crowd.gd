@@ -21,7 +21,7 @@ func _init(room := {"person": 64, "rider": 16, "elk": 8, "wolf": 16}) -> void:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = mm
 		node.material_override = material
-		node.custom_aabb = AABB(Vector3(-340, -40, -340), Vector3(680, 120, 680))
+		node.custom_aabb = World.WHOLE.grow(60.0)
 		add_child(node)
 		var buffer := PackedFloat32Array()
 		buffer.resize(room[kind] * FLOATS)

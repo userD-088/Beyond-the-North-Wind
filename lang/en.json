@@ -156,6 +156,8 @@
 	"why.edge": "Too far out",
 	"why.taken": "No room, a lane must stay free all around",
 	"why.river": "Not in the water",
+	"why.shore": "This needs a bank with deep water",
+	"why.steep": "Too steep",
 	"why.far": "Stay on this side of the river",
 	"why.forest": "The forest is too dense",
 	"why.wood": "Not enough wood",

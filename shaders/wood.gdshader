@@ -2,78 +2,101 @@ shader_type spatial;
 render_mode diffuse_burley, specular_schlick_ggx;
 #include "common.gdshaderinc"
 
-// Everything made by hands. The mesh says what it is made of (UV2.x) and in which order it was put up (UV2.y).
+// Everything made by hands. The mesh says what it is made of (UV2.x, see Kit.Stuff) and in which order it was put up (UV2.y).
 instance uniform float built : hint_range(0.0, 1.0) = 1.0;
 instance uniform float hearth : hint_range(0.0, 1.0) = 1.0;
-varying flat int stuff;                 // see Kit.Stuff
+varying flat int stuff;
+varying flat float own;                 // no two houses have quite the same wood
 varying vec3 at;
 varying vec3 up;
+varying float dim;
+
+const int GLASS = 24, SNOW = 25, EMBER = 26, ICE = 27;
+// How many metres of the thing one picture shows. 1.0: the mesh already counts in pictures.
+const float METRES[24] = float[](1.7, 2.6, 2.2, 1.0, 1.0, 1.0, 1.5, 1.0, 1.0, 2.6, 2.4, 2.4, 1.5, 1.2, 0.7, 0.55, 1.3, 1.0, 1.4, 1.6, 2.8, 0.9, 1.0, 3.2);
 
 void vertex() {
 	stuff = int(UV2.x + 0.5);
+	own = hash1(MODEL_MATRIX[3].xz);
 	float since = built * 1.03 - UV2.y;
-	if (since <= 0.0 || (stuff == 2 && snow_amount < 0.02) || (stuff == 8 && (snow_amount < 0.5 || COLOR.a > snow_amount))) {
+	if (since <= 0.0 || (stuff == SNOW && snow_amount < 0.02) || (stuff == ICE && (snow_amount < 0.5 || COLOR.a > snow_amount))) {
 		VERTEX = vec3(0.0, -9.0, 0.0);
 	} else {
 		VERTEX.y += (1.0 - smoothstep(0.0, 0.05, since)) * 1.4 * step(built, 0.999);
-		if (stuff == 2) {
+		if (stuff == SNOW) {
 			VERTEX.y += COLOR.a * snow_amount;
 		}
 	}
 	at = VERTEX;
+	dim = clouded((MODEL_MATRIX * vec4(VERTEX, 1.0)).xz);
 	up = (MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz;
-}
-
-vec3 bump(vec3 n, vec3 pos, float h) {
-	vec3 dx = dFdx(pos), dy = dFdy(pos);
-	vec3 r1 = cross(dy, n), r2 = cross(n, dx);
-	float det = dot(dx, r1);
-	return normalize(abs(det) * n - sign(det) * (dFdx(h) * r1 + dFdy(h) * r2));
 }
 
 void fragment() {
 	vec3 c = linear(COLOR.rgb);
-	float near = smoothstep(75.0, 15.0, -VERTEX.z);
 	float rough = 0.85;
-	float cloud = texture(noise_tex, at.xz * 0.09 + at.y * 0.05).r;
-	if (stuff == 0 || stuff == 6) {
-		float g = texture(noise_tex, UV * vec2(0.16, 0.55)).b;
-		float g2 = texture(noise_tex, UV * vec2(0.5, 2.3) + 0.37).b;
-		c *= 0.50 + 0.52 * g + 0.34 * g2;
-		NORMAL = bump(NORMAL, VERTEX, (g * 0.010 + g2 * 0.006) * near);
-		c *= mix(0.70, 1.0, smoothstep(0.0, 1.1, at.y + cloud * 0.5));
-		rough = 0.72;
-	} else if (stuff == 1) {
+	float cloud = texture(noise_tex, at.xz * 0.09 + at.y * 0.05 + own).r;
+	vec3 lie = normalize(up);
+	if (stuff < GLASS) {
+		vec3 where = vec3(UV / METRES[stuff], float(stuff));
+		vec4 t = texture(made_tex, where);
+		vec3 s = texture(made_shape, where).rgb;
+		float dyed = clamp(t.a * 1.25 - 0.25, 0.0, 1.0);
+		vec3 bare = vec3(1.0);
+		if ((stuff >= 6 && stuff <= 8) || stuff == 22) {       // under the paint is wood, and carvings wear bare on their ridges
+			dyed = smoothstep(0.08, 0.60, dyed);
+			bare = linear(mix(vec3(0.72, 0.57, 0.41), vec3(0.62, 0.52, 0.43), own));
+		}
+		c = t.rgb * 3.0 * mix(bare, c, dyed);
+		rough = s.b;
+		vec2 dent = s.rg * 2.0 - 1.0;
+		vec3 n = bent(NORMAL, VERTEX, UV, dent);
+		lie = normalize(mat3(INV_VIEW_MATRIX) * n);
+		NORMAL = n;
+		c *= mix(0.80, 1.18, cloud) * mix(0.86, 1.10, own);
+		if (stuff == 0 || stuff == 1 || stuff == 2 || stuff == 11 || stuff == 20) {      // rain runs down the walls
+			c *= mix(0.74, 1.06, texture(noise_tex, vec2((at.x + at.z) * 0.55, at.y * 0.05)).r);
+		}
+		float foot = smoothstep(-0.1, 1.0, at.y + cloud * 0.5);
+		c *= mix(vec3(0.52, 0.54, 0.46), vec3(1.0), foot);
+		if (stuff == 3 || stuff == 4 || stuff == 9 || stuff == 10 || stuff == 12 || stuff == 0) {
+			float moss = smoothstep(0.56, 0.80, texture(noise_tex, at.xz * 0.19 + own * 3.0).r + (lie.y - 0.6) * 0.25) * smoothstep(-0.1, 0.5, lie.y);
+			c = mix(c, linear(vec3(0.27, 0.31, 0.12)) * (0.45 + t.g * 1.7), moss * 0.62);
+			rough = mix(rough, 0.95, moss);
+		}
+		if (stuff == 13) {
+			METALLIC = 0.75 * dyed;
+		}
+		AO = COLOR.a;
+	} else if (stuff == GLASS) {
 		float flicker = 0.92 + 0.08 * sin(world_time * 7.0 + at.x * 5.0) * sin(world_time * 4.3 + at.z * 3.0);
-		EMISSION = linear(vec3(1.0, 0.66, 0.27)) * 3.4 * lamp_amount * hearth * flicker;
-		c = mix(c, vec3(0.02), 0.3);
-		rough = 0.25;
-	} else if (stuff == 2) {
-		c = mix(vec3(0.80, 0.86, 0.95), vec3(0.94, 0.96, 0.99), cloud);
-		rough = 0.95;
-	} else if (stuff == 3) {
-		c *= 0.65 + 0.6 * texture(noise_tex, (at.xy + at.z) * 0.35).r;
-		rough = 0.95;
-	} else if (stuff == 4) {
-		c *= 0.8 + 0.35 * texture(noise_tex, UV * 0.8).b;
-		rough = 1.0;
-	} else if (stuff == 5) {
-		float glow = texture(noise_tex, at.xz * 0.9 + vec2(0.0, world_time * 0.05)).r;
-		EMISSION = linear(vec3(1.0, 0.36, 0.08)) * (1.5 + 5.0 * glow) * hearth;
-		c *= 0.1;
-	} else if (stuff == 7) {
-		METALLIC = 0.6;
-		rough = 0.45;
-	} else if (stuff == 8) {
+		float middle = 0.7 + 0.5 * texture(noise_tex, UV * 0.35).r;
+		EMISSION = linear(vec3(1.0, 0.62, 0.25)) * 3.2 * lamp_amount * hearth * flicker * middle;
+		vec2 lead = abs(fract(vec2(UV.x + UV.y, UV.x - UV.y) * 6.5) - 0.5);      // small panes set in lead
+		float bar = smoothstep(0.40, 0.46, max(lead.x, lead.y));
+		EMISSION *= 1.0 - 0.75 * bar;
+		c = mix(mix(c * 0.10, vec3(0.035, 0.045, 0.055), 0.6 + 0.4 * hash1(floor(vec2(UV.x + UV.y, UV.x - UV.y) * 6.5))), vec3(0.03), bar);
+		rough = mix(0.10, 0.5, bar);
+	} else if (stuff == SNOW) {
+		vec3 s = texture(ground_shape, vec3(at.xz * 0.45 + at.y * 0.2, 12.0)).rgb;
+		c = mix(linear(vec3(0.90, 0.93, 0.98)), linear(vec3(0.97, 0.98, 1.0)), cloud);
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(s.r * 2.0 - 1.0, 0.0, s.g * 2.0 - 1.0) * 0.6);
+		SSS_STRENGTH = 0.0;
+		rough = 0.9;
+	} else if (stuff == EMBER) {
+		float glow = texture(noise_tex, vec2(at.x + at.z, at.y + at.z * 0.7) * 1.1 + vec2(0.0, world_time * 0.04)).r;
+		EMISSION = mix(linear(vec3(0.80, 0.10, 0.02)) * 0.5, linear(vec3(1.0, 0.48, 0.12)) * 5.0, smoothstep(0.42, 0.85, glow)) * hearth;
+		c = vec3(0.02);
+	} else {
 		c = vec3(0.75, 0.88, 0.97);
 		rough = 0.08;
 	}
-	if (stuff != 1 && stuff != 2 && stuff != 5 && stuff != 8) {
-		float cover = smoothstep(0.35, 0.75, normalize(up).y + (cloud - 0.5) * 0.4) * smoothstep(0.05, 0.6, snow_amount);
-		c = mix(c, vec3(0.86, 0.90, 0.97), cover);
-		rough = mix(rough, 0.95, cover);
+	if (stuff < GLASS) {
+		float cover = smoothstep(0.38, 0.72, lie.y + (cloud - 0.5) * 0.5) * smoothstep(0.05, 0.6, snow_amount);
+		c = mix(c, linear(vec3(0.93, 0.95, 0.99)), cover);
+		rough = mix(rough, 0.92, cover);
 	}
-	ALBEDO = c;
+	ALBEDO = c * dim;
 	ROUGHNESS = rough;
-	SPECULAR = 0.3;
+	SPECULAR = stuff == GLASS || stuff == ICE ? 0.7 : 0.3;
 }

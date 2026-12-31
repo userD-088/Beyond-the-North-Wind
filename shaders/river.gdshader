@@ -7,10 +7,13 @@ uniform sampler2D elk : filter_linear, repeat_disable;
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform int steps = 26;
+uniform vec4 map;                                              // north-west corner, 1 / size
 varying vec3 world;
+varying float flow;                                            // 1 in the river, next to nothing in the lake
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+	flow = UV2.x;
 }
 
 float scene_z(vec2 uv, mat4 inv) {
@@ -49,20 +52,23 @@ vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv) {
 void fragment() {
 	vec2 p = world.xz;
 	float s = UV.y;                         // metres from the bank, negative on the water
-	vec2 along = vec2(UV.x - world_time * 0.9, s);
+	vec2 along = flow < 0.3 ? p + world_time * vec2(0.10, 0.05) : vec2(UV.x - world_time * 0.9 * flow, s);
 	float n1 = texture(noise_tex, along * vec2(0.022, 0.05)).r;
 	float n2 = texture(noise_tex, along * vec2(0.05, 0.11) + vec2(world_time * 0.011, 0.37)).r;
-	float n3 = texture(noise_tex, (along + vec2(world_time * 0.5, 0.0)) * vec2(0.13, 0.24)).r;
-	vec2 ripple = vec2(n2 - n3, n1 - n2) * 0.10 + vec2(n3 - 0.5, n2 - 0.5) * 0.05;
+	float n3 = texture(noise_tex, (along + vec2(world_time * 0.5 * flow, 0.0)) * vec2(0.13, 0.24)).r;
+	float n4 = texture(noise_tex, along * vec2(0.41, 0.62) + vec2(world_time * 0.06, world_time * 0.021)).r;
+	float n5 = texture(noise_tex, along * vec2(0.62, 0.45) - vec2(world_time * 0.035, world_time * 0.05)).r;
+	float calm = mix(0.55, 1.0, smoothstep(0.35, 0.65, n1)) * mix(0.35, 1.0, flow);
+	vec2 ripple = (vec2(n2 - n3, n1 - n2) * 0.06 + (vec2(n4, n5) - 0.5) * 0.10 * smoothstep(120.0, 25.0, -VERTEX.z)) * calm;
 
 	float fine = texture(noise_tex, p * 0.13).r;
 	float wide = texture(noise_tex, p * 0.021 + 0.4).r;
 	// ice grows in from the banks; when it breaks up it drifts away in floes
-	vec2 drift = vec2(UV.x - thaw_amount * thaw_amount * 26.0, s + sin(UV.x * 0.05) * thaw_amount);
+	vec2 drift = vec2(UV.x - thaw_amount * thaw_amount * 26.0 * flow, s + sin(UV.x * 0.05) * thaw_amount);
 	float plate = texture(noise_tex, drift * 0.0165).g + (fine - 0.5) * 0.10;
 	float ice = step(0.001, ice_amount) * smoothstep(0.0, 0.05, ice_amount * 1.3 - clamp(-s / 13.0, 0.0, 1.0) * 0.8 - (fine + wide) * 0.2);
 	ice *= smoothstep(-0.02, 0.02, plate - thaw_amount * 1.05 + 0.03 * step(thaw_amount, 0.001));
-	float chopped = texture(holes, p / 240.0 + 0.5).r;
+	float chopped = texture(holes, (p - map.xy) * map.zw).r;
 	float hole = smoothstep(0.46, 0.5, chopped + (fine - 0.5) * 0.45);
 	float rim = smoothstep(0.30, 0.46, chopped + (fine - 0.5) * 0.45) * (1.0 - hole);
 	ice *= 1.0 - hole;
@@ -72,8 +78,8 @@ void fragment() {
 	drifts = max(drifts, rim * 0.8) * ice;
 	float crack = smoothstep(0.055, 0.0, texture(noise_tex, p * 0.0165 + fine * 0.012).g) + 0.5 * smoothstep(0.05, 0.0, texture(noise_tex, p * 0.043 + 0.2).g);
 
-	vec3 deep = linear(vec3(0.07, 0.16, 0.19));
-	vec3 shallow = linear(vec3(0.27, 0.31, 0.24));
+	vec3 deep = linear(vec3(0.055, 0.095, 0.098));
+	vec3 shallow = linear(vec3(0.24, 0.25, 0.17));
 	vec3 water = mix(shallow, deep, smoothstep(0.2, -5.0, s));
 	vec3 black_ice = mix(linear(vec3(0.17, 0.26, 0.32)), linear(vec3(0.05, 0.11, 0.17)), smoothstep(0.0, -4.0, s));
 	black_ice = mix(black_ice, linear(vec3(0.55, 0.68, 0.78)), clamp(crack, 0.0, 1.0) * 0.35);
@@ -95,12 +101,14 @@ void fragment() {
 	vec4 hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 image = mix(sky, hit.rgb, hit.a);
 	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 5.0);
-	float shine = mix(mix(0.34, 1.0, fresnel), mix(0.62, 1.0, fresnel), ice) * (1.0 - drifts) * (1.0 - foam);
+	float shine = mix(mix(0.13, 1.0, fresnel), mix(0.55, 1.0, fresnel), ice) * (1.0 - drifts) * (1.0 - foam);
 
 	ALBEDO = mix(body * (1.0 - shine * 0.6), vec3(0.88, 0.92, 0.97), drifts);
 	EMISSION = image * shine;
 	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
 	ROUGHNESS = mix(mix(0.12, 0.16, ice), 0.95, drifts);
 	SPECULAR = mix(0.5, 0.1, drifts);
-	ALPHA = smoothstep(0.35, -0.15, s + (fine - 0.5) * 0.6 * ice);
+	// through shallow water one sees the bed, stained by the peat
+	float murk = 1.0 - exp(-2.6 * smoothstep(0.0, -10.0, s) * 2.1 / max(-look.y, 0.25) - 0.35 * smoothstep(0.1, -0.6, s));
+	ALPHA = smoothstep(0.35, -0.15, s + (fine - 0.5) * 0.6 * ice) * max(max(murk, ice), max(shine, foam * 2.0));
 }

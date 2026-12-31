@@ -280,7 +280,7 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 				for c in _planned_fence(at):
 					laid += int(village.build("fence", c))
 				Sound.ui("build" if laid else "no")
-			elif village.build(type, _cell_for(at), _rot()):
+			elif village.build.callv([type] + _place_for(at)):
 				Sound.ui("build")
 				if not more:
 					drop_tool()
@@ -368,7 +368,7 @@ func _site_at(mouse: Vector2) -> Dictionary:
 		near = from.distance_to(Vector3(Village.FIRE.x, y, Village.FIRE.y))
 	for s in village.sites:
 		var a := Village.area(s)
-		var low := Vector2(a.position) * Land.CELL - Vector2(Land.HALF, Land.HALF)
+		var low := Vector2(a.position) * Land.CELL + Land.CORNER
 		var room := AABB(Vector3(low.x, village.land.ground(Village.middle(s)).y - 0.5, low.y), Vector3(a.size.x * Land.CELL, HEIGHTS.get(s.type, 5.5), a.size.y * Land.CELL)).grow(-0.3)
 		var hit: Variant = room.intersects_ray(from, ray)
 		if hit != null and from.distance_to(hit) < near:
@@ -377,14 +377,11 @@ func _site_at(mouse: Vector2) -> Dictionary:
 	return best
 
 
-func _rot() -> int:
-	return 0 if Data.buildings[type].get("shore", false) else rot
-
-
-func _cell_for(at: Vector2) -> Vector2i:
-	var size := Village.size_of(type, _rot())
-	var c := Land.cell(at - Vector2(size - Vector2i.ONE) * Land.CELL * 0.5)
-	return village.shore_cell(type, c.x) if Data.buildings[type].get("shore", false) else c
+## Where the building would stand: [cell, rot]. Those at the water find their bank and their side themselves.
+func _place_for(at: Vector2) -> Array:
+	if Data.buildings[type].get("shore", false):
+		return village.shore_place(type, at)
+	return [Land.cell(at - Vector2(Village.size_of(type, rot) - Vector2i.ONE) * Land.CELL * 0.5), rot]
 
 
 ## All cells from a to b, each sharing an edge with the next, so that nobody slips through a fence diagonally.
@@ -478,13 +475,16 @@ func _show_hand(mouse: Vector2) -> void:
 
 
 func _show_ghost(at: Vector2) -> void:
-	var c := _cell_for(at)
-	var why := village.why_not(type, c, _rot())
-	var s := {"type": type, "cell": c, "rot": _rot()}
+	var place := _place_for(at)
+	var why := village.why_not(type, place[0], place[1])
+	if not Land.inside(place[0]):
+		why = "why.shore"
+		place = [Land.cell(at), 0]
+	var s := {"type": type, "cell": place[0], "rot": place[1]}
 	var m := Village.middle(s)
 	_tint.albedo_color = Color(0.45, 1.0, 0.45, 0.30) if why == "" else Color(1.0, 0.25, 0.15, 0.45)
 	_ghost.position = Vector3(m.x, World.DECK if Data.buildings[type].get("shore", false) else village.land.ground(m).y, m.y)
-	_ghost.rotation.y = -_rot() * PI / 2
+	_ghost.rotation.y = -s.rot * PI / 2
 	_outline(s, Look.GREEN if why == "" else Look.ALARM)
 	var text := tr(why) if why != "" else tr("turn_hint")
 	if Data.buildings[type].has("forest"):

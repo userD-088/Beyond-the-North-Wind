@@ -11,13 +11,16 @@ static func village(from_seed := 5) -> Village:
 	for p: Array in PLAN:
 		var size := Village.size_of(p[0], p[3])
 		var c := Land.cell(Village.FIRE + Vector2(p[1], p[2])) - size / 2
+		var rot: int = p[3]
 		if Data.buildings[p[0]].get("shore", false):
-			c = v.shore_cell(p[0], c.x)
+			var place := v.shore_place(p[0], Vector2(p[1], v.land.river_z(p[1]) + v.land.river_half(p[1])))
+			c = place[0]
+			rot = place[1]
 		for y in range(c.y - 1, c.y + size.y + 1):      # a lawn round every house
 			for x in range(c.x - 1, c.x + size.x + 1):
 				v.land.trees[y * Land.N + x] = Land.Plant.NONE
-		if not v.build(p[0], c, p[3]):
-			push_error("showcase: no room for %s: %s" % [p[0], v.why_not(p[0], c, p[3])])
+		if not v.build(p[0], c, rot):
+			push_error("showcase: no room for %s: %s" % [p[0], v.why_not(p[0], c, rot)])
 	for s in v.sites:
 		s.built = 1.0
 		if s.type == "house":

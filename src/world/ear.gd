@@ -29,9 +29,9 @@ func _process(dt: float) -> void:
 	if eye == null:
 		return
 	var at := eye.global_position
-	var high := smoothstep(12.0, 95.0, at.y)
+	var high := smoothstep(12.0, 95.0, at.y - land.height(at.x, at.z))
 	var night := smoothstep(0.1, 0.6, light.stars)
-	var river := absf(at.z - land.river_z(at.x)) + at.y
+	var river := maxf(land.shore(at.x, at.z), 0.0) + 13.0 + at.y - land.height(at.x, at.z)
 	var loud := {
 		"wind": 0.22 + 0.35 * high + 0.35 * light.snow * (1.0 - 0.5 * night) + 0.12 * light.autumn,
 		"river": (1.0 - light.ice * (1.0 - light.thaw)) / (1.0 + pow(river / 38.0, 2.0)),

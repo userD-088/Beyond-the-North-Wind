@@ -11,13 +11,19 @@ func _ready() -> void:
 			opts[a.get_slice("=", 0)] = a.get_slice("=", 1)
 	var what := OS.get_cmdline_user_args()[0]
 	get_window().size = Vector2i(int(opts.get("w", "1600")), int(opts.get("h", "900")))
+	if not opts.has("fine"):
+		preload("res://tests/soft.gd").unpack()
+		get_viewport().anisotropic_filtering_level = Viewport.ANISOTROPY_2X
 	await call(what)
 	get_tree().quit()
 
 
 func snap(suffix := "", frames := 4) -> void:
 	for i in frames:
+		var t := Time.get_ticks_msec()
 		await get_tree().process_frame
+		if opts.has("slow"):
+			print("    frame ", i, ": ", Time.get_ticks_msec() - t, " ms, at ", Time.get_ticks_msec())
 	await RenderingServer.frame_post_draw
 	var path: String = opts.get("out", "/tmp/shot.png")
 	path = path.get_basename() + suffix + ".png"
@@ -30,8 +36,6 @@ func put(mesh: Mesh, shader: String, at: Vector3, turn := 0.0) -> MeshInstance3D
 	m.mesh = mesh
 	var mat := ShaderMaterial.new()
 	mat.shader = load("res://shaders/%s.gdshader" % shader)
-	if shader == "plant":
-		mat.set_shader_parameter("sheet", load("res://assets/leaves.png"))
 	m.material_override = mat
 	m.position = at
 	m.rotation.y = turn
@@ -75,15 +79,16 @@ func gallery() -> void:
 	for i in list.size():
 		var at := Vector3((i % per - (per - 1) * 0.5) * gap, 0, -int(i / float(per)) * gap)
 		if list[i].begins_with("tree"):
-			put(Models.tree(int(list[i].substr(4, 1)), list[i].ends_with("f")), "plant", at)
-		elif list[i] in ["grass", "reed", "rye", "fireweed", "stone", "stump"]:
-			put(Models.small(list[i]), "plant", at)
+			var m := put(Plants.tree(int(list[i].substr(4, 1)), list[i].ends_with("f")), "plant", at)
+			print(list[i], " tris ", m.mesh.surface_get_array_index_len(0) / 3)
+		elif list[i] in ["rye", "hazel", "juniper"]:
+			put(Plants.small(list[i]), "plant", at)
 		elif list[i] == "palisade":
 			for j in 5:
 				put(Models.palisade(), "wood", at + Vector3(j * 2.0 - 4.0, 0, 0))
 		else:
 			var name: String = list[i].rstrip("0123456789")
-			var m := put(Models.building(name, int(list[i].trim_prefix(name))), "wood", at)
+			var m := put(Models.building(name, int(list[i].trim_prefix(name)), opts.has("far")), "wood", at)
 			m.set_instance_shader_parameter("built", float(opts.get("built", "1")))
 			if i < 1 or opts.has("count"):
 				print(list[i], " tris ", m.mesh.surface_get_array_index_len(0) / 3)
@@ -111,8 +116,21 @@ func valley() -> void:
 	add_child(light)
 	_houses(land)
 	light.show_minute(float(opts.get("minute", "9.8")))
-	add_child(eye())
-	await snap("", int(opts.get("frames", "10")))
+	# several pictures in one go: views=x:z:dist:pitch:turn:minute;...
+	var i := 0
+	for view: String in opts.get("views", "").split(";"):
+		if view != "":
+			var part := view.split(":")
+			for k in part.size():
+				opts[["x", "z", "dist", "pitch", "turn", "minute"][k]] = part[k]
+		light.show_minute(float(opts.get("minute", "9.8")))
+		var cam := eye(land)
+		add_child(cam)
+		cam.make_current()
+		await snap("" if view == "" else "_%d" % i, int(opts.get("frames", "2")))
+		print("  ", view, " after ", Time.get_ticks_msec() - t, " ms")
+		cam.queue_free()
+		i += 1
 
 
 func _houses(land: Land) -> void:
@@ -124,15 +142,17 @@ func _houses(land: Land) -> void:
 		put(Models.palisade(), "wood", land.ground(p))
 
 
-func eye() -> Camera3D:
+func eye(land: Land) -> Camera3D:
 	var cam := Camera3D.new()
 	cam.fov = float(opts.get("fov", "34"))
-	cam.far = 900.0
+	cam.far = 1500.0
 	var pitch := deg_to_rad(float(opts.get("pitch", "36")))
 	var turn := deg_to_rad(float(opts.get("turn", "0")))
-	var look := Vector3(float(opts.get("x", "0")), float(opts.get("up", "1.5")), float(opts.get("z", "0")))
+	var look := land.ground(Vector2(float(opts.get("x", "0")), float(opts.get("z", "0")))) + Vector3(0, float(opts.get("up", "1.5")), 0)
 	cam.position = look + Vector3(sin(turn) * cos(pitch), sin(pitch), cos(turn) * cos(pitch)) * float(opts.get("dist", "75"))
+	cam.position.y = maxf(cam.position.y, land.height(cam.position.x, cam.position.z) + 2.0)
 	cam.look_at_from_position(cam.position, look)
+	RenderingServer.global_shader_parameter_set("eye_spot", look)
 	return cam
 
 
@@ -165,7 +185,7 @@ func village() -> void:
 	var w := World.new(v)
 	add_child(w)
 	if not opts.has("look"):
-		add_child(eye())
+		add_child(eye(v.land))
 	for i in int(opts.get("lead", "300")):       # let the people find their work
 		if v.over == "":
 			v.tick(0.05)
@@ -217,10 +237,10 @@ func icons() -> void:
 			second = crowd
 		var box := m.mesh.get_aabb()
 		if name == "field":
-			var crop := put(Models.small("rye"), "plant", Vector3.ZERO)
+			var crop := put(Plants.small("rye"), "plant", Vector3.ZERO)
 			crop.visible = false
 			for i in 12 * 10:
-				var t := put(Models.small("rye"), "plant", Vector3(-5.0 + (i % 12) * 0.9, 0, -4.0 + (i / 12) * 0.9), i * 1.3)
+				var t := put(Plants.small("rye"), "plant", Vector3(-5.0 + (i % 12) * 0.9, 0, -4.0 + (i / 12) * 0.9), i * 1.3)
 				t.reparent(m)
 		elif name in ["pier", "landing"]:
 			box = AABB(Vector3(-2.4, -1.4, -4.6), Vector3(5.4, 5.0, 9.2))

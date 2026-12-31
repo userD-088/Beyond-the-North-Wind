@@ -156,6 +156,8 @@
 	"why.edge": "Zu weit draußen",
 	"why.taken": "Kein Platz, ringsum bleibt eine Gasse frei",
 	"why.river": "Nicht im Wasser",
+	"why.shore": "Dafür braucht es ein Ufer mit tiefem Wasser",
+	"why.steep": "Zu steil",
 	"why.far": "Auf dieser Seite des Flusses bleiben",
 	"why.forest": "Zu dichter Wald",
 	"why.wood": "Nicht genug Holz",

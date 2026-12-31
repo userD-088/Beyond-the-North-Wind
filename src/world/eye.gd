@@ -3,7 +3,8 @@ class_name Eye extends Node3D
 
 const NEAREST := 15.0
 const FARTHEST := 150.0
-const REACH := Vector2(100, 88)
+const FROM := Vector2(-Land.HALF + 16.0, -52.0)        # the ground it may look at
+const TO := Vector2(Land.HALF - 16.0, Land.CORNER.y + Land.SIDE - 16.0)
 
 var land: Land
 var camera := Camera3D.new()
@@ -23,7 +24,7 @@ func _init(over: Land) -> void:
 	land = over
 	camera.fov = 36.0
 	camera.near = 0.5
-	camera.far = 900.0
+	camera.far = 1500.0
 	add_child(camera)
 	camera.make_current()
 	place()
@@ -39,7 +40,7 @@ func place() -> void:
 
 
 func go(to: Vector2, distance := 0.0) -> void:
-	spot = to.clamp(-REACH, REACH)
+	spot = to.clamp(FROM, TO)
 	if distance > 0.0:
 		far = distance
 
@@ -67,7 +68,7 @@ func _process(dt: float) -> void:
 
 ## Moves over the ground as seen from the camera: x to the right, y towards the viewer.
 func slide(by: Vector2) -> void:
-	spot = (spot + by.rotated(_turn)).clamp(-REACH, REACH)
+	spot = (spot + by.rotated(_turn)).clamp(FROM, TO)
 
 
 ## steps > 0 comes closer, towards what lies under the mouse.
@@ -76,7 +77,7 @@ func zoom(steps: float, mouse: Vector2) -> void:
 	far = clampf(far * pow(0.88, steps), NEAREST, FARTHEST)
 	if steps > 0.0:
 		var under := ground_at(mouse)
-		spot = (under + (spot - under) * (far / before)).clamp(-REACH, REACH)
+		spot = (under + (spot - under) * (far / before)).clamp(FROM, TO)
 
 
 func _aim() -> void:
@@ -87,6 +88,7 @@ func _aim() -> void:
 	at.y = maxf(at.y, land.height(at.x, at.z) + 2.5)
 	camera.transform = Transform3D(Basis.looking_at(look - at), at)
 	RenderingServer.global_shader_parameter_set("eye_reach", at.distance_to(look))
+	RenderingServer.global_shader_parameter_set("eye_spot", look)
 
 
 func _exit_tree() -> void:
@@ -103,5 +105,5 @@ func ground_at(mouse: Vector2) -> Vector2:
 	var hit := Vector3.ZERO
 	for i in 4:
 		hit = from + ray * ((y - from.y) / ray.y)
-		y = land.ground(Vector2(hit.x, hit.z).clamp(Vector2(-200, -200), Vector2(200, 200))).y
+		y = land.ground(Vector2(hit.x, hit.z).clamp(Land.CORNER, Land.CORNER + Vector2.ONE * (Land.SIDE - 0.1))).y
 	return Vector2(hit.x, hit.z)

@@ -22,7 +22,7 @@ func _init(on: Land) -> void:
 	material_override = ShaderMaterial.new()
 	material_override.shader = preload("res://shaders/mark.gdshader")
 	cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	custom_aabb = AABB(Vector3(-130, -20, -130), Vector3(260, 60, 260))
+	custom_aabb = World.WHOLE
 
 
 func begin() -> void:

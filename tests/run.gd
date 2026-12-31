@@ -32,36 +32,42 @@ func check(ok: bool, what: String) -> void:
 		failed += 1
 
 
-## First free spot for a building, spiralling out from a point.
-func spot(v: Village, type: String, from := Vector2(0, 8), rot := 0) -> Vector2i:
+## First free spot for a building, spiralling out from a point: [cell, rot], or nothing.
+func spot(v: Village, type: String, from := Vector2(0, 8), rot := 0) -> Array:
 	var start := Land.cell(from)
+	if Data.buildings[type].get("shore", false):
+		for i in 60:
+			var x := from.x + (i + 1) / 2 * 3.0 * (1 if i % 2 else -1)
+			var place := v.shore_place(type, Vector2(x, v.land.river_z(x) + v.land.river_half(x)))
+			if v.why_not(type, place[0], place[1]) == "":
+				return place
+		return []
 	for r in range(0, 50):
 		for y in range(-r, r + 1):
 			for x in range(-r, r + 1):
 				if maxi(absi(x), absi(y)) != r:
 					continue
 				var c := start + Vector2i(x, y)
-				if Data.buildings[type].get("shore", false):
-					c = v.shore_cell(type, c.x)
 				var why := v.why_not(type, c, rot)
 				if why == "":
-					return c
+					return [c, rot]
 				if why in ["why.wood", "why.season", "why.raid"]:
-					return Vector2i(-1, -1)
-	return Vector2i(-1, -1)
+					return []
+	return []
 
 
 func put(v: Village, type: String, from := Vector2(0, 8)) -> bool:
 	if Data.buildings[type].has("forest"):   # cutters and hunters want trees around them
 		var most := 0
-		for y in range(-8, 13, 2):
-			for x in range(-18, 19, 2):
+		for y in range(-8, 27, 3):
+			for x in range(-33, 34, 3):
 				var c := Land.cell(Village.FIRE) + Vector2i(x, y)
 				var trees := v.land.trees_near(c, Data.buildings[type].forest).size() if v.why_not(type, c, 0) == "" else 0
 				if trees > most:
 					most = trees
 					from = Land.centre(c)
-	return v.build(type, spot(v, type, from))
+	var place := spot(v, type, from)
+	return not place.is_empty() and v.build(type, place[0], place[1])
 
 
 func run(v: Village, seconds: float) -> void:
@@ -133,20 +139,31 @@ func files_test() -> void:
 
 func land_test() -> void:
 	for s in 20:
-		var land := Land.new(s)
+		var v := Village.new(s)
+		var land := v.land
 		var t := 0
 		for i in land.trees:
 			t += int(i != 0)
-		var from := Vector2(116, land.river_z(116))
+		var edge := Land.HALF - 5.0
+		var from := Vector2(edge, land.river_z(edge))
 		var open := land.way(land.riders, from, Village.FIRE + Vector2(0, 3))
 		var free := 0
-		for y in range(50, 80):
-			for x in range(40, 80):
-				free += int(land.forest(Vector2i(x, y)) < 0.4 and not land.is_river(Vector2i(x, y)))
+		var middle := Land.cell(Village.FIRE)
+		for y in range(-15, 15):
+			for x in range(-20, 20):
+				free += int(land.forest(middle + Vector2i(x, y)) < 0.4 and not land.is_river(middle + Vector2i(x, y)))
 		if s < 3:
 			print("   seed %d: %d trees, %d free cells, way %d points, cost %.0f" % [s, t, free, open.size(), land.cost(land.riders, open)])
 		if open.is_empty() or open[-1].distance_to(Village.FIRE) > 5.0:
 			check(false, "seed %d: riders find the village over the ice" % s)
+		if free < 700:
+			check(false, "seed %d: there is room for a village (%d cells)" % [s, free])
+		var banks := {}
+		for at: Vector2 in [Vector2(0, land.river_z(0) + 13), land.lake + Vector2(0, 40), land.lake - Vector2(0, 40), land.lake + Vector2(40, 0), land.lake - Vector2(40, 0)]:
+			var place := v.shore_place("pier", at)
+			banks[place[1] if v.why_not("pier", place[0], place[1]) in ["", "why.forest"] else -1] = true
+		if banks.size() < 4 or banks.has(-1):
+			check(false, "seed %d: piers fit on every side of the lake %s" % [s, banks.keys()])
 
 
 ## Plays the plan from page 26 by a fixed list, the way a careful player would.
@@ -332,9 +349,10 @@ func draw(v: Village) -> void:
 	var path := {}
 	for p in v.battle.forecast():
 		path[Land.cell(p)] = true
-	for y in range(34, 76):
+	var middle := Land.cell(Village.FIRE)
+	for y in range(middle.y - 33, middle.y + 9):
 		var row := ""
-		for x in range(28, 92):
+		for x in range(middle.x - 32, middle.x + 32):
 			var c := Vector2i(x, y)
 			var glyph := "." if not v.land.is_river(c) else "~"
 			if path.has(c):

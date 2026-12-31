@@ -14,10 +14,12 @@ var _sleds: Array[MeshInstance3D] = []
 var _path := Curve2D.new()
 var _time := 0.0
 var _smoke := MultiMeshInstance3D.new()
+var _fire := ShaderMaterial.new()
 
 
 func _ready() -> void:
 	wood.shader = preload("res://shaders/wood.gdshader")
+	_fire.shader = preload("res://shaders/flame.gdshader")
 	var bank := func(x: float) -> float: return land.river_z(x) - land.river_half(x)
 	var hall := Vector2(-20, bank.call(-20.0) - 17.0)
 	# a clearing for the hall and a free view
@@ -40,15 +42,18 @@ func _ready() -> void:
 	for b: Array in [["hall", hall, 0.0, 0], ["tower", hall + Vector2(15, 5), 0.0, 0], ["house", hall + Vector2(27, 3), -0.12, 1], ["house", hall + Vector2(38, -3), 0.1, 0], ["house", hall + Vector2(48, 3), -0.2, 2], ["store", hall + Vector2(-17, 4), 0.2, 0], ["woodcutter", hall + Vector2(33, 12), 0.0, 0]]:
 		var m := _stand(Models.building(b[0], b[3]), b[1], b[2])
 		m.set_instance_shader_parameter("hearth", 1.0)
-		if b[0] == "house":
-			_lamp(m, Vector3(0, 1.7, 4.4), 9.0, 2.2)
-			smokes.append(m.transform * (Models.SMOKE.house as Vector3))
-		elif b[0] == "hall":
-			for x: float in [-4.5, 0.0, 4.5]:
-				_lamp(m, Vector3(x, 2.4, 10.0), 13.0, 3.2)
-			smokes.append(m.transform * Vector3(0, 17.5, 2))
-		elif b[0] == "tower":
-			_lamp(m, Vector3(2.15, Models.TOWER_TOP + 2.0, 2.15), 18.0, 3.5)
+		for g: Array in Models.marks(b[0], "glow", b[3]):
+			_lamp(m, g[0], g[1], g[2] * 1.4)
+		for f: Array in Models.marks(b[0], "fire", b[3]):
+			_lamp(m, f[0] + Vector3(0, 0.5, 0), f[2], f[3])
+			var flame := MeshInstance3D.new()
+			flame.mesh = Models.flame()
+			flame.material_override = _fire
+			flame.position = f[0]
+			flame.scale = Vector3.ONE * (f[1] as float)
+			m.add_child(flame)
+		for s: Array in Models.marks(b[0], "smoke", b[3]):
+			smokes.append(m.transform * (s[0] as Vector3))
 	for x in range(-12, 34):
 		var p := Vector2(hall.x + 14 + x * 2.0, bank.call(hall.x + 14 + x * 2.0) - 3.2)
 		if x not in [-1, 0, 1, 2]:
@@ -66,7 +71,7 @@ func _ready() -> void:
 	for i in int(_path.get_baked_length() / GAP):
 		_sleds.append(_stand(Models.building("sled"), Vector2.ZERO, 0.0))
 	camera.fov = 42.0
-	camera.far = 900.0
+	camera.far = 1500.0
 	add_child(camera)
 	camera.make_current()
 	_process(0.0)
@@ -104,7 +109,7 @@ func _make_smoke(spots: Array[Vector3]) -> void:
 	_smoke.multimesh = mm
 	_smoke.material_override = ShaderMaterial.new()
 	_smoke.material_override.shader = preload("res://shaders/smoke.gdshader")
-	_smoke.custom_aabb = AABB(Vector3(-130, -5, -130), Vector3(260, 80, 260))
+	_smoke.custom_aabb = World.WHOLE
 	add_child(_smoke)
 
 
@@ -114,6 +119,7 @@ func _process(dt: float) -> void:
 	var from := Vector2(38, land.river_z(38) + land.river_half(38) + 5.0)
 	var at := Vector3(from.x, 7.4, from.y) + sway
 	camera.transform = Transform3D(Basis.looking_at(Vector3(-13, 12.6, land.river_z(-13) - 13.0) - at), at)
+	RenderingServer.global_shader_parameter_set("eye_spot", at + Vector3(-22, 0, -22))
 	var whole := _path.get_baked_length()
 	crowd.begin()
 	for i in _sleds.size():

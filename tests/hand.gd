@@ -116,12 +116,12 @@ func begin(v: Village) -> void:
 	await frames(5)
 
 
-## Somewhere near the fire where the building in hand may stand.
+## Somewhere near the fire where the building in hand may stand, clear of the panels.
 func free_place() -> Vector2:
 	for r in range(4, 40):
 		for i in 24:
 			var p := Village.FIRE + Vector2.from_angle(i * TAU / 24.0) * r
-			if play.village.why_not(play.type, play._cell_for(p), play._rot()) == "":
+			if Rect2(450, 200, 1000, 600).has_point(on_screen(p)) and play.village.why_not.callv([play.type] + play._place_for(play.eye.ground_at(on_screen(p)))) == "":
 				return p
 	return Vector2.INF
 

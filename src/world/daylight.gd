@@ -25,6 +25,7 @@ const MOON := Vector2(236.0, 38.0)
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
 var moon := DirectionalLight3D.new()
+var dome := DirectionalLight3D.new()     # the light of the whole sky, from above
 var fog := ShaderMaterial.new()
 var minute := 0.0
 var lamps := 0.0
@@ -67,8 +68,8 @@ func _init() -> void:
 	env.ssao_intensity = 2.2
 	env.fog_enabled = true
 	env.fog_mode = Environment.FOG_MODE_DEPTH
-	env.fog_depth_begin = 60.0
-	env.fog_depth_end = 520.0
+	env.fog_depth_begin = 90.0
+	env.fog_depth_end = 900.0
 	env.fog_depth_curve = 0.9
 	env.fog_light_energy = 0.7
 	env.fog_sky_affect = 0.0
@@ -86,13 +87,16 @@ func _init() -> void:
 		light.shadow_blur = 1.3
 		light.light_angular_distance = 0.6
 		add_child(light)
+	dome.rotation = Vector3(-PI / 2, 0, 0)
+	dome.light_specular = 0.0
+	add_child(dome)
 	moon.light_color = Color(0.70, 0.79, 1.0)
 	moon.rotation = _turn(MOON.x, MOON.y)
 	# morning mist lies on the river
 	fog.shader = preload("res://shaders/mist.gdshader")
 	var bank := FogVolume.new()
 	bank.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
-	bank.size = Vector3(420, 9, 74)
+	bank.size = Vector3(900, 9, 74)
 	bank.position = Vector3(0, 3.4, -34)
 	bank.material = fog
 	add_child(bank)
@@ -185,7 +189,9 @@ func show_minute(m: float) -> void:
 	moon.light_energy = mix[2]
 	moon.visible = not sun.visible and moon.light_energy > 0.01
 	env.ambient_light_color = mix[3]
-	env.ambient_light_energy = mix[4]
+	env.ambient_light_energy = mix[4] * 0.62
+	dome.light_color = (mix[5] as Color).lerp(mix[6], 0.55).lerp(Color.WHITE, 0.15)
+	dome.light_energy = mix[4] * 0.42
 	env.fog_light_color = mix[8]
 	env.fog_density = clampf(mix[9] * 260.0, 0.0, 0.95)
 	var g := func(key: String, value: Variant) -> void: RenderingServer.global_shader_parameter_set(key, value)
@@ -197,6 +203,7 @@ func show_minute(m: float) -> void:
 	g.call("sun_glow", rgb.call(mix[7]) * smoothstep(-8.0, 3.0, elevation))
 	g.call("sun_dir", towards(azimuth, elevation))
 	g.call("moon_dir", towards(MOON.x, MOON.y))
+	g.call("cloud_shade", 0.34 * smoothstep(4.0, 22.0, elevation))
 	lamps = mix[11]
 	stars = mix[12]
 	g.call("lamp_amount", mix[11])

@@ -11,8 +11,10 @@ signal ended(won: bool)
 
 enum { SPRING, SUMMER, AUTUMN, WINTER }
 
-const VERSION := 1
+const VERSION := 2
 const FIRE := Vector2(1, 7)     # the fire the five families brought with them
+const SHORE_FAULTS := 3         # cells of a pier that may lie wrong
+const STEEPEST := 2.6           # metres a plot may rise from one corner to the other
 const SAVED := ["time", "cozy", "stock", "families", "loyalty", "sites", "next_id", "hearth", "want", "appetite",
 	"warmth", "done", "tally", "called", "iron_left", "swap", "raid_at", "raid_from", "chop", "chopping", "over"]
 
@@ -172,7 +174,7 @@ static func area(site: Dictionary) -> Rect2i:
 
 static func middle(site: Dictionary) -> Vector2:
 	var a := area(site)
-	return (Vector2(a.position) + Vector2(a.size) * 0.5) * Land.CELL - Vector2(Land.HALF, Land.HALF)
+	return (Vector2(a.position) + Vector2(a.size) * 0.5) * Land.CELL + Land.CORNER
 
 
 ## The doorstep: rot 0 faces south, then turning clockwise.
@@ -214,16 +216,38 @@ func count(type: String) -> int:
 	return sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + int(s.type == type and s.built >= 1.0), 0)
 
 
-## Piers reach from the bank into the river: finds the top-left cell for a given column.
-func shore_cell(type: String, x: int) -> Vector2i:
-	var size := size_of(type, 0)
-	var bank := 0
-	for cx in range(x, x + size.x):
-		var y := Land.cell(Vector2(0, land.river_z(Land.centre(Vector2i(clampi(cx, 0, Land.N - 1), 0)).x))).y
-		while y < Land.N - 1 and land.is_river(Vector2i(clampi(cx, 0, Land.N - 1), y)):
-			y += 1
-		bank = maxi(bank, y)
-	return Vector2i(x, bank - size.y + 1)
+## Piers and landings stand with their front on the bank and the rest in deep water, whichever way the water lies.
+## Counts what is wrong with one place: 0 is perfect.
+func _shore_faults(place: Rect2i, rot: int) -> int:
+	var faults := 0
+	for t in _cells(place):
+		if not Land.inside(t):
+			return 99
+		var front := t.y == place.end.y - 1 if rot == 0 else (t.x == place.position.x if rot == 1 else (t.y == place.position.y if rot == 2 else t.x == place.end.x - 1))
+		var wet := land.is_river(t)
+		faults += (3 if wet else int(land.is_brook(Land.centre(t)))) if front else int(not wet)
+	return faults
+
+
+## The best place on a bank near a point: [cell, rot]. The cell is out of the map if there is no bank.
+func shore_place(type: String, at: Vector2) -> Array:
+	var best := [Vector2i(-9, -9), 0]
+	var least := INF
+	var here := Land.cell(at)
+	for rot in 4:
+		var size := size_of(type, rot)
+		for y in range(-7, 8):
+			for x in range(-7, 8):
+				var front := here + Vector2i(x, y)      # the middle of the doorstep row
+				if Vector2(x, y).length() * 0.7 >= least or land.is_river(front) or not Land.inside(front):
+					continue
+				var c := front - (Vector2i(size.x / 2, size.y - 1) if rot == 0 else (Vector2i(0, size.y / 2) if rot == 1 else (Vector2i(size.x / 2, 0) if rot == 2 else Vector2i(size.x - 1, size.y / 2))))
+				var faults := _shore_faults(Rect2i(c, size), rot)
+				var score := Vector2(x, y).length() * 0.7 + faults * 1.5
+				if faults <= SHORE_FAULTS and score < least:
+					least = score
+					best = [c, rot]
+	return best
 
 
 ## Empty if type can stand here, otherwise the key of the reason why not.
@@ -244,14 +268,18 @@ func why_not(type: String, c: Vector2i, rot: int) -> String:
 			return "why.edge"
 		if _used.has(t) or land.fences.has(t):
 			return "why.taken"
-		if land.is_river(t):
-			if not def.get("shore", false):
-				return "why.river"
-		elif Land.centre(t).y < land.river_z(Land.centre(t).x):
+		if Land.centre(t).y < land.river_z(Land.centre(t).x) and not land.is_river(t):
 			return "why.far"
+		if (land.is_river(t) or land.is_brook(Land.centre(t))) and not def.get("shore", false):
+			return "why.river"
 		if land.tree(t) != Land.Plant.NONE:
 			wooded += 1
-	if type != "fence" and wooded > 3:
+	if def.get("shore", false):
+		if _shore_faults(place, rot) > SHORE_FAULTS:
+			return "why.shore"
+	elif land.rise(place) > STEEPEST:
+		return "why.steep"
+	if type != "fence" and wooded > 3 + place.get_area() / 9:
 		return "why.forest"
 	if stock.wood < int(def.cost):
 		return "why.wood"
@@ -267,6 +295,8 @@ func build(type: String, c: Vector2i, rot := 0) -> bool:
 		if land.tree(t) != Land.Plant.NONE:
 			land.fell(t)
 			tree_felled.emit(t)
+	if type not in ["fence", "field"] and not Data.buildings[type].get("shore", false):
+		land.level(a)
 	if type == "fence":
 		land.set_fence(c, int(Data.units.fence_blows))
 		tally.fence = tally.get("fence", 0) + 1
@@ -782,7 +812,7 @@ func _on_raid_over(driven_off: bool) -> void:
 # --- saving ------------------------------------------------------------------
 
 func save() -> Dictionary:
-	var d := {"version": VERSION, "seed": land.rng_seed, "fences": land.fences, "holes": land.holes, "frozen": land.frozen,
+	var d := {"version": VERSION, "seed": land.rng_seed, "fences": land.fences, "holes": land.holes, "frozen": land.frozen, "cuts": land.cuts,
 		"trees": Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD)), "battle": battle.save()}
 	for key: String in SAVED:
 		d[key] = get(key)
@@ -794,6 +824,8 @@ static func restore(d: Dictionary) -> Village:
 	for key: String in SAVED:
 		v.set(key, d[key])
 	v.land.trees = Marshalls.base64_to_raw(d.trees).decompress(Land.N * Land.N, FileAccess.COMPRESSION_ZSTD)
+	for cut: Array in d.cuts:
+		v.land.level(cut[0], cut[1])
 	v.land.fences.assign(d.fences)
 	v.land.holes.assign(d.holes)
 	for s in v.sites:

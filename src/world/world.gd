@@ -3,6 +3,8 @@ class_name World extends Node3D
 
 const DECK := 0.55               # height of piers above the water line
 const FADE := 9.0                # seconds a fallen fighter stays in sight
+const FULL := 95.0               # metres up to which buildings show every carving
+const WHOLE := AABB(Vector3(Land.CORNER.x, -10, Land.CORNER.y), Vector3(Land.SIDE, 90, Land.SIDE))
 
 var village: Village
 var scenery: Scenery
@@ -54,7 +56,7 @@ func _init(v: Village) -> void:
 	_smoke.multimesh.mesh = puff
 	_smoke.material_override = ShaderMaterial.new()
 	_smoke.material_override.shader = preload("res://shaders/smoke.gdshader")
-	_smoke.custom_aabb = AABB(Vector3(-130, -5, -130), Vector3(260, 60, 260))
+	_smoke.custom_aabb = WHOLE
 	add_child(_smoke)
 	_ship = _building("ship", 0, Vector2.ZERO, 0.0)
 	_ship.visible = false
@@ -81,19 +83,39 @@ func _on_change(_what: Variant = null) -> void:
 # --- building things up ------------------------------------------------------
 
 func _building(type: String, variant: int, at: Vector2, turn: float) -> MeshInstance3D:
-	var m := MeshInstance3D.new()
-	m.mesh = Models.building(type, variant)
-	m.material_override = wood
+	var m := stand(type, variant, wood)
 	m.position = village.land.ground(at)
 	m.rotation.y = turn
 	add_child(m)
 	return m
 
 
+## A building with a simpler twin that takes its place in the distance.
+static func stand(type: String, variant: int, material: Material) -> MeshInstance3D:
+	var m := MeshInstance3D.new()
+	m.mesh = Models.building(type, variant)
+	m.material_override = material
+	m.visibility_range_end = FULL
+	m.visibility_range_end_margin = 4.0
+	var twin := MeshInstance3D.new()
+	twin.name = "Twin"
+	twin.mesh = Models.building(type, variant, true)
+	twin.material_override = material
+	twin.visibility_range_begin = FULL
+	twin.visibility_range_begin_margin = 4.0
+	m.add_child(twin)
+	return m
+
+
+static func tell(building: MeshInstance3D, key: String, value: float) -> void:
+	building.set_instance_shader_parameter(key, value)
+	(building.get_node("Twin") as MeshInstance3D).set_instance_shader_parameter(key, value)
+
+
 ## Puts a flame and its light on something.
 func _burn(on: Node3D, at: Vector3, size: float, reach: float, energy: float, shadow: bool) -> void:
 	var f := MeshInstance3D.new()
-	f.name = "Flame"
+	f.name = "Flame%d" % on.get_child_count()
 	f.mesh = Models.flame()
 	f.material_override = _fire
 	f.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -105,7 +127,6 @@ func _burn(on: Node3D, at: Vector3, size: float, reach: float, energy: float, sh
 
 func _glow(on: Node3D, at: Vector3, reach: float, energy: float, shadow := false) -> void:
 	var l := OmniLight3D.new()
-	l.name = "Glow"
 	l.light_color = Color(1.0, 0.56, 0.24)
 	l.omni_range = reach
 	l.omni_attenuation = 1.3
@@ -136,30 +157,26 @@ func _refresh() -> void:
 	scenery.show_holes()
 
 
-func _raise(s: Dictionary) -> Node3D:
+func _raise(s: Dictionary) -> MeshInstance3D:
 	var m := Village.middle(s)
-	var node := _building(s.type, s.id % Models.HOUSES if s.type == "house" else 0, m, -s.rot * PI / 2)
+	var look := Models.variant(s.type, s.id)
+	var node := _building(s.type, look, m, -s.rot * PI / 2)
 	var def: Dictionary = Data.buildings[s.type]
 	if def.get("shore", false):
 		node.position.y = DECK
 	else:
-		var a := Village.area(s)
-		var sum := 0.0
-		for corner: Vector2i in [a.position, a.end - Vector2i.ONE, Vector2i(a.position.x, a.end.y - 1), Vector2i(a.end.x - 1, a.position.y)]:
-			var p := Land.centre(corner)
-			sum += village.land.height(p.x, p.y) * 0.25
-		node.position.y = sum
+		scenery.reshape(Village.area(s))
+	for g: Array in Models.marks(s.type, "glow", look):
+		_glow(node, g[0], g[1], g[2])
+	for f: Array in Models.marks(s.type, "fire", look):
+		_burn(node, f[0], f[1], f[2], f[3], false)
 	match s.type:
-		"house": _glow(node, Vector3(0.0, 1.7, 4.2), 8.5, 1.7)
-		"bakery": _glow(node, Vector3(1.55, 1.2, 3.5), 6.0, 1.6)
-		"smithy": _glow(node, Vector3(-1.9, 1.7, 0.2), 8.0, 2.4)
-		"tower": _burn(node, Vector3(2.15, Models.TOWER_TOP + 1.45, 2.15), 0.95, 22.0, 4.0, false)
 		"field":
 			var crop := MultiMeshInstance3D.new()
 			crop.name = "Crop"
 			crop.multimesh = MultiMesh.new()
 			crop.multimesh.transform_format = MultiMesh.TRANSFORM_3D
-			crop.multimesh.mesh = Models.small("rye")
+			crop.multimesh.mesh = Plants.small("rye")
 			crop.multimesh.instance_count = 21 * 17
 			for i in 21 * 17:
 				var p := Vector2(-5.3 + (i / 17) * 0.53, -4.3 + (i % 17) * 0.54) + Vector2(folk.rng.randf_range(-0.14, 0.14), folk.rng.randf_range(-0.14, 0.14))
@@ -212,8 +229,9 @@ func _set_smoke() -> void:
 	const PUFFS := 9
 	var spots: Array = [[village.land.ground(Village.FIRE) + Vector3(0, 1.5, 0), 0.55]] if village.hearth > 0.0 else []
 	for s in village.sites:
-		if Models.SMOKE.has(s.type) and s.built >= 1.0 and (s.get("fire", 0.0) > 0.0 or s.type != "house" and s.staffed):
-			spots.append([_nodes[s.id].transform * (Models.SMOKE[s.type] as Vector3), 0.42 if s.type == "house" else 0.6])
+		if s.built >= 1.0 and (s.get("fire", 0.0) > 0.0 or s.type != "house" and s.staffed):
+			for m: Array in Models.marks(s.type, "smoke", Models.variant(s.type, s.id)):
+				spots.append([_nodes[s.id].transform * (m[0] as Vector3), m[1]])
 	var mm := _smoke.multimesh
 	mm.instance_count = spots.size() * PUFFS
 	for i in mm.instance_count:
@@ -233,15 +251,15 @@ func show_frame(dt: float, live: float) -> void:
 	_tend(_hearth, village.hearth, flicker, 1.0)
 	ear.burning = village.hearth
 	for s in village.sites:
-		var node: Node3D = _nodes[s.id]
-		node.set_instance_shader_parameter("built", s.built)
+		var node: MeshInstance3D = _nodes[s.id]
+		tell(node, "built", s.built)
 		match s.type:
 			"house":
-				node.set_instance_shader_parameter("hearth", s.fire)
+				tell(node, "hearth", s.fire)
 				_tend(node, s.fire, flicker, lamps)
 			"bakery", "smithy":
 				var busy := 1.0 if s.staffed and s.built >= 1.0 and s.note == "" else (0.0 if wolves else 0.12)
-				node.set_instance_shader_parameter("hearth", busy)
+				tell(node, "hearth", busy)
 				_tend(node, busy, flicker, 0.35 + 0.65 * lamps)
 			"tower":
 				_tend(node, 1.0 if s.built >= 1.0 and village.under_arms() and village.done.has("alarm") else 0.0, flicker, 1.0)
@@ -261,13 +279,13 @@ func show_frame(dt: float, live: float) -> void:
 
 
 func _tend(node: Node3D, fire: float, flicker: float, share: float) -> void:
-	var glow: OmniLight3D = node.get_node("Glow")
-	glow.light_energy = glow.get_meta("energy") * fire * flicker * share
-	glow.visible = glow.light_energy > 0.03
-	if node.has_node("Flame"):
-		var flame: MeshInstance3D = node.get_node("Flame")
-		flame.visible = fire > 0.02
-		flame.set_instance_shader_parameter("hearth", fire)
+	for part in node.get_children():
+		if part is OmniLight3D:
+			part.light_energy = part.get_meta("energy") * fire * flicker * share
+			part.visible = part.light_energy > 0.03
+		elif part.name.begins_with("Flame"):
+			part.visible = fire > 0.02
+			part.set_instance_shader_parameter("hearth", fire)
 
 
 func _show_crop(s: Dictionary, crop: MultiMeshInstance3D) -> void:
@@ -291,16 +309,16 @@ func _sail(_live: float) -> void:
 	var stop := Vector2(6.0, land.river_z(6.0))
 	for s in village.sites:
 		if s.type == "landing":
-			stop = Village.middle(s) + Vector2(0.0, -8.6)
+			stop = Village.middle(s) + Vector2(0.0, -8.6).rotated(s.rot * PI / 2)
 	var x := stop.x
 	var near := 1.0
 	if t < sails:
 		var k := 1.0 - t / sails
-		x += 170.0 * k * (2.0 * k if k < 0.5 else 1.0) * (1.0 if k >= 0.5 else 1.0)
+		x += (Land.HALF + 20.0 - stop.x) * k * (2.0 * k if k < 0.5 else 1.0)
 		near = smoothstep(0.35, 0.0, k)
 	elif t > sails + stays:
 		var k := (t - sails - stays) / sails
-		x -= 190.0 * k * k
+		x -= (Land.HALF + 20.0 + stop.x) * k * k
 		near = smoothstep(0.35, 0.0, k)
 	var p := Vector2(x, lerpf(land.river_z(x) - 2.0, stop.y, near))
 	var ahead := Vector2(-1.0, land.river_z(x - 1.0) - land.river_z(x)).normalized()
@@ -424,7 +442,7 @@ func _on_tree(c: Vector2i) -> void:
 	if t.is_empty():
 		return
 	var m := MeshInstance3D.new()
-	m.mesh = Models.tree(t.kind)
+	m.mesh = Plants.tree(t.look)
 	m.material_override = scenery.plants
 	var pivot := Node3D.new()
 	pivot.position = t.where.origin

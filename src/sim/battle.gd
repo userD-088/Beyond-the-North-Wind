@@ -9,6 +9,8 @@ signal fence_struck(c: Vector2i, broken: bool)
 signal over(driven_off: bool)
 signal rallied
 
+const NEAR := 128.0      # metres from the village where the riders slow down and their patience starts to run out
+
 enum Order { FREE, MOVE, ATTACK, HOLD, RETREAT, FLEE }
 
 class Fighter extends RefCounted:
@@ -239,7 +241,7 @@ func tick(dt: float) -> void:
 	if fighters.is_empty():
 		return
 	clock += dt
-	if phase != "":
+	if phase != "" and _up.rider.any(func(f: Fighter) -> bool: return absf(f.pos.x) < NEAR):
 		raging += dt
 	_command_riders()
 	for f in fighters:
@@ -514,6 +516,8 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	var pace: float = _unit(f).speed
 	if f.kind == "rider" and land.is_river(here):
 		pace = _unit(f).speed_ice
+	if f.kind == "rider" and absf(f.pos.x) > NEAR:
+		pace *= 2.2
 	pace *= haste * (1.0 - 0.2 * f.tired) / (1.0 + (1.6 if f.kind == "rider" else 0.3) * land.forest(here))
 	if land.fences.has(here):
 		pace *= 0.4   # own people climb over

@@ -47,6 +47,26 @@ noise_tex={
 "type": "sampler2D",
 "value": "res://assets/noise.png"
 }
+made_tex={
+"type": "sampler2DArray",
+"value": "res://assets/photo/made.webp"
+}
+made_shape={
+"type": "sampler2DArray",
+"value": "res://assets/photo/made_shape.jpg"
+}
+ground_tex={
+"type": "sampler2DArray",
+"value": "res://assets/photo/ground.webp"
+}
+ground_shape={
+"type": "sampler2DArray",
+"value": "res://assets/photo/ground_shape.jpg"
+}
+plants_tex={
+"type": "sampler2D",
+"value": "res://assets/photo/plants.webp"
+}
 world_time={
 "type": "float",
 "value": 0.0
@@ -54,6 +74,10 @@ world_time={
 eye_reach={
 "type": "float",
 "value": 0.0
+}
+eye_spot={
+"type": "vec3",
+"value": Vector3(0, 0, 0)
 }
 snow_amount={
 "type": "float",
@@ -102,4 +126,8 @@ sky_high={
 sky_low={
 "type": "vec3",
 "value": Vector3(0.8, 0.7, 0.6)
+}
+cloud_shade={
+"type": "float",
+"value": 0.0
 }

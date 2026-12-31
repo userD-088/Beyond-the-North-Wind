@@ -25,7 +25,7 @@ var _report := ""
 
 func _ready() -> void:
 	_camera.fov = 40.0
-	_camera.far = 900.0
+	_camera.far = 1500.0
 	add_child(_camera)
 	_camera.make_current()
 	var layer := CanvasLayer.new()
@@ -68,9 +68,8 @@ func _exit_tree() -> void:
 # --- the town ----------------------------------------------------------------
 
 func _build() -> void:
-	_land.clearing = 176.0
-	for i in Land.N * Land.N:
-		if _land.trees[i] != Land.Plant.NONE and i % 23 != 0:
+	for i in Land.N * Land.N:      # the town stands in a clearing, with a tree here and there
+		if _land.trees[i] != Land.Plant.NONE and i % 23 != 0 and Land.centre(Vector2i(i % Land.N, i / Land.N)).distance_to(Vector2(0, 40)) < 178.0:
 			_land.trees[i] = Land.Plant.NONE
 	var wood := ShaderMaterial.new()
 	wood.shader = preload("res://shaders/wood.gdshader")
@@ -80,12 +79,12 @@ func _build() -> void:
 	_crowd = Crowd.new({"person": FIGURES, "rider": FIGURES / 2})
 	add_child(_crowd)
 	var spots: Array[Vector2] = []
-	for y in range(-13, 14):
-		for x in range(-14, 15):
+	for y in range(-13, 16):
+		for x in range(-15, 16):
 			var p := Vector2(x * 12.2 + (3.0 if y % 2 else 0.0), y * 13.4 + sin(x * 0.7) * 2.0)
-			if _land.shore(p.x, p.y) > 9.0:
+			if _land.shore(p.x, p.y) > 9.0 and _land.rise(Rect2i(Land.cell(p) - Vector2i(2, 2), Vector2i(4, 4))) < Village.STEEPEST:
 				spots.append(p)
-	spots.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.length_squared() < b.length_squared())
+	spots.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(Vector2(0, 20)) < b.distance_squared_to(Vector2(0, 20)))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
 	var smokes := MultiMesh.new()
@@ -94,10 +93,8 @@ func _build() -> void:
 	smokes.mesh = QuadMesh.new()
 	smokes.instance_count = HOUSES * 5
 	for i in HOUSES:
-		var kind: String = "house" if i % 9 else ["bakery", "smithy", "store", "tower", "hunter"][(i / 9) % 5]
-		var m := MeshInstance3D.new()
-		m.mesh = Models.building(kind, i % Models.HOUSES if kind == "house" else 0)
-		m.material_override = wood
+		var kind: String = "house" if i % 7 else ["bakery", "smithy", "store", "tower", "hunter", "weaver", "potter", "brewery", "clanhouse"][(i / 7) % 9]
+		var m := World.stand(kind, Models.variant(kind, i), wood)
 		m.position = _land.ground(spots[i])
 		m.rotation.y = (rng.randi() % 4) * PI / 2 + rng.randf_range(-0.1, 0.1)
 		add_child(m)
@@ -111,8 +108,9 @@ func _build() -> void:
 			l.distance_fade_length = 40.0
 			l.position = Vector3(0, 1.7, 4.2)
 			m.add_child(l)
+		var chimney: Vector3 = Models.marks("house", "smoke", i % Models.HOUSES)[0][0]
 		for k in 5:
-			smokes.set_instance_transform(i * 5 + k, Transform3D(Basis.IDENTITY, m.transform * (Models.SMOKE.house as Vector3)))
+			smokes.set_instance_transform(i * 5 + k, Transform3D(Basis.IDENTITY, m.transform * chimney))
 			smokes.set_instance_custom_data(i * 5 + k, Color(k / 5.0 + i * 0.137, 7.0, 1.9, 0.42 if kind == "house" else 0.0))
 	var smoke := MultiMeshInstance3D.new()
 	smoke.multimesh = smokes
@@ -149,6 +147,7 @@ func _process(dt: float) -> void:
 		_fight(_time)
 		var x := lerpf(-120.0, 60.0, u)
 		_camera.look_at_from_position(Vector3(x, 15.0 + 12.0 * sin(u * PI), _land.river_z(x) + 27.0), Vector3(x + 44.0, 0, _land.river_z(x + 44.0) - 2.0))
+	RenderingServer.global_shader_parameter_set("eye_spot", _camera.position - _camera.basis.z * 40.0)
 	_crowd.finish()
 	if _time >= seconds:
 		_scene += 1
