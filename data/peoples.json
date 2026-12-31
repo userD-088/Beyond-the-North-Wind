@@ -1,9 +1,10 @@
 {
-	"avars":       {"age": 1, "until": 1, "start": -25, "band": {"rider": 1.0}, "way": "ice", "asks": "dues", "sells": {"horse": 2, "hide": 10, "wool": 10}, "likes": ["fur", "bread", "rye"], "map": [0.4, 0.8]},
-	"khazars":     {"age": 2, "start": -20, "band": {"bowrider": 0.6, "rider": 0.4}, "way": "land", "asks": "furs", "sells": {"horse": 4, "wool": 15, "silver": 6}, "likes": ["fur", "honey", "jewel"], "map": [0.7, 0.82]},
-	"varangians":  {"age": 2, "start": -5, "band": {"raider": 1.0}, "way": "ship", "asks": "silver", "sells": {"amber": 6, "steel": 6, "iron": 10, "sword": 2}, "likes": ["honey", "candle", "linen"], "map": [0.12, 0.2]},
-	"finns":       {"age": 1, "start": 10, "sells": {"fur": 8, "ore": 16, "salt": 4}, "likes": ["linen", "rye", "tools"], "map": [0.33, 0.1]},
-	"greeks":      {"age": 1, "start": 10, "sells": {"iron": 12, "silver": 8, "pottery": 6}, "likes": ["fur", "honey", "candle"], "map": [0.36, 0.95]},
-	"franks":      {"age": 2, "start": 5, "sells": {"tools": 5, "salt": 12, "silver": 6, "sword": 2}, "likes": ["fur", "honey", "amber"], "map": [0.05, 0.62]},
-	"bulgars":     {"age": 2, "start": 5, "sells": {"silver": 14, "horse": 2, "salt": 8}, "likes": ["fur", "honey", "coat"], "map": [0.94, 0.46]}
+	"avars":       {"age": 1, "until": 1, "start": -25, "band": {"rider": 1.0}, "way": "ice", "asks": "dues", "sells": {"horse": 2, "hide": 10, "wool": 10}, "likes": ["fur", "bread", "rye"], "map": [0.4, 0.8], "comes": {"minute": 11.3, "by_age": {"1": [0, 1]}}},
+	"khazars":     {"age": 2, "start": -20, "band": {"bowrider": 0.6, "rider": 0.4}, "way": "land", "asks": "furs", "sells": {"horse": 4, "wool": 15, "silver": 6}, "likes": ["fur", "honey", "jewel"], "map": [0.7, 0.82], "comes": {"minute": 10.9, "by_age": {"2": [1, 1], "3": [2, 2]}}, "later": {"sabre": 2, "carpet": 2}},
+	"varangians":  {"age": 2, "start": -5, "band": {"raider": 1.0}, "way": "ship", "asks": "silver", "sells": {"amber": 6, "steel": 6, "iron": 10, "sword": 2}, "likes": ["honey", "candle", "linen"], "map": [0.12, 0.2], "comes": {"minute": 6.8, "by_age": {"2": [2, 2]}}, "later": {"herring": 25, "axe": 6}},
+	"finns":       {"age": 1, "start": 10, "sells": {"fur": 8, "ore": 16, "salt": 4}, "likes": ["linen", "rye", "tools"], "map": [0.33, 0.1], "later": {"ermine": 2}},
+	"greeks":      {"age": 1, "start": 10, "sells": {"iron": 12, "silver": 8, "pottery": 6}, "likes": ["fur", "honey", "candle"], "map": [0.36, 0.95], "later": {"wine": 8, "oil": 6, "silk": 2, "pepper": 2}},
+	"franks":      {"age": 2, "start": 5, "sells": {"tools": 5, "salt": 12, "silver": 6, "sword": 2}, "likes": ["fur", "honey", "amber"], "map": [0.05, 0.62], "comes": {"minute": 5.6, "by_age": {"3": [2, 3]}}, "later": {"lead": 8, "wine": 5}, "band": {"footman": 0.72, "knight": 0.28}, "way": "land", "asks": "tithe", "siege": true},
+	"bulgars":     {"age": 2, "start": 5, "sells": {"silver": 14, "horse": 2, "salt": 8}, "likes": ["fur", "honey", "coat"], "map": [0.94, 0.46], "later": {"pepper": 3, "silk": 2, "carpet": 2}},
+	"pechenegs":   {"age": 3, "start": -25, "band": {"bowrider": 0.75, "rider": 0.25}, "way": "land", "asks": "stores", "sells": {"horse": 8, "wool": 15, "hide": 12, "carpet": 2}, "likes": ["finecloth", "honey", "whitebread", "falcon"], "map": [0.585, 0.865], "comes": {"minute": 10.6, "by_age": {"3": [1, 2]}}}
 }

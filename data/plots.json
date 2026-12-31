@@ -11,8 +11,14 @@
 	"north":        {"map": [0.62, 0.12], "ground": "north", "days": 3, "gifts": {"hunter": 1.5, "field": -0.8, "garden": -0.6}},
 	"crossing":     {"map": [0.46, 0.68], "ground": "river", "days": 2, "gifts": {"trade": 0.8, "field": -0.3, "woodcutter": -0.2}},
 	"west":         {"map": [0.2, 0.66], "ground": "hills", "days": 3, "gifts": {"bogpit": 0.4, "goldsmith": 0.4, "smithy": 0.25}},
-	"black_earth":  {"map": [0.58, 0.74], "ground": "steppe", "days": 3, "gifts": {"field": 0.7, "garden": 0.4, "stable": 0.5}},
-	"stream":       {"map": [0.5, 0.84], "ground": "steppe", "days": 3, "gifts": {"pier": 0.8, "trade": 0.3, "bowyer": 0.5}},
+	"black_earth":  {"map": [0.58, 0.74], "ground": "steppe", "days": 3, "gifts": {"field": 0.7, "garden": 0.4, "stable": 0.5}, "age": 3},
+	"stream":       {"map": [0.5, 0.84], "ground": "steppe", "days": 3, "gifts": {"pier": 0.8, "trade": 0.3, "bowyer": 0.5, "sturgeon": 0.8}, "age": 3},
 	"amber":        {"map": [0.2, 0.34], "ground": "coast", "days": 3, "gifts": {"pier": 0.6, "trade": 0.3, "field": -0.3}},
-	"black_sea":    {"map": [0.46, 0.92], "ground": "coast", "days": 4, "gifts": {"trade": 0.6, "pier": 0.4, "field": 0.1}}
+	"black_sea":    {"map": [0.46, 0.92], "ground": "coast", "days": 4, "gifts": {"trade": 0.6, "pier": 0.4, "field": 0.1}, "age": 3},
+	"heron":        {"map": [0.655, 0.475], "ground": "river", "days": 2, "gifts": {"pier": 0.4, "ropewalk": 0.4}, "tribe": true},
+	"badger":       {"map": [0.355, 0.6], "ground": "oak", "days": 2, "gifts": {"farmyard": 0.3, "smithy": 0.2}, "tribe": true},
+	"lynx":         {"map": [0.435, 0.2], "ground": "pine", "days": 2, "gifts": {"hunter": 0.5, "furrier": 0.3}, "tribe": true},
+	"pike":         {"map": [0.4, 0.3], "ground": "brooks", "days": 2, "gifts": {"pier": 0.5, "smokehouse": 0.4, "field": -0.2}, "tribe": true},
+	"owl":          {"map": [0.725, 0.61], "ground": "chalk", "days": 3, "gifts": {"claypit": 0.4, "potter": 0.3, "stable": 0.3}, "tribe": true},
+	"bear":         {"map": [0.8, 0.17], "ground": "north", "days": 3, "gifts": {"hunter": 0.8, "beekeeper": 0.4, "field": -0.6}, "tribe": true}
 }

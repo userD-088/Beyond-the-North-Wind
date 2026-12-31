@@ -22,7 +22,8 @@ const THICKET := Vector2(13.0, 46.0)      # metres from the old stones: from her
 const SIDE := {"left": 0, "back": 1, "right": 2}      # of a building that looks south, counted as Rect2i.grow_side() does
 const ESTATES := ["farm", "craft", "war", "trade"]
 const SAVED := ["time", "name", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
-	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared"]
+	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared",
+	"steward", "away", "strike"]
 
 var land: Land
 var battle: Battle
@@ -74,6 +75,9 @@ var over := ""                  # "", lost
 var drill := 0.0                # 0..1, what the men have learned in battles
 var feasting := 0.0             # seconds the people will still dance
 var feast_kind := 0             # which of the four feasts it is, -1 = any other reason
+var steward := {}               # who builds here for the prince: name, of (faction), skill, goal
+var away := 0                   # fighters who are out in the land with the prince
+var strike := 0.0               # seconds for which the workshops still stand idle in protest
 
 var raid_at: float:
 	get: return raid.get("at", INF)
@@ -179,7 +183,7 @@ func tick(dt: float) -> void:
 		if clock() >= raid_at and _once("raid"):
 			battle.raid(raid)
 		if battle.raiding() and _once("seen"):
-			said.emit("riders", {"by": "people." + raid.by}, battle.gate)
+			said.emit("riders", {"by": Realm.called(raid.by)}, battle.gate)
 		battle.tick(dt)
 		return
 	var before := season()
@@ -191,6 +195,7 @@ func tick(dt: float) -> void:
 		if season() == AUTUMN:
 			_glean()
 		season_began.emit(season())
+	strike = maxf(strike - dt, 0.0)
 	_raise(dt)
 	_work(dt)
 	_live(dt)
@@ -395,8 +400,24 @@ func shore_place(type: String, at: Vector2) -> Array:
 	return best
 
 
+## Stakes, walls of earth and caltrops are laid out cell by cell.
 static func is_wall(type: String) -> bool:
-	return Data.buildings[type].has("blows")
+	return Data.buildings[type].has("blows") or Data.buildings[type].has("trap")
+
+
+## What can be sown here with what the people know.
+func crops_of(type: String) -> Array:
+	var def: Dictionary = Data.buildings[type]
+	return def.crops.keys().filter(func(crop: String) -> bool: return knows(def.get("crop_needs", {}).get(crop, "")))
+
+
+## Where ships lie: the harbour if there is one, else the landing. {} if there is neither.
+func dock() -> Dictionary:
+	for type: String in ["harbour", "landing"]:
+		for s in sites:
+			if s.type == type and s.built >= 1.0:
+				return s
+	return {}
 
 
 ## Whether the people have learned to build it and what has to stand before it does.
@@ -414,8 +435,12 @@ func why_not(type: String, c: Vector2i, rot: int, add := []) -> String:
 		return "why.unknown"
 	if def.has("crops") and not def.has("trees") and season() >= AUTUMN:
 		return "why.season"
-	if def.has("stages") and count(type) + sites.filter(func(s: Dictionary) -> bool: return s.type == type).size() > 0:
-		return "why.one"
+	if def.has("stages"):
+		if sites.any(func(s: Dictionary) -> bool: return s.type == type):
+			return "why.one"
+		for t in realm.towns if realm else [self] as Array[Village]:
+			if t.sites.any(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0):
+				return "why.great"
 	var wooded := 0
 	var place := _grown(Rect2i(c, size_of(type, rot)), rot, add)
 	if not is_wall(type):     # an alley stays free round every house, so nobody is ever walled in
@@ -425,7 +450,7 @@ func why_not(type: String, c: Vector2i, rot: int, add := []) -> String:
 	for t in _cells(place):
 		if not Land.inside(t, 5):
 			return "why.edge"
-		if _used.has(t) or land.fences.has(t):
+		if _used.has(t) or land.fences.has(t) or is_wall(type) and land.traps.has(t):
 			return "why.taken"
 		if Land.centre(t).y < land.river_z(Land.centre(t).x) and not land.is_river(t):
 			return "why.far"
@@ -459,7 +484,11 @@ func build(type: String, c: Vector2i, rot := 0) -> bool:
 	var def: Dictionary = Data.buildings[type]
 	if is_wall(type):
 		_clear(Rect2i(c, Vector2i.ONE))
-		land.set_fence(c, int(float(def.blows) * (1.0 + power("blows"))), type == "rampart")
+		if def.has("trap"):
+			land.traps[c] = int(Data.rules.trap.hooves)
+			ways_changed.emit()
+			return true
+		land.set_fence(c, int(float(def.blows) * (1.0 + power("blows"))), type == "rampart", false, type == "earthwall")
 		tally.fence = tally.get("fence", 0) + 1
 		ways_changed.emit()
 		return true
@@ -467,7 +496,7 @@ func build(type: String, c: Vector2i, rot := 0) -> bool:
 	if def.has("homes"):
 		s.fire = 0.0
 	if def.has("crops"):
-		s.merge({"sown": -1.0, "ripe": 0.0, "crop": def.crops.keys()[0], "soil": 1.0})
+		s.merge({"sown": -1.0, "ripe": 0.0, "crop": crops_of(type)[0], "soil": 1.0})
 	if def.has("stages"):
 		s.merge({"stage": 0, "paid": false})
 	next_id += 1
@@ -478,6 +507,7 @@ func build(type: String, c: Vector2i, rot := 0) -> bool:
 
 func _clear(a: Rect2i) -> void:
 	for t in _cells(a):
+		land.traps.erase(t)
 		if land.tree(t) != Land.Plant.NONE:
 			land.fell(t)
 			tree_felled.emit(t)
@@ -699,6 +729,10 @@ func _glean() -> void:
 
 
 func pull_fence(c: Vector2i) -> void:
+	if land.traps.has(c) and not battle.raiding():
+		land.traps.erase(c)
+		gain("caltrop", 1)
+		ways_changed.emit()
 	if land.fences.has(c) and not battle.raiding() and not _used.has(c):
 		land.set_fence(c, 0)
 		stock.wood = maxi(stock.wood, mini(stock.wood + 1, room("wood")))
@@ -848,6 +882,9 @@ func _work(dt: float) -> void:
 			continue
 		var busy: bool = s.staffed and s.id not in called
 		s.note = "" if busy else ("armed" if s.staffed else "unstaffed")
+		if busy and (battle.phase == "camp" and def.estate == "farm" or strike > 0.0 and def.estate == "craft"):
+			busy = false       # nobody goes out to the fields under the eyes of a siege
+			s.note = "siege" if battle.phase == "camp" and def.estate == "farm" else "strike"
 		var labour := dt * pace(def.estate) if busy else 0.0
 		if def.has("crops"):
 			_till(s, def, labour)
@@ -861,6 +898,8 @@ func _work(dt: float) -> void:
 ## What this one gets done compared with the plain numbers.
 func skill(type: String) -> float:
 	var extra := power("yield." + type) + power("yield.all") + float(gifts.get(type, 0.0))
+	if type == "field" and land.ground_kind == "steppe":
+		extra += power("steppe_field")
 	for s in sites:
 		if s.staffed and s.note == "" and Data.buildings[s.type].get("helps", {}).has(type):
 			extra += float(Data.buildings[s.type].helps[type])
@@ -1124,7 +1163,9 @@ func _meet_needs(here: Dictionary, minutes: float) -> void:
 
 ## Where the mood of an estate is heading, and why: the parts add up to the target.
 func mood_parts(estate: String) -> Dictionary:
-	var parts := {"base": float(Data.rules.mood.base), "crowd": -maxf(families - 12.0, 0.0) * float(Data.rules.mood.crowd)}
+	var rules: Dictionary = Data.rules.mood
+	var over_full := maxf(families - float(rules.crowded), 0.0)
+	var parts := {"base": float(rules.base), "crowd": -(maxf(families - 12.0 - over_full, 0.0) * float(rules.crowd) + over_full * float(rules.crowd_more)) * (1.0 - power("uncrowded"))}
 	for n: String in needs_of(estate):
 		parts["need." + n] = float(Data.rules.needs[n].joy) * (2.0 * comfort[n] - 1.0)
 	var joy: float = _extra.get("joy", 0.0)
@@ -1135,6 +1176,7 @@ func mood_parts(estate: String) -> Dictionary:
 	parts.places = minf(joy, float(Data.rules.mood.places))
 	parts.feast = cheer
 	parts.realm = power("mood") + power("mood." + estate)
+	parts.court = realm.court.feeling(estate) if realm else 0.0
 	return parts
 
 
@@ -1347,11 +1389,11 @@ func _calendar() -> void:
 	var early := power("warning")
 	var scouts: float = minf(float(rules.scouts_minute_cozy if cozy else rules.scouts_minute), raid_at / 60.0 - float(rules.raid.scouted_minutes)) - early / 60.0
 	if minute >= scouts and _once("scouts"):
-		said.emit("scouts." + raid.way, {"side": east_or_west(), "by": "people." + raid.by}, FIRE)
+		said.emit("scouts." + _news_way(), {"side": east_or_west(), "by": Realm.called(raid.by)}, FIRE)
 		ways_changed.emit()
 	_freeze()
 	if clock() >= raid_at - float(rules.raid.warning_seconds) - early and has_watch() and _once("alarm"):
-		said.emit("alarm." + raid.way, {"side": east_or_west(), "by": "people." + raid.by}, FIRE)
+		said.emit("alarm." + _news_way(), {"side": east_or_west(), "by": Realm.called(raid.by)}, FIRE)
 		muster()
 	if clock() >= raid_at and _once("raid"):
 		battle.raid(raid)
@@ -1359,8 +1401,14 @@ func _calendar() -> void:
 	if battle.raiding() and not done.has("seen") and battle.foes().any(func(f: Battle.Fighter) -> bool:
 			return f.pos.distance_to(FIRE) < (110.0 if has_watch() else 75.0)):
 		done.seen = true
-		said.emit("riders", {"by": "people." + raid.by}, battle.foes()[0].pos)
+		said.emit("riders", {"by": Realm.called(raid.by)}, battle.foes()[0].pos)
 		muster()
+	if battle.phase == "camp" and _once("camp"):
+		said.emit("camp", {"by": Realm.called(raid.by)}, battle.foes()[0].pos)
+
+
+func _news_way() -> String:
+	return "siege" if Data.peoples[raid.by].has("siege") else raid.way
 
 
 func _freeze() -> void:
@@ -1401,12 +1449,12 @@ func _trade(dt: float) -> void:
 				_market_day()
 	var sails := float(Data.rules.trader.sails_seconds)
 	if trader_time() >= 0.0 and trader_time() < sails and _once("trader"):
-		said.emit("trader_comes", {"by": "people." + visit.by}, FIRE)
+		said.emit("trader_comes", {"by": Realm.called(visit.by)}, FIRE)
 	if trader_time() >= sails and _once("trader_here"):
-		if has("landing"):
+		if not dock().is_empty() and battle.phase != "camp":
 			done.docked = true
-			gain("silver", int(power("toll")))
-			said.emit("trader_docks", {"furs": stock.fur, "by": "people." + visit.by}, middle(sites.filter(func(s: Dictionary) -> bool: return s.type == "landing")[0]))
+			gain("silver", maxi(int(power("toll")), 0))
+			said.emit("trader_docks", {"furs": stock.fur, "by": Realm.called(visit.by)}, middle(dock()))
 		else:
 			said.emit("trader_passes", {}, FIRE)
 	if not trader_docked():
@@ -1597,10 +1645,11 @@ func under_arms() -> bool:
 
 
 ## How many of each kind could be called up right now, weapons and hands allowing.
-func levy() -> Dictionary:
+## Rams are only taken along against a fort.
+func levy(storm := false) -> Dictionary:
 	if camp:
 		return {}
-	var hands := families * (int(Data.rules.fighters_per_family) + int(power("levy"))) - battle.ours().size()
+	var hands := maxi(families * (int(Data.rules.fighters_per_family) + int(power("levy"))) - battle.ours().size() - away, 0)
 	var left := stock.duplicate()
 	var guards := 0
 	var posts := 0
@@ -1608,10 +1657,13 @@ func levy() -> Dictionary:
 		if s.built >= 1.0:
 			if s.type == "barracks" and s.staffed:
 				guards += crew(s) * 2
-			posts += int(Data.buildings[s.type].get("archers", 0))
-	var free := {"archer": posts - battle.alive("archer").size(), "guard": guards - battle.alive("guard").size()}
+			posts += posts_of(s)
+	guards -= battle.alive("guard").size() + battle.alive("mailed").size()
+	var free := {"archer": posts - battle.alive("archer").size(), "guard": guards, "mailed": guards}
 	var list := {}
 	for kind: String in Data.units.levy:
+		if kind == "ram" and not storm:
+			continue
 		var unit: Dictionary = Data.units[kind]
 		var n: int = clampi(mini(hands, free.get(kind, hands)), 0, 999) if knows(unit.get("needs", "")) else 0
 		for good: String in unit.get("takes", {}):
@@ -1619,8 +1671,15 @@ func levy() -> Dictionary:
 		for good: String in unit.get("takes", {}):
 			left[good] -= n * int(unit.takes[good])
 		hands -= n
+		if kind == "mailed":       # the same men, in better armour
+			free.guard -= n
 		list[kind] = n
 	return list
+
+
+## How many archers find a place on this building and on what was built on to it.
+static func posts_of(s: Dictionary) -> int:
+	return s.get("add", []).reduce(func(sum: int, a: Dictionary) -> int: return sum + (int(Data.annexes[a.id].get("archers", 0)) if a.built >= 1.0 else 0), int(Data.buildings[s.type].get("archers", 0)))
 
 
 ## Two from every family. Without a plan everybody who can carry something comes.
@@ -1637,7 +1696,7 @@ func muster(plan := {}) -> void:
 				stock[good] -= int(Data.units[kind].takes[good])
 			if kind == "archer":
 				for s in sites:
-					if s.built >= 1.0 and battle.fighters.filter(func(f: Battle.Fighter) -> bool: return f.post == s.id and f.up()).size() < int(Data.buildings[s.type].get("archers", 0)):
+					if s.built >= 1.0 and battle.fighters.filter(func(f: Battle.Fighter) -> bool: return f.post == s.id and f.up()).size() < posts_of(s):
 						battle.enlist(kind, middle(s), s.id)
 						break
 			else:
@@ -1672,7 +1731,7 @@ func _on_rallied() -> void:
 
 func _on_raid_over(driven_off: bool) -> void:
 	done.raid_result = "won" if driven_off else "left"
-	var facts := {"fallen": tally.get("fallen", 0), "riders": tally.get("foes", 0), "by": "people." + raid.get("by", "avars")}
+	var facts := {"fallen": tally.get("fallen", 0), "riders": tally.get("foes", 0), "by": Realm.called(raid.get("by", "avars"))}
 	if year() > 0 or camp:          # the first winter is about staying alive, later ones have more to win and to lose
 		please(-1.0 * facts.fallen * (1.0 - power("wounded")))
 		if driven_off:
@@ -1691,7 +1750,7 @@ func _on_raid_over(driven_off: bool) -> void:
 # --- saving ------------------------------------------------------------------
 
 func save() -> Dictionary:
-	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "fences": land.fences, "ramparts": land.ramparts, "holes": land.holes, "frozen": land.frozen, "cuts": land.cuts,
+	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "fences": land.fences, "ramparts": land.ramparts, "holes": land.holes, "traps": land.traps, "frozen": land.frozen, "cuts": land.cuts,
 		"trees": Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD)), "battle": battle.save()}
 	for key: String in SAVED:
 		d[key] = get(key)
@@ -1703,12 +1762,18 @@ static func restore(d: Dictionary, of: Realm = null) -> Village:
 	for key: String in SAVED:
 		if d.has(key):               # a save from before there was such a thing
 			v.set(key, d[key])
+	for good: String in Data.goods:         # and the goods and needs that came later
+		v.stock.get_or_add(good, 0)
+	for need: String in Data.rules.needs:
+		v.comfort.get_or_add(need, 0.5)
+		v.thirst.get_or_add(need, 0.0)
 	v.land.trees = Marshalls.base64_to_raw(d.trees).decompress(Land.N * Land.N, FileAccess.COMPRESSION_ZSTD)
 	for cut: Array in d.cuts:
 		v.land.level(cut[0], cut[1])
 	v.land.fences.assign(d.fences)
 	v.land.ramparts.assign(d.ramparts)
 	v.land.holes.assign(d.holes)
+	v.land.traps.assign(d.get("traps", {}))
 	for s in v.sites:
 		v._occupy(s, true)
 	v._count_annexes()

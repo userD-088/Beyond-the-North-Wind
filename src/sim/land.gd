@@ -32,9 +32,10 @@ var heights := PackedFloat32Array()          # at the corners of the cells, N + 
 var banks := PackedFloat32Array()            # metres from the nearest water, at the same corners
 var cuts: Array[Array] = []                  # levelled ground: [area, height]
 var fences: Dictionary[Vector2i, int] = {}   # cell -> blows it still takes
-var ramparts: Dictionary[Vector2i, bool] = {}   # those of them that are walls of earth
+var ramparts: Dictionary[Vector2i, bool] = {}   # those of them that are walls of earth, true with a front of timber
 var gates: Dictionary[Vector2i, bool] = {}   # those that open for the people of the town
 var holes: Dictionary[Vector2i, bool] = {}   # chopped ice
+var traps: Dictionary[Vector2i, int] = {}    # caltrops: how many hooves they still find
 var frozen := false
 var by_ice := true     # the next foes will come over the frozen river, so their ways count on it already now
 var clearing := 0.0    # no forest this close to the middle, for the town of the stress test
@@ -353,11 +354,11 @@ func set_solid(area: Rect2i, on: bool) -> void:
 			_weigh(Vector2i(x, y))
 
 
-func set_fence(c: Vector2i, blows: int, rampart := false, gate := false) -> void:
+func set_fence(c: Vector2i, blows: int, rampart := false, gate := false, bare := false) -> void:
 	if blows > 0:
 		fences[c] = blows
-		if rampart:
-			ramparts[c] = true
+		if rampart or bare:
+			ramparts[c] = not bare
 		if gate:
 			gates[c] = true
 	else:

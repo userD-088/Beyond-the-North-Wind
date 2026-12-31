@@ -1,0 +1,8 @@
+{
+	"heron":   {"families": 14, "men": 32, "likes": ["linen", "bread", "jewel"], "pays": {"fish": 14, "rope": 4, "smoked": 8}, "gable": "gable_crane"},
+	"badger":  {"families": 18, "men": 48, "likes": ["mead", "iron", "tools"], "pays": {"iron": 6, "charcoal": 8, "cheese": 8}, "gable": "gable_owl"},
+	"lynx":    {"families": 12, "men": 36, "likes": ["bread", "sword", "linen"], "pays": {"fur": 10, "tar": 4, "ermine": 1}, "gable": "gable_deer"},
+	"pike":    {"families": 12, "men": 30, "likes": ["pottery", "iron", "honey"], "pays": {"smoked": 12, "amber": 1, "rope": 3}, "gable": "gable_cock"},
+	"owl":     {"families": 16, "men": 54, "likes": ["fur", "honey", "silver"], "pays": {"horse": 2, "pottery": 6, "salt": 6}, "gable": "gable_owl"},
+	"bear":    {"families": 10, "men": 42, "likes": ["salt", "jewel", "mead"], "pays": {"fur": 8, "honey": 10, "candle": 4}, "gable": "gable_horse"}
+}

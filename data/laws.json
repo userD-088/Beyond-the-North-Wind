@@ -11,5 +11,10 @@
 	"master_days":    {"age": 1, "votes": {"farm": 0, "craft": 2, "war": 0, "trade": 0}, "gives": {"learning": 0.25, "yield.all": -0.04}},
 	"great_duty":     {"age": 2, "votes": {"farm": -2, "craft": 1, "war": 1, "trade": 0}, "gives": {"great": 0.6, "mood.farm": -8}},
 	"spoils":         {"age": 2, "votes": {"farm": 0, "craft": 0, "war": 2, "trade": -1}, "gives": {"loot": 0.5, "mood.war": 8}},
-	"river_toll":     {"age": 2, "votes": {"farm": 1, "craft": 0, "war": 1, "trade": -2}, "gives": {"toll": 3, "mood.trade": -8, "trader_stays": -0.2}}
+	"river_toll":     {"age": 2, "votes": {"farm": 1, "craft": 0, "war": 1, "trade": -2}, "gives": {"toll": 3, "mood.trade": -8, "trader_stays": -0.2}},
+	"town_rights":    {"age": 3, "votes": {"farm": 0, "craft": 2, "war": -1, "trade": 1}, "gives": {"build": 0.2, "learning": 0.1, "mood.craft": 6, "court.boyars": -8}},
+	"tenth_sheaf":    {"age": 3, "votes": {"farm": -2, "craft": 0, "war": 2, "trade": 0}, "gives": {"dues": 0.6, "mood.farm": -6, "court.boyars": 4}},
+	"border_watch":   {"age": 3, "votes": {"farm": -1, "craft": 0, "war": 2, "trade": 1}, "gives": {"warning": 25, "courage": 0.1, "court.settled": 6, "yield.all": -0.03}},
+	"old_customs":    {"age": 3, "votes": {"farm": 1, "craft": 0, "war": 0, "trade": -1}, "gives": {"feast": 0.2, "court.priests": 10, "court.settled": 6, "learning": -0.1}},
+	"free_roads":     {"age": 3, "votes": {"farm": 0, "craft": 1, "war": -1, "trade": 2}, "gives": {"trade": 0.12, "trader_stays": 0.4, "toll": -2, "court.boyars": -5}}
 }

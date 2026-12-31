@@ -136,7 +136,7 @@ func _go_on() -> void:
 static func lines(v: Village) -> Array[String]:
 	var lived := v.over == ""
 	var t: Dictionary = v.record if lived else v.tally
-	var facts := {"n": v.families, "metres": t.get("fence", 0) * 2, "made": 0, "by": Game.tr("people." + str(t.get("by", v.raid.get("by", "avars")))), "food": 0}
+	var facts := {"n": v.families, "metres": t.get("fence", 0) * 2, "made": 0, "by": Game.tr(Realm.called(str(t.get("by", v.raid.get("by", "avars"))))), "food": 0}
 	for key: String in ["lost", "trees", "iron", "spear", "foes", "fallen", "sold", "bought", "feasts"]:
 		facts[key] = t.get(key, 0)
 	var best := ""

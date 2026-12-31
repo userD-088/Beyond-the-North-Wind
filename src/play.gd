@@ -82,7 +82,8 @@ func _ready() -> void:
 		hud.card.call_deferred("place." + village.quest, "visit.begin.d")
 	elif village.camp:
 		eye.go(Village.FIRE, 70.0)
-		hud.card.call_deferred("field.begin", "field.begin.d", {"by": "people." + village.raid.get("by", "avars")})
+		var card := "field.storm" if village.raid.get("way", "") == "fort" else "field.begin"
+		hud.card.call_deferred(card, card + ".d")
 	if not realm.demand.is_empty():
 		hud.ask.call_deferred()
 	if village.time == 0.0:
@@ -760,7 +761,7 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 	hud.tell("news." + key, args, at, key.get_slice(".", 0) in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied", "learned", "feast", "dance", "law_passed", "offered", "patron",
 		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "reached", "great_stage", "settlers_leave", "explorers_leave"])
 	match key:
-		"alarm.ice", "alarm.land", "alarm.ship", "riders":
+		"alarm.ice", "alarm.land", "alarm.ship", "alarm.siege", "camp", "riders":
 			set_speed(0.5 if village.cozy and key == "riders" else 1.0)
 			drop_tool()
 			if not village.battle.men().is_empty() and (groups.is_empty() or men_of(groups.keys()[0]).is_empty()):
@@ -782,7 +783,7 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 			Sound.ui("gusli" if key == "raid_won" else "drum")
 			hud.card("news." + key, "", args)
 		"newcomers", "trader_docks", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3": Sound.ui("gusli")
-		"scouts.ice", "scouts.land", "scouts.ship", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost": Sound.ui("drum")
+		"scouts.ice", "scouts.land", "scouts.ship", "scouts.siege", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost": Sound.ui("drum")
 		"frozen": Sound.ui("ice")
 	hud.refresh()
 

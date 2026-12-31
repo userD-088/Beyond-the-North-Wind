@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -32,53 +32,14 @@ func check(ok: bool, what: String) -> void:
 		failed += 1
 
 
-## First free spot for a building, spiralling out from a point: [cell, rot], or nothing.
-func spot(v: Village, type: String, from := Vector2(0, 8), rot := 0) -> Array:
-	var start := Land.cell(from)
-	if Data.buildings[type].get("shore", false):
-		for i in 60:
-			var x := from.x + (i + 1) / 2 * 3.0 * (1 if i % 2 else -1)
-			var place := v.shore_place(type, Vector2(x, v.land.river_z(x) + v.land.river_half(x)))
-			if v.why_not(type, place[0], place[1]) == "":
-				return place
-		return []
-	for r in range(0, 50):
-		for y in range(-r, r + 1):
-			for x in range(-r, r + 1):
-				if maxi(absi(x), absi(y)) != r:
-					continue
-				var c := start + Vector2i(x, y)
-				var why := v.why_not(type, c, rot)
-				if why == "":
-					return [c, rot]
-				if why in ["why.goods", "why.season", "why.raid", "why.unknown", "why.salt", "why.one"]:
-					return []
-	return []
-
-
-## Where the most trees stand around it, within a walk of the fire.
-func wooded(v: Village, type: String) -> Vector2:
-	var most := 0
-	var best := Vector2(0, 8)
-	var far := 1 if v.year() == 0 else 2      # the forest draws back over the years
-	for y in range(-8, 27 * far, 3 * far):
-		for x in range(-33 * far, 34 * far, 3 * far):
-			var c := Land.cell(Village.FIRE) + Vector2i(x, y)
-			var trees := v.land.trees_near(c, Data.buildings[type].forest).size() if v.why_not(type, c, 0) in ["", "why.goods"] else 0
-			if trees > most:
-				most = trees
-				best = Land.centre(c)
-	return best
-
-
 func put(v: Village, type: String, from := Vector2(0, 8)) -> bool:
 	if Data.buildings[type].has("forest"):   # cutters and hunters want trees around them
-		from = wooded(v, type)
+		from = Steward.wooded(v, type)
 	elif Data.buildings[type].has("near_water"):
 		from = Vector2(-20.0, v.land.river_z(-20.0) + v.land.river_half(-20.0) + 10.0)
 	elif Data.buildings[type].has("bog"):
 		from = v.land.lake + Vector2(0, 46)
-	var place := spot(v, type, from)
+	var place := Steward.search(v, type, from)
 	return not place.is_empty() and v.build(type, place[0], place[1])
 
 
@@ -171,7 +132,7 @@ func texts_test() -> void:
 	for way: String in ["ice", "land", "ship"]:
 		want.call("news", [".scouts." + way, ".alarm." + way])
 	var r := Realm.begin(1)
-	for step: Array in r.steps_to_age2() + r.goals():
+	for step: Array in r.steps() + r.goals():
 		want.call("goal." + step[0], ["", ".d"])
 	for i in 4:
 		want.call("season.%d" % i, ["", ".d"])
@@ -350,7 +311,7 @@ func obey(v: Village, a: Dictionary) -> void:
 		"flax": v.site(a.site).crop = "flax"
 		"town_roofs", "town_food": put(r.town(a.town), "house" if a.key == "town_roofs" else "pier")
 		"no_trees":
-			if not v.move(v.site(a.site), Land.cell(wooded(v, "woodcutter")), 0):
+			if not v.move(v.site(a.site), Land.cell(Steward.wooded(v, "woodcutter")), 0):
 				v.demolish(v.site(a.site))
 		"chop":
 			var cells: Array[Vector2i] = []
@@ -431,10 +392,17 @@ func chains_test() -> void:
 	var bought := {}
 	for people: String in Data.peoples:
 		bought.merge(Data.peoples[people].sells)
+		bought.merge(Data.peoples[people].get("later", {}))
+	for good: String in Data.rules.voyage.brings:
+		bought[good] = 1
+	for tribe: String in Data.tribes:
+		bought.merge(Data.tribes[tribe].pays)
 	check(used.keys().all(func(g: String) -> bool: return made.has(g) or bought.has(g)), "nothing is asked for that nobody makes or sells %s" % [used.keys().filter(func(g: String) -> bool: return not made.has(g) and not bought.has(g))])
 	check(Data.goods.keys().all(func(g: String) -> bool: return made.has(g) or bought.has(g)), "every good comes from somewhere %s" % [Data.goods.keys().filter(func(g: String) -> bool: return not made.has(g) and not bought.has(g))])
 	var silent := []
 	for type: String in Data.buildings:
+		if arg("part", -1) >= 0 and Data.buildings.keys().find(type) % 6 != arg("part", 0):
+			continue
 		var def: Dictionary = Data.buildings[type]
 		for i in def.get("recipes", []).size():
 			var plot: String = def.recipes[i].get("plot", "salt" if def.has("spring") else "home")
@@ -448,7 +416,7 @@ func chains_test() -> void:
 				silent.append([type, "no room"])
 				continue
 			for good: String in v.stock:
-				v.stock[good] = 15
+				v.stock[good] = 12
 			v.stock.wood = 50
 			var s := v.sites[0]
 			s.built = 1.0
@@ -475,6 +443,7 @@ func annex_test() -> void:
 		for type: String in def.on:
 			for at: String in def.at:
 				v.time = 0.0         # it stays the first morning of spring
+				give(v, all)
 				if not put(v, type, Vector2(0, 40)):
 					bad.append(["no room for", type])
 					continue
@@ -703,6 +672,259 @@ func realm_test() -> void:
 
 
 ## The way up to the old sanctuary has to be cut free, by the player or by those who wait there.
+## A people in its third age: everything learned, a town of forty families with full stores.
+func prince(from_seed := 5) -> Realm:
+	var r := Realm.begin(from_seed)
+	r.age = 3
+	for id: String in Data.inventions:
+		r.known[id] = true
+	var v := r.home()
+	v.time = 3.0 * 1200.0
+	v.visit = {}
+	v.raid = {}
+	Steward.raise(v, 40, ["thing", "temple", "stable", "smithy", "weaver", "market", "shipyard", "boyarcourt", "barracks"] + Abroad.SETTLERS)
+	stock_up(r)
+	r._sum()
+	return r
+
+
+func stock_up(r: Realm) -> void:
+	for good: String in Data.goods:
+		r.home().stock[good] = maxi(r.home().room(good), 40)
+
+
+## Lets a realm go on until something is true, at most so many seconds. The seconds it took, or -1.
+func until(r: Realm, seconds: float, there: Callable) -> float:
+	for i in int(seconds / STEP):
+		if there.call():
+			return i * STEP
+		r.tick(STEP)
+	return -1.0
+
+
+func court_test() -> void:
+	var r := prince()
+	var v := r.home()
+	var c := r.court
+	var three := c.candidates("judge")
+	check(three.size() == 3 and three == c.candidates("judge") and three[0].name != three[1].name and three[1].name != three[2].name, "three people stand for an office, the same ones all year")
+	for post: String in Data.court.offices:
+		c.appoint(post, c.candidates(post)[0])
+	r._sum()
+	check(c.offices.size() == 5 and r.power("envoy") > 0.0 and r.power("mood") > 0.0, "five offices are filled and help the land")
+	var names := c.offices.values().map(func(o: Dictionary) -> String: return o.name)
+	check(names.all(func(n: String) -> bool: return names.count(n) == 1), "nobody holds two of them %s" % [names])
+	var judge: String = c.offices.judge.of
+	var felt := c.feeling(judge)
+	c.dismiss("judge")
+	check(c.feeling(judge) <= felt - 12.0, "whoever loses an office is hurt")
+	var weighs := c.might()
+	check(absf(weighs.values().reduce(func(sum: float, x: float) -> float: return sum + x, 0.0) - 1.0) < 0.001 and weighs.farm > 0.1, "what the factions weigh adds up to one %s" % [weighs])
+	# somebody comes to ask
+	var waited := until(r, 300.0, func() -> bool: return not c.request.is_empty())
+	check(waited > 0.0, "after %d seconds somebody asks for %s" % [waited, c.request.get("id", "-")])
+	var bad := []
+	for id: String in Data.court.requests:
+		for yes: bool in [true, false]:
+			stock_up(r)
+			c.heart = {}
+			c.request = {"id": id, "who": "Mila", "until": r.now() + 100.0}
+			var of: String = Data.court.requests[id].of
+			if not c.answer(yes) or (c.feeling(of) > c.seats(of) * 5.0) != yes or not c.request.is_empty():
+				bad.append([id, yes])
+	check(bad.is_empty(), "whoever hears yes is glad, whoever hears no is not %s" % [bad])
+	c.request = {"id": "seed_corn", "who": "Mila", "until": r.now() + 20.0}
+	c.heart = {}
+	until(r, 30.0, func() -> bool: return c.request.is_empty())
+	check(c.feeling("farm") < 0.0, "no answer is a no")
+	# the strong and discontented act, each in their own way
+	for f: String in Court.FACTIONS:
+		stock_up(r)
+		c.settled = 40
+		c.favours = []
+		var before := [v.families, v.stock.sword, v.stock.silver, v.stock.horse]
+		if c.loyalty.has(f):
+			c.loyalty[f] = 5.0
+		c.anger = {}
+		var heard := []
+		var hear := func(key: String, _a: Dictionary, _p: Vector2) -> void: heard.append(key)
+		r.said.connect(hear)
+		c.heart = {f: -45.0}
+		for t in r.towns:
+			if v.moods.has(f):
+				t.moods[f] = 5.0
+		var limit: float = Data.court.angry.might
+		Data.court.angry.might = 0.0
+		c.anger[f] = float(Data.court.angry.seconds) - 1.5
+		until(r, 5.0, func() -> bool: return ("rise." + f) in heard)
+		Data.court.angry.might = limit
+		r.said.disconnect(hear)
+		var after := [v.families, v.stock.sword, v.stock.silver, v.stock.horse]
+		check(("rise." + f) in heard and c.loyal(f) >= 40.0, "%s act and calm down again (%s, %s)" % [f, before, after])
+	# a steward builds a town
+	stock_up(r)
+	v.time = 4.0 * 1200.0 + 10.0
+	v.raid = {}
+	check(r.settle("river"), "five families go to found a town")
+	until(r, 300.0, func() -> bool: return r.towns.size() > 1)
+	var w := r.town("river")
+	check(w != null and c.send_steward(w, c.candidates("steward:river")[0]), "a steward goes there")
+	w.steward.goal = "goods"
+	until(r, 1800.0, func() -> bool:
+		w.stock.wood = maxi(w.stock.wood, 40)
+		w.stock.bread = maxi(w.stock.bread, 40)
+		r.demand = {}
+		return false)
+	check(w.sites.size() >= 9 and w.over == "" and w.families >= 6, "a year later there are %d buildings and %d families: %s" % [w.sites.size(), w.families, w.sites.map(func(s: Dictionary) -> String: return s.type)])
+	var stood := w.sites.size()
+	check(r.abroad.fall_away() and r.towns.size() == 1 and r.abroad.tribes.has("river"), "a town can fall away")
+	r = Realm.restore(bytes_to_var(var_to_bytes(r.save())))
+	r.abroad.join("river", 60.0)
+	check(r.town("river").sites.size() == stood, "and come back as it was")
+
+
+func abroad_test() -> void:
+	var r := prince(6)
+	var v := r.home()
+	var a := r.abroad
+	check(a.tribes.size() == Data.tribes.size() and r.why_not_found("heron") == "found.tribe", "six tribes live where they always have")
+	for i in 8:
+		stock_up(r)
+		v.time += 300.0
+		a.give("heron", Data.tribes.heron.likes[0])
+		a.give("badger", "honey")
+	check(a.tribes.heron.trust >= 65.0 and a.tribes.badger.trust > 40.0, "gifts win their trust (%d, %d)" % [a.tribes.heron.trust, a.tribes.badger.trust])
+	check(a.treaty("heron") and a.treaty("badger") and not a.treaty("owl") and a.bound() == 2, "with a seal and trust there is a treaty, without trust there is none")
+	a.new_year()
+	stock_up(r)
+	v.families = 40
+	var t0 := Time.get_ticks_msec()
+	check(a.wed("heron") and r.town("heron") != null and r.town("heron").count("house") >= 4 and r.town("heron").has("tower") and a.bound() == 2, "a wedding joins two houses, and there is a town of %d buildings (%d ms)" % [r.town("heron").sites.size(), Time.get_ticks_msec() - t0])
+	# the winter journey
+	v.time = 5.0 * 1200.0 + 903.0
+	v.raid = {}
+	r.demand = {}
+	stock_up(r)
+	v.battle.disband()
+	var swords: int = v.stock.sword + v.stock.shield + v.stock.spear + v.stock.horse
+	var hands: int = v.levy().values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+	check(a.why_no_journey() == "" and a.set_out() and v.away > 5 and v.levy().values().reduce(func(sum: int, n: int) -> int: return sum + n, 0) < hands, "in winter the prince leaves with %d warriors" % v.away)
+	check(a.why_no_journey() == "why.journey.out", "and nobody can leave twice")
+	r = Realm.restore(bytes_to_var(var_to_bytes(r.save())))
+	v = r.home()
+	a = r.abroad
+	var iron: int = v.stock.iron
+	v.stock.iron = 0
+	v.stock.charcoal = 0
+	v.stock.cheese = 0
+	var took := until(r, 900.0, func() -> bool: return r.deeds.has("journey"))
+	check(took > 30.0 and v.away == 0 and v.stock.cheese >= 8, "after %d seconds they are back with what the Badger Folk owe" % took)
+	check(v.stock.sword + v.stock.shield + v.stock.spear + v.stock.horse >= swords - 12, "and with their weapons (%d of %d)" % [v.stock.sword + v.stock.shield + v.stock.spear + v.stock.horse, swords])
+	# ships to the Greeks
+	for how: String in ["", "pay", "fight", "back"]:
+		v.time = (6.0 + ["", "pay", "fight", "back"].find(how)) * 1200.0 + 20.0
+		v.raid = {}
+		v.battle.disband()
+		r.parties.clear()
+		r.demand = {}
+		r.deeds.erase("voyage")
+		v.away = 0
+		stock_up(r)
+		r.relations.khazars = -40.0 if how != "" else 60.0
+		r.relations.pechenegs = 60.0
+		r.pacts = {}
+		Data.rules.voyage.danger = 2.0 if how != "" else 0.0
+		check(a.hold() >= 40 and a.sail({"fur": 20, "honey": 20}, 8), "ships leave with forty pieces")
+		v.stock.wine = 0
+		v.stock.silk = 0
+		v.stock.oil = 0
+		if how != "":
+			until(r, 400.0, func() -> bool: return r.demand.has("voyage"))
+			check(r.demand.get("by", "") == "khazars", "somebody waits at the rapids")
+			r.answer(how)
+		until(r, 900.0, func() -> bool:
+			if not r.demand.has("voyage"):
+				r.demand = {}
+			return a.party("voyage").is_empty())
+		check(v.away == 0 and r.demand.is_empty() and (how in ["back", "fight"] or r.deeds.has("voyage") and v.stock.wine + v.stock.silk + v.stock.oil > 5), "%s: they come home with %d wine, %d oil, %d silk" % ["through" if how == "" else how, v.stock.wine, v.stock.oil, v.stock.silk])
+	Data.rules.voyage.danger = 0.15
+
+
+func war_test() -> void:
+	# a fort of a small tribe is stormed: too few men fail, enough of them with rams get in
+	for army: Array in [[12, 0], [32, 2]]:
+		var r := prince(8)
+		var v := r.home()
+		v.time = 5.0 * 1200.0 + 400.0
+		v.families = army[0]
+		v.raid = {}
+		stock_up(r)
+		for good: String in ["lamellar", "mail", "hornbow"]:
+			v.stock[good] = 4 if army[1] else 0
+		v.stock.merge({"axe": 8, "shield": 30, "ram": army[1]} if army[1] else {"axe": 0, "shield": 0, "ram": 0, "horse": 0, "sword": 0}, true)
+		r.march(v, "owl")
+		var f := r.field
+		var tribe := f.battle.foes().size()
+		check(f != null and f.battle.phase == "hold" and tribe >= 50 and f.sites.size() > 10, "%d of ours stand before a fort with %d men" % [f.battle.men().size(), tribe])
+		r = Realm.restore(bytes_to_var(var_to_bytes(r.save())))      # a loaded siege goes on where it was
+		f = r.field
+		f.battle.let_captain_lead()
+		var stakes := f.land.fences.size()
+		var took := until(r, 400.0, func() -> bool: return f.battle.phase == "")
+		check(took > 10.0 and r.campaign.get("won", false) == (army[1] > 0), "after %d seconds it %s, %d stakes broken, %s" % [took, "falls" if r.campaign.won else "stands", stakes - f.land.fences.size(), f.tally])
+		r.leave_field()
+		check((r.abroad.fate == "owl") == (army[1] > 0) and r.place() == r.home(), "and everybody goes home")
+	for how: String in ["tribute", "settle", "grow", "drive_out"]:
+		var r := prince(8)
+		r.abroad.fate = "owl"
+		var before := [r.towns.size(), r.court.settled, r.abroad.tribes.lynx.trust]
+		check(r.abroad.decide(how) and r.abroad.fate == "" and [r.abroad.tribes.get("owl", {}).get("bond", "") == "forced", r.court.settled > before[1], r.towns.size() > before[0], not r.abroad.tribes.has("owl") and r.why_not_found("owl") != "found.tribe"][["tribute", "settle", "grow", "drive_out"].find(how)] and r.abroad.tribes.lynx.trust < before[2], "%s: the others have heard of it" % how)
+	# knights and rams before the own town
+	var q := prince(9)
+	var w := q.home()
+	w.time = 5.0 * 1200.0 + 500.0
+	w.families = 30
+	stock_up(q)
+	w.raid = {"at": w.clock() + 5.0, "side": 1, "by": "franks", "band": {"footman": 24, "knight": 8, "foeram": 2}, "way": "land"}
+	var seen := []
+	until(q, 330.0, func() -> bool:
+		if seen.is_empty() or seen[-1] != w.battle.phase:
+			seen.append(w.battle.phase)
+			if w.battle.phase == "camp":
+				check(w.battle.foes().all(func(x: Battle.Fighter) -> bool: return x.pos.distance_to(Village.FIRE) > 60.0), "they set up their camp out of bow range")
+		return w.done.has("raid_result"))
+	check("camp" in seen and "charge" in seen, "they cut off the town first and storm it later %s" % [seen])
+	# iron thorns in the grass
+	var u := Village.new(5)
+	for x in range(-20, 21):
+		u.land.traps[Land.cell(Vector2(x * 2.0, 40.0))] = 3
+	var horse := u.battle.enlist("rider", Vector2(0, 60))
+	for i in 100:
+		if not horse.up():
+			break
+		u.battle._walk(horse, Vector2(0, 10), STEP)
+	check(horse.hp < float(Data.units.rider.hp), "a horse treads on the thorns")
+	# how long a large battle takes to work out
+	var z := prince(5)
+	var y := z.home()
+	y.families = 70
+	stock_up(z)
+	for good: String in y.stock:
+		y.stock[good] = 200
+	y.time = 5.0 * 1200.0 + 500.0
+	y.raid = {"at": y.clock() + 5.0, "side": 1, "by": "khazars", "band": {"bowrider": 72, "rider": 48}, "way": "land"}
+	y.muster()
+	y.battle.let_captain_lead()
+	var took: Array[int] = []
+	while took.size() < 700 and not y.done.has("raid_result"):
+		var t := Time.get_ticks_usec()
+		z.tick(STEP)
+		if y.battle.raiding():
+			took.append(Time.get_ticks_usec() - t)
+	took.sort()
+	check(took.size() > 300, "%d men against %d: %.1f ms a step as a rule, %.1f in the worst hundredth" % [y.battle.strength.men, y.battle.strength.foes, took[took.size() / 2] / 1000.0, took[took.size() * 99 / 100] / 1000.0])
+
+
 func visit_test() -> void:
 	for along: bool in [false, true]:
 		var r := Realm.begin(5)

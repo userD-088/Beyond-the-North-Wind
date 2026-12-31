@@ -218,7 +218,7 @@ func _goals() -> Control:
 	left.add_child(HSeparator.new())
 	left.add_child(Look.label(tr("goals.title.%d" % realm.age), 21, Look.RUST, true))
 	if realm.age == 1:
-		for s: Array in realm.steps_to_age2():
+		for s: Array in realm.steps():
 			left.add_child(_step(Game.say("goal." + s[0], {"now": s[1], "need": s[2]}), s[1] >= s[2], tr("goal.%s.d" % s[0])))
 		var b := Look.button(tr("goals.elect"), func() -> void: realm.elect())
 		b.disabled = not realm.can_elect()
@@ -686,7 +686,8 @@ func _year() -> Control:
 
 func _field() -> Control:
 	var won: bool = village.done.get("raid_result", "") == "won"
-	var facts := {"fallen": village.tally.get("fallen", 0), "riders": village.tally.get("foes", 0), "by": tr("people." + village.raid.get("by", "avars"))}
+	var facts := {"fallen": village.tally.get("fallen", 0), "riders": village.tally.get("foes", 0), "by": tr(Realm.called(village.raid.get("by", "avars")))}
+	var title := ("field.storm." if village.raid.get("way", "") == "fort" else "field.") + ("won" if won else "lost")
 	var more := [Look.note(Game.say("field.count", facts), 760, 20, Look.FADED)]
 	var loot := {}
 	for good: String in village.stock:
@@ -694,7 +695,7 @@ func _field() -> Control:
 			loot[good] = village.stock[good]
 	if not loot.is_empty():
 		more.append(Look.note(Game.say("field.loot", {"what": Hud.goods_text(loot)}), 760, 20, Look.RUST))
-	return _tale(Game.say("field.won" if won else "field.lost", facts), Game.say("field.won.d" if won else "field.lost.d", facts), more, "field.home", realm.leave_field)
+	return _tale(Game.say(title, facts), Game.say(title + ".d", facts), more, "field.home", realm.leave_field)
 
 
 func _finish() -> Control:

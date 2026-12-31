@@ -10,6 +10,7 @@ signal ended                                               # the last fire of th
 signal finished                                            # everything this version has to offer is done
 
 const VERSION := 4
+const LAST_AGE := 3
 const SAVED := ["here", "cozy", "age", "age_year", "known", "masters", "studied", "patron", "favour", "laws", "voted", "relations", "pacts", "fame",
 	"found", "parties", "demand", "campaign", "deeds", "told_finish"]
 
@@ -35,6 +36,8 @@ var demand := {}                       # {"by", "town", "takes", "until", "barga
 var campaign := {}                     # what the men in the field are fighting for: {"by", "army", "town"}
 var deeds := {}                        # goals reached
 var told_finish := false
+var court := Court.new(self)
+var abroad := Abroad.new(self)
 var rng := RandomNumberGenerator.new()
 
 var _powers := {}
@@ -56,6 +59,7 @@ static func begin(from_seed: int, easy := false) -> Realm:
 	for people: String in Data.peoples:
 		r.relations[people] = float(Data.peoples[people].start)
 	r._add(Village.new(from_seed, r))
+	r.abroad.begin()
 	r._sum()
 	return r
 
@@ -122,6 +126,10 @@ func tick(dt: float) -> void:
 	_learn(dt / 60.0)
 	_travel(dt)
 	_share(dt)
+	court.tick(dt)
+	for t in towns:
+		if not t.steward.is_empty():
+			Steward.tick(t, dt)
 	for god: String in favour:
 		var least := 50.0 if god == patron else 0.0
 		favour[god] = maxf(favour[god] - dt / 60.0 * float(Data.rules.offering.fades), least)
@@ -153,12 +161,17 @@ func _town_fell(_won: bool, plot: String) -> void:
 	if towns.size() <= 1:
 		ended.emit()
 		return
-	var shown := place() == v
-	towns.erase(v)
-	here = clampi(here, 0, towns.size() - 1)
 	said.emit("town_lost", {"town": "town." + plot}, Vector2.INF)
+	lose(v)
+
+
+## A town is no longer ours. If it was on the screen, the first town takes its place.
+func lose(v: Village) -> void:
+	var shown := place() == v
+	var seen := towns[here]
+	towns.erase(v)
+	here = maxi(towns.find(seen), 0)
 	if shown:
-		here = 0
 		place_changed.emit()
 
 
@@ -184,6 +197,8 @@ func _sum() -> void:
 		_give(Data.gods[god].gives, favour[god] / 100.0 * (1.5 if god == patron else 1.0))
 	for law: String in laws:
 		_give(Data.laws[law].gives, 1.0)
+	for g: Array in court.gives():
+		_give(g[0], g[1])
 	for t in towns:
 		for s in t.sites:
 			var def: Dictionary = Data.buildings[s.type]
@@ -249,7 +264,7 @@ func pace_of(id: String) -> float:
 		for s in t.sites:
 			if s.built >= 1.0 and (s.staffed or not Data.buildings[s.type].get("work", false)) and s.type in Data.rules.schools[Data.inventions[id].branch]:
 				hands += 1
-	return 1.0 + power("learning") + float(Data.rules.masters.work_bonus) * mini(hands, 3)
+	return 1.0 + power("learning") + (power("learning.from") if Data.inventions[id].has("from") else 0.0) + float(Data.rules.masters.work_bonus) * mini(hands, 3)
 
 
 func _learn(minutes: float) -> void:
@@ -343,7 +358,7 @@ func offer(v: Village, god: String, good: String) -> bool:
 	if not (v.has("idol") or v.has("temple")) or v.stock[good] < offering_cost(good):
 		return false
 	v.stock[good] -= offering_cost(good)
-	favour[god] = minf(favour[god] + float(Data.rules.offering.favour) * (1.5 if v.has("temple") else 1.0), 100.0)
+	favour[god] = minf(favour[god] + float(Data.rules.offering.favour) * (1.5 if v.has("temple") else 1.0) * (1.0 + power("piety")), 100.0)
 	v.please(2.0)
 	_sum()
 	said.emit("offered", {"god": "god." + god}, Vector2.INF)
@@ -391,8 +406,8 @@ func give(people: String, good: String) -> bool:
 		return false
 	v.stock[good] -= gift_cost(good)
 	pacts.get_or_add(people, {}).gift = season_count()
-	_warm(people, float(Data.rules.gift.relation) * (1.5 if good in Data.peoples[people].likes else 1.0))
-	said.emit("gift_sent", {"by": "people." + people}, Vector2.INF)
+	_warm(people, float(Data.rules.gift.relation) * (1.5 if good in Data.peoples[people].likes else 1.0) * (1.0 + 0.2 * power("envoy")))
+	said.emit("gift_sent", {"by": called(people)}, Vector2.INF)
 	return true
 
 
@@ -413,12 +428,16 @@ func marry(people: String) -> bool:
 	pacts[people].calm = year() + 5
 	_warm(people, 25.0)
 	v.celebrate(10.0)
-	said.emit("wedding", {"by": "people." + people}, Vector2.INF)
+	said.emit("wedding", {"by": called(people)}, Vector2.INF)
 	return true
 
 
-## The weakest town draws every enemy: fewest hands for the most goods.
-func _weakest() -> Village:
+## The weakest town draws every enemy: fewest hands for the most goods. Riders of the steppe come upon our towns there first.
+func _target(people: String) -> Village:
+	if Data.peoples[people].band.has("rider"):
+		for t in towns:
+			if t.land.ground_kind == "steppe" and t.families >= 5:
+				return t
 	var best := home()
 	for t in towns:
 		if t.families >= 5 and t.families + t.stock.spear * 0.5 + t.land.fences.size() * 0.05 < best.families + best.stock.spear * 0.5 + best.land.fences.size() * 0.05 - 4.0:
@@ -434,12 +453,23 @@ func plan_year(v: Village) -> void:
 		t.raid = {}
 		t.visits = _merchants(t)
 		next_visit(t)
+	abroad.new_year()
 	for people: String in neighbours():
-		if not Data.peoples[people].has("band") or calm(people) or relations[people] >= 40.0:
+		if not Data.peoples[people].has("band") or calm(people) or relations[people] >= (15.0 if people in ["varangians", "franks"] else 40.0):
 			continue
-		var years := year() - age_year
-		if people == "avars" or people == "khazars" and years >= 1 or people == "varangians" and years >= 2 and relations[people] < 10.0 and years % 2 == 0:
-			_weakest().done["ask." + people] = false
+		var turn := _turn(people)
+		var years := year() - age_year - int(turn[0])
+		if years >= 0 and years % int(turn[1]) == 0:
+			_target(people).done["ask." + people] = false
+
+
+## [first year of the age, every so many years] in which this people comes.
+func _turn(people: String) -> Array:
+	var turns: Dictionary = Data.peoples[people].comes.by_age
+	for a in range(age, 0, -1):
+		if turns.has(str(a)):
+			return turns[str(a)]
+	return [99, 1]
 
 
 func _merchants(t: Village) -> Array:
@@ -451,11 +481,20 @@ func _merchants(t: Village) -> Array:
 		if who.is_empty():
 			break
 		var people: String = who.pop_at(rng.randi() % who.size())
-		var sells := {}
-		for good: String in Data.peoples[people].sells:
-			sells[good] = ceili(int(Data.peoples[people].sells[good]) * rng.randf_range(0.7, 1.2) * (1.0 + t.gifts.get("trade", 0.0)))
-		list.append({"by": people, "minute": minute, "sells": sells})
+		list.append({"by": people, "minute": minute, "sells": _wares(t, people)})
+	if power("north_trade") > 0.0 and t == home():      # reindeer sleds need no open river
+		list.append({"by": "finns", "minute": 16.2, "sells": _wares(t, "finns")})
 	return list
+
+
+## What the merchants of a people have on board this time.
+func _wares(t: Village, people: String) -> Dictionary:
+	var has: Dictionary = Data.peoples[people].sells.duplicate()
+	if age >= LAST_AGE:
+		has.merge(Data.peoples[people].get("later", {}))
+	for good: String in has:
+		has[good] = ceili(int(has[good]) * rng.randf_range(0.7, 1.2) * (1.0 + t.gifts.get("trade", 0.0)))
+	return has
 
 
 ## Sends the next ship of this year on its way.
@@ -472,10 +511,10 @@ func calendar(v: Village) -> void:
 	if not demand.is_empty():
 		return
 	for people: String in Data.peoples:
-		if v.done.get("ask." + people, true) == false and v.clock() / 60.0 >= {"avars": 11.3, "khazars": 10.9, "varangians": 6.8}[people]:
+		if v.done.get("ask." + people, true) == false and v.clock() / 60.0 >= float(Data.peoples[people].comes.minute):
 			v.done["ask." + people] = true
 			demand = {"by": people, "town": v.plot, "takes": _wants(people, v), "until": now() + 110.0, "bargained": false}
-			said.emit("demand", {"by": "people." + people}, Vector2.INF)
+			said.emit("demand", {"by": called(people)}, Vector2.INF)
 			asked.emit()
 			return
 
@@ -484,6 +523,7 @@ func _wants(people: String, v: Village) -> Dictionary:
 	match Data.peoples[people].asks:
 		"furs": return {"fur": v.hearths_burning()}
 		"silver": return {"silver": 4 + v.families / 4}
+		"tithe": return {"silver": 6 + v.families / 6, "honey": ceili(v.families / 3.0)}
 	var takes := {"fur": ceili(v.families / 2.0)}
 	takes[v._plenty(Village.edible()) if v.food() > 0 else "bread"] = v.families * 2
 	return takes
@@ -491,12 +531,17 @@ func _wants(people: String, v: Village) -> Dictionary:
 
 ## pay, bargain, refuse, or meet them in the field.
 func answer(how: String) -> bool:
+	if demand.has("voyage"):
+		if how == "bargain":
+			return false
+		abroad.pass_rapids(how)
+		return true
 	var v := town(demand.town)
 	var by: String = demand.by
 	if v == null:
 		demand = {}
 		return false
-	var facts := {"by": "people." + by}
+	var facts := {"by": called(by)}
 	match how:
 		"pay":
 			if not v.can_pay(demand.takes):
@@ -535,19 +580,26 @@ func answer(how: String) -> bool:
 
 func _band(people: String) -> Dictionary:
 	var years := year() - (age_year if age > 1 else 0)
-	var count := int(Data.rules.raid.riders) + int(Data.rules.raid.more_each_year) * years
+	var rules: Dictionary = Data.rules.raid
+	var count := int(rules.by_age[age - 1]) + int(rules.more_by_age[age - 1]) * years
 	if people == "varangians":
-		count = 10 * (1 + years / 2)
-	count = mini(count, int(Data.rules.raid.most))
+		count = 10 * (1 + (years + 3 * (age - 2)) / 2)
+	count = mini(count, int(rules.most_by_age[age - 1]))
+	if Data.peoples[people].band.has("rider"):
+		count = roundi(count * (1.0 - minf(0.55 * power("steppe_wall"), 0.7)))
 	var band := {}
 	for kind: String in Data.peoples[people].band:
 		band[kind] = roundi(count * float(Data.peoples[people].band[kind]))
+	if Data.peoples[people].has("siege"):
+		band.foeram = 1 + count / 40
 	return band
 
 
 func _plan_raid(v: Village, by: String) -> void:
 	var way: String = Data.peoples[by].way
 	var at := {"ice": rng.randf_range(16.8, 17.3), "land": rng.randf_range(12.9, 13.6), "ship": rng.randf_range(8.4, 9.2)}[way] as float
+	if Data.peoples[by].has("siege"):
+		at = rng.randf_range(8.0, 8.8)       # knights come on dry roads and want to be home for the harvest
 	v.raid = {"at": at * 60.0, "side": 1 if rng.randf() < 0.5 else -1, "by": by, "band": _band(by), "way": way}
 	v.land.expect(way == "ice")
 	for key: String in ["scouts", "alarm", "raid", "seen", "raid_result", "led"]:
@@ -560,6 +612,8 @@ func raid_over(v: Village, won: bool) -> void:
 		return
 	var by: String = v.raid.get("by", "avars")
 	fame = maxf(fame + (8.0 * (1.0 + power("fame")) if won else -4.0), 0.0)
+	if won and v.land.ground_kind == "steppe":
+		deeds.steppe = true
 	if won:
 		pacts.get_or_add(by, {}).calm = maxi(pacts[by].get("calm", -1), year() + (1 if age > 1 else 0))
 		_warm(by, 5.0)
@@ -573,15 +627,16 @@ func can_march(v: Village) -> bool:
 	return v.levy().values().reduce(func(sum: int, n: int) -> int: return sum + n, 0) - v.levy().get("archer", 0) >= 8 and not v.battle.raiding() and field == null
 
 
-## Everybody who can carry a weapon goes to meet them, far from the houses.
+## Everybody who can carry a weapon goes to meet them, far from the houses, or to a tribe and its fort.
 func march(v: Village, against: String) -> void:
-	var army := v.levy()
+	var fort := abroad.tribes.has(against)
+	var army := v.levy(fort)
 	army.erase("archer")
 	for kind: String in army:
 		for good: String in Data.units[kind].get("takes", {}):
 			v.stock[good] -= army[kind] * int(Data.units[kind].takes[good])
 	campaign = {"by": against, "army": army, "town": v.plot}
-	field = Village.new(rng.randi() % 1000000, self, "stream" if against in ["khazars", "avars"] else "river")
+	field = abroad.build(against) if fort else Village.new(rng.randi() % 1000000, self, "stream" if Data.peoples[against].band.has("rider") else "river")
 	field.camp = true
 	field.time = v.time
 	field.families = v.families
@@ -591,13 +646,18 @@ func march(v: Village, against: String) -> void:
 	for good: String in field.stock:
 		field.stock[good] = 0
 	var side := 1 if rng.randf() < 0.5 else -1
-	field.raid = {"at": field.clock() + 45.0, "side": side, "by": against, "band": _band(against), "way": "land"}
 	field.land.expect(false)
 	field.done = {"scouts": true, "frozen": true, "alarm": true}
+	if fort:
+		field.raid = {"by": against, "way": "fort", "side": side, "band": {}}
+		field.battle.defend(int(Abroad.folk(against).men), side)
+	else:
+		field.raid = {"at": field.clock() + 45.0, "side": side, "by": against, "band": _band(against), "way": "land"}
+	var camp := field.battle.camp_of(side) if fort else Village.FIRE
 	var men: Array[Battle.Fighter] = []
 	for kind: String in army:
 		for i in army[kind]:
-			men.append(field.battle.enlist(kind, Village.FIRE + Vector2.from_angle(men.size() * 2.4) * (2.5 + 0.7 * sqrt(men.size()))))
+			men.append(field.battle.enlist(kind, camp + Vector2.from_angle(men.size() * 2.4) * (2.5 + 0.7 * sqrt(men.size()))))
 	_listen(field)
 	place_changed.emit()
 
@@ -606,7 +666,9 @@ func _field_over(won: bool) -> void:
 	var by: String = campaign.by
 	campaign.won = won
 	fame = maxf(fame + (15.0 * (1.0 + power("fame")) if won else -8.0), 0.0)
-	if won:
+	if abroad.tribes.has(by):
+		abroad.storm_over(by, won)
+	elif won:
 		pacts.get_or_add(by, {}).calm = year() + 3
 		_warm(by, 10.0)
 		deeds["repelled." + by] = true
@@ -629,7 +691,8 @@ func leave_field() -> void:
 			v.please(4.0)
 		else:
 			v.please(-8.0)
-			_plan_raid(v, campaign.by)      # nobody is left to stop them
+			if Data.peoples.has(campaign.by):
+				_plan_raid(v, campaign.by)      # nobody is left to stop them
 	if campaign.has("place") and not found.has(campaign.place):      # those who stay finish it without the player
 		parties.append({"kind": "explorers", "from": home().plot, "to": campaign.place, "left": 0.0, "whole": 1.0, "load": Data.places[campaign.place].takes.duplicate(), "families": 0, "there": true})
 	campaign = {}
@@ -639,6 +702,11 @@ func leave_field() -> void:
 
 # --- on the road -------------------------------------------------------------
 
+## The text with the name of a people, of a tribe or of a town that has turned its back on us.
+static func called(who: String) -> String:
+	return ("people." if Data.peoples.has(who) else "tribe." if Data.tribes.has(who) else "town.") + who
+
+
 func days_to(from: String, to: String) -> float:
 	var a := _spot(from)
 	var b := _spot(to)
@@ -646,7 +714,7 @@ func days_to(from: String, to: String) -> float:
 
 
 static func _spot(id: String) -> Vector2:
-	var at: Array = (Data.plots[id] if Data.plots.has(id) else Data.places[id]).map
+	var at: Array = (Data.plots.get(id, Data.places.get(id, Data.peoples.get(id)))).map
 	return Vector2(at[0], at[1])
 
 
@@ -656,8 +724,10 @@ func _send(kind: String, from: String, to: String, load := {}, count := 0) -> vo
 
 
 func why_not_found(plot: String) -> String:
-	if age < 2:
+	if age < int(Data.plots[plot].get("age", 2)):
 		return "found.age"
+	if abroad.tribes.has(plot):
+		return "found.tribe"
 	if town(plot) or parties.any(func(p: Dictionary) -> bool: return p.kind == "settlers" and p.to == plot):
 		return "found.taken"
 	if parties.any(func(p: Dictionary) -> bool: return p.kind == "settlers"):
@@ -703,6 +773,8 @@ func explore(place_id: String) -> bool:
 func _travel(dt: float) -> void:
 	for p in parties.duplicate():
 		p.left -= dt * (1.0 + power("march"))
+		if p.kind == "voyage":
+			abroad.on_the_way(p)
 		if p.left > 0.0:
 			continue
 		if p.kind == "explorers" and Data.places[p.to].get("overgrown", false) and p.left > -float(Data.rules.explorers_wait):
@@ -712,6 +784,7 @@ func _travel(dt: float) -> void:
 			continue
 		parties.erase(p)
 		match p.kind:
+			"journey", "voyage": abroad.arrive(p)
 			"settlers": _arrive(p)
 			"explorers": reveal(p.to)
 			"caravan":
@@ -824,51 +897,63 @@ func great_work_done(v: Village, type: String) -> void:
 	_sum()
 
 
-func inventions_made() -> int:
-	return known.keys().filter(func(id: String) -> bool: return int(Data.inventions[id].age) == 1).size()
+func inventions_made(of_age := 1) -> int:
+	return known.keys().filter(func(id: String) -> bool: return int(Data.inventions[id].age) == of_age).size()
 
 
-## What still stands between a village and its first chief: [what, how much there is, how much it takes].
-func steps_to_age2() -> Array:
-	var rules: Dictionary = Data.rules.age2
-	return [["thing", home().count("thing"), 1], ["families", families(), int(rules.families)], ["inventions", inventions_made(), int(rules.inventions)], ["loyalty", int(home().loyalty), int(rules.loyalty)]]
+## What still stands between the people and the next age: [what, how much there is, how much it takes].
+func steps() -> Array:
+	if age >= LAST_AGE:
+		return []
+	var rules: Dictionary = Data.rules["age%d" % (age + 1)]
+	var first := ["thing", home().count("thing"), 1] if age == 1 else ["deeds", goals().filter(func(g: Array) -> bool: return g[1]).size(), goals().size()]
+	return [first, ["families", families(), int(rules.families)], ["inventions", inventions_made(age), int(rules.inventions)], ["loyalty", int(home().loyalty), int(rules.loyalty)]]
 
 
 func can_elect() -> bool:
-	return age == 1 and field == null and not home().battle.raiding() and steps_to_age2().all(func(s: Array) -> bool: return s[1] >= s[2])
+	return age < LAST_AGE and field == null and not home().battle.raiding() and steps().all(func(s: Array) -> bool: return s[1] >= s[2])
 
 
-## The assembly chooses a chief: the village becomes a hillfort.
+## The assembly chooses a chief and the village becomes a hillfort; the chiefs choose a prince and it becomes a principality.
 func elect() -> bool:
 	if not can_elect():
 		return false
-	age = 2
+	age += 1
 	age_year = year()
 	masters.append("")
-	if demand.get("by", "") == "avars":
-		demand = {}
+	told_finish = false
+	for people: String in Data.peoples:
+		if int(Data.peoples[people].get("until", 99)) < age:       # they are gone from now on
+			if demand.get("by", "") == people:
+				demand = {}
+			for t in towns:
+				if t.raid.get("by", "") == people and not t.battle.raiding():
+					t.raid = {}
 	for t in towns:
-		if t.raid.get("by", "") == "avars" and not t.battle.raiding():
-			t.raid = {}
 		t.celebrate(14.0)
-	age_began.emit(2)
+	_sum()
+	age_began.emit(age)
 	return true
 
 
-## The goals of the second age and how far they have come.
+## The goals of this age and how far they have come.
 func goals() -> Array:
+	if age >= 3:
+		return [["offices", court.offices.size() >= Data.court.offices.size()], ["tribes", abroad.bound() >= 3], ["steppe", deeds.has("steppe")],
+			["voyage", deeds.has("voyage")], ["highfort", deeds.has("highfort")], ["dragonyard", deeds.has("dragonyard")]]
 	return [["rampart", home().land.ramparts.size() >= 20], ["town", towns.size() > 1 or deeds.has("town")], ["shore", found.has("shore")],
 		["khazars", deeds.has("repelled.khazars") or pacts.get("khazars", {}).get("married", false) or relations.khazars >= 40.0], ["greathall", deeds.has("greathall")]]
 
 
 func all_done() -> bool:
-	return age >= 2 and goals().all(func(g: Array) -> bool: return g[1])
+	return age >= LAST_AGE and goals().all(func(g: Array) -> bool: return g[1])
 
 
 # --- saving ------------------------------------------------------------------
 
 func save() -> Dictionary:
-	var d := {"version": VERSION, "towns": towns.map(func(t: Village) -> Dictionary: return t.save()), "field": field.save() if field else {}, "rng": rng.state}
+	var d := {"version": VERSION, "towns": towns.map(func(t: Village) -> Dictionary: return t.save()), "field": field.save() if field else {}, "rng": rng.state,
+		"court": court.save(), "abroad": abroad.save()}
 	for key: String in SAVED:
 		d[key] = get(key)
 	return d
@@ -878,6 +963,9 @@ static func restore(d: Dictionary) -> Realm:
 	var r := Realm.new()
 	for key: String in SAVED:
 		var value: Variant = d[key]
+		if key == "relations":        # and the neighbours that came later
+			for people: String in Data.peoples:
+				value.get_or_add(people, float(Data.peoples[people].start))
 		if value is Array:
 			(r.get(key) as Array).assign(value)
 		else:
@@ -889,4 +977,6 @@ static func restore(d: Dictionary) -> Realm:
 	if not d.field.is_empty():
 		r.field = Village.restore(d.field, r)
 		r._listen(r.field)
+	r.court.restore(d.get("court", {}))
+	r.abroad.restore(d.get("abroad", {}))
 	return r

@@ -13,6 +13,9 @@ signal rallied
 const NEAR := 134.0      # metres from the fire where foes slow down and their patience starts to run out
 const ENOUGH := 2        # hearths after which robbers from the sea have what they came for
 const SAIL_SECONDS := 26.0
+const HOME := 1.6        # how much longer people stand fast behind their own stakes
+const BUCKET := 4.0      # metres; everybody is sorted into squares of this size, so nobody has to look at the whole field
+const WIDE := 130        # squares per side
 
 enum Order { FREE, MOVE, ATTACK, HOLD, RETREAT, FLEE }
 
@@ -35,6 +38,7 @@ class Fighter extends RefCounted:
 	var post := -1              # tower id of an archer
 	var arrows := 0             # what is left in the quiver of a mounted archer
 	var speed := 0.0            # current speed, for the eyes only
+	var run := 0.0              # metres since the last blow, for those who strike hardest at full gallop
 	var foe: Fighter
 	var way := PackedVector2Array()
 	var way_to := Vector2.INF
@@ -54,7 +58,7 @@ var land: Land
 var fighters: Array[Fighter] = []
 var rng := RandomNumberGenerator.new()
 var strength := {"men": 0, "foes": 0}   # heads when courage was last counted
-var phase := ""        # what the foes are up to: "", sail, ride, gather, charge, flee, leave
+var phase := ""        # what the foes are up to: "", sail, ride, camp, gather, charge, flee, leave, or hold in their own fort
 var clock := 0.0       # seconds in this phase
 var raging := 0.0      # seconds since the foes came near
 var target := -2       # hearth the foes want: -1 village fire, else a house id
@@ -71,11 +75,20 @@ var _ours: Array[Fighter] = []      # on their feet
 var _foes: Array[Fighter] = []
 var _bold := 1.0                    # what inventions, gods and laws add, looked up once a tick
 var _strike_more := 1.0
+var _head := PackedInt32Array()     # square -> the last fighter in it, -1 = nobody
+var _next := PackedInt32Array()     # fighter -> the one before in the same square
+var _ways := {}                      # long ways somebody asked for a moment ago, for all who go along
+var _turn := 0
+var _breach := Vector2.INF          # where the stakes of a fort are being broken
+var _storm: bool:                   # this time it is our men who come from outside
+	get: return phase == "hold"
 
 
 func _init(of: Village) -> void:
 	_village = weakref(of)
 	land = of.land
+	_head.resize(WIDE * WIDE)
+	_head.fill(-1)
 
 
 # --- who is here -------------------------------------------------------------
@@ -111,8 +124,8 @@ func courage(theirs: bool) -> float:
 	var full: int = strength.foes if theirs else strength.men
 	if full == 0:
 		return 0.0
-	var left := _foes.size() if theirs else men().size()
-	var bears := float(Data.units.flee_when_fallen) * (1.0 if theirs else _bold)
+	var left := (_foes if theirs else _ours).filter(func(f: Fighter) -> bool: return f.post < 0).size()
+	var bears := float(Data.units.flee_when_fallen) * (1.0 - village.power("dread") if theirs else _bold) * (HOME if theirs and phase == "hold" else 1.0)
 	return clampf(1.0 - (full - left) / (full * bears), 0.0, 1.0)
 
 
@@ -132,7 +145,8 @@ func enlist(kind: String, pos: Vector2, post := -1) -> Fighter:
 	fighters.append(f)
 	if f.theirs:
 		_foes.append(f)
-		strength.foes += 1
+		if post < 0:
+			strength.foes += 1
 	else:
 		_ours.append(f)
 		if post < 0:
@@ -145,6 +159,28 @@ func disband() -> void:
 	strength = {"men": 0, "foes": 0}
 	rally = 0.0
 	_count()
+
+
+## The people of a tribe in their own fort: bows on the towers, spears behind the stakes.
+func defend(heads: int, side: int) -> void:
+	gate = entry({"way": "land", "side": -side})
+	var posts := village.sites.filter(func(s: Dictionary) -> bool: return Village.posts_of(s) > 0)
+	for i in heads:
+		if i % 5 == 0:
+			var s: Dictionary = posts[i / 5 % posts.size()] if i / 5 < posts.size() * 3 and not posts.is_empty() else {}
+			enlist("watcher", Village.middle(s) if s else Land.centre(land.open_cell(land.walkers, Land.cell(Village.FIRE + Vector2.from_angle(i) * 9.0))), s.id if s else -1)
+		else:
+			enlist("tribesman", Land.centre(land.open_cell(land.walkers, Land.cell(Village.FIRE + Vector2.from_angle(i * 2.4) * (3.0 + 0.9 * sqrt(i))))))
+	_enter("hold")
+
+
+## Where our army stands before it goes against a fort: out of the reach of its bows.
+func camp_of(side: int) -> Vector2:
+	var from := entry({"way": "land", "side": side})
+	for p in land.way(land.riders, from, Village.FIRE + Vector2(0, 3)):
+		if p.distance_to(Village.FIRE) < 96.0:
+			return p
+	return from
 
 
 ## Foes come out of the haze: over the frozen river, by land, or in ships.
@@ -294,6 +330,9 @@ func order_line(who: Array[Fighter], a: Vector2, b: Vector2, look: Vector2, brac
 ## The helper of the cosy mode: stand where the foes' way is narrowest and there is room for a line.
 func let_captain_lead() -> void:
 	var band: Array[Fighter] = men().filter(func(f: Fighter) -> bool: return f.order != Order.FLEE)
+	if _storm:
+		order_attack(band, null)
+		return
 	var path := forecast()
 	if band.is_empty() or path.size() < 4:
 		return
@@ -356,6 +395,8 @@ func tick(dt: float) -> void:
 	clock += dt
 	_bold = 1.0 + village.power("courage") + village.drill * 0.2
 	_strike_more = 1.0 + village.power("strike") + village.drill * 0.15
+	_turn += 1
+	_sort_in()
 	if phase == "sail" and clock >= SAIL_SECONDS:
 		_arrive(village.raid)
 		_enter("gather")
@@ -364,7 +405,7 @@ func tick(dt: float) -> void:
 		for i in _foes.size():
 			_foes[i].goal = spots[i]
 		landed.emit()
-	if phase != "" and _foes.any(func(f: Fighter) -> bool: return f.pos.distance_to(Village.FIRE) < NEAR):
+	if phase not in ["", "camp", "hold"] and _foes.any(func(f: Fighter) -> bool: return f.pos.distance_to(Village.FIRE) < NEAR):
 		raging += dt
 	_command_foes()
 	for f in fighters:
@@ -375,7 +416,9 @@ func tick(dt: float) -> void:
 			continue
 		f.cool = maxf(f.cool - dt, 0.0)
 		f.stale -= dt
-		if f.theirs:
+		if f.theirs and phase == "hold":
+			_defender(f, dt)
+		elif f.theirs:
 			_foe(f, dt)
 		elif f.post >= 0:
 			_shoot(f)
@@ -423,7 +466,9 @@ func _man(f: Fighter, dt: float) -> void:
 		Order.FREE, Order.ATTACK:
 			if f.foe == null or not f.foe.up() or f.order == Order.FREE:
 				f.foe = _nearest(f, _foes, 400.0 if f.order == Order.ATTACK else float(f.unit.sight))
-			if f.foe:
+			if f.unit.has("hack") and _storm and f.order == Order.ATTACK:
+				_walk(f, Village.FIRE + Vector2(0, 3), dt)
+			elif f.foe:
 				_close_in(f, dt)
 			elif f.order == Order.ATTACK:
 				f.order = Order.FREE
@@ -441,7 +486,7 @@ func _shoot(f: Fighter) -> bool:
 	if f.cool <= 0.0:
 		f.cool = f.unit.seconds
 		f.arrows -= 1
-		var hit := rng.randf() < float(f.unit.chance) * (1.0 - _cover(f.foe)) * (1.0 if f.theirs else 1.0 + village.power("arrows") * 0.5)
+		var hit := rng.randf() < float(f.unit.chance) * (1.0 - _cover(f.foe, true)) * (1.0 if f.theirs else 1.0 + village.power("arrows") * 0.5)
 		loosed.emit(f, f.foe, hit)
 		if hit:
 			_hurt(f.foe, float(f.unit.damage) * (1.0 if f.theirs else 1.0 + village.power("arrows")))
@@ -449,8 +494,27 @@ func _shoot(f: Fighter) -> bool:
 
 
 ## What a shield is worth; in a closed line it covers the neighbour too.
-func _cover(f: Fighter) -> float:
-	return minf(float(f.unit.get("guard", 0.0)) + (village.power("guard") if not f.theirs and f.order == Order.HOLD and f.unit.has("guard") else 0.0), 0.75)
+func _cover(f: Fighter, arrow := false) -> float:
+	var held: float = 0.0
+	if not f.theirs and f.order == Order.HOLD:
+		held = (village.power("guard") if f.unit.has("guard") else 0.0) + (village.power("cover") if arrow else 0.0)
+	return minf(float(f.unit.get("guard", 0.0)) + held, 0.8)
+
+
+## Somebody of a tribe: the bows shoot, the spears run to where the stakes break and stay inside as long as there is an inside.
+func _defender(f: Fighter, dt: float) -> void:
+	if f.unit.has("shoots"):
+		_shoot(f)
+		return
+	f.foe = _nearest(f, _ours, f.unit.sight)
+	if f.foe and land.fence_between(f.pos, f.foe.pos).x < 0:
+		_close_in(f, dt)
+	elif f.foe and f.pos.distance_to(f.foe.pos) <= f.reach():
+		_strike(f, true)
+	elif _breach != Vector2.INF and f.id % 3 > 0:
+		_walk(f, _breach + (Village.FIRE - _breach).normalized() * 3.2 + Vector2.from_angle(f.id * 2.4) * (f.id % 7) * 0.5, dt)
+	else:
+		_walk(f, f.goal, dt)
 
 
 func _foe(f: Fighter, dt: float) -> void:
@@ -465,7 +529,7 @@ func _foe(f: Fighter, dt: float) -> void:
 		"ride":
 			f.foe = null
 			_walk(f, village.hearth_spot(target), dt, 1.0 if clock < 200.0 else 1.3)
-		"gather":
+		"gather", "camp":
 			f.foe = _nearest(f, _ours, float(f.unit.reach) + 0.5 if not skirmisher else 4.0)
 			if f.foe:
 				_strike(f, false)
@@ -505,9 +569,9 @@ func _skirmish(f: Fighter, dt: float) -> bool:
 
 ## One mind for the whole band: come in, gather out of reach, then charge.
 func _command_foes() -> void:
-	if phase in ["", "sail"] or _foes.is_empty():
+	if phase in ["", "sail", "hold"] or _foes.is_empty():
 		return
-	if phase in ["ride", "gather", "charge"]:
+	if phase in ["ride", "camp", "gather", "charge"]:
 		if raging > float(Data.rules.raid.patience_seconds) * (2.0 if village.camp else 1.0):
 			_enter("leave")
 		elif not village.burning(target) and not _pick_target():
@@ -518,14 +582,25 @@ func _command_foes() -> void:
 			_enter("leave")   # the cosy mode always leaves you one fire
 	if phase == "ride":
 		var first: Fighter = null
-		for f in _foes:
-			if first == null or _threat(f.pos) < _threat(first.pos):
-				first = f
-		if _threat(first.pos) < float(Data.units.gather_metres):
-			_enter("gather")
+		var least := INF
+		for i in range(_turn % 6, _foes.size(), 6):       # a few of them each time, it is a long look round
+			var close := _threat(_foes[i].pos)
+			if close < least:
+				least = close
+				first = _foes[i]
+		if first == null:
+			return
+		var siege := _foes.any(func(f: Fighter) -> bool: return f.unit.has("hack"))
+		if least < float(Data.rules.siege.metres if siege else Data.units.gather_metres):
+			_enter("camp" if siege else "gather")
 			var spots := cluster(first.pos, _foes.size(), 2.6)
 			for i in _foes.size():
 				_foes[i].goal = spots[i]
+	elif phase == "camp":
+		# they cut off the town until the rams are ready, or until somebody comes out against them
+		if clock > float(Data.rules.siege.seconds) or men().any(func(m: Fighter) -> bool: return _nearest(m, _foes, 16.0) != null):
+			raging = 0.0
+			_enter("charge")
 	elif phase == "gather":
 		var near := _foes.filter(func(f: Fighter) -> bool: return f.pos.distance_to(f.goal) < 4.0)
 		if clock > float(Data.units.gather_seconds) and (clock > 20.0 or near.size() >= _foes.size() - 2):
@@ -571,7 +646,11 @@ func _best_way(from: Vector2) -> Array:
 
 
 func _judge(dt: float) -> void:
-	if phase in ["ride", "gather", "charge"] and courage(true) <= 0.0:
+	if phase == "hold":        # a fort falls when its people lose heart, and ours go home when they do
+		if courage(true) <= 0.0 or courage(false) <= 0.0:
+			finish(courage(true) <= 0.0)
+		return
+	if phase in ["ride", "camp", "gather", "charge"] and courage(true) <= 0.0:
 		_enter("flee")
 	if phase not in ["", "sail"] and _foes.is_empty():
 		finish(phase == "flee")
@@ -596,9 +675,41 @@ func _judge(dt: float) -> void:
 
 # --- small steps -------------------------------------------------------------
 
+func _square(p: Vector2) -> int:
+	return clampi(int((p.y - Land.CORNER.y) / BUCKET), 0, WIDE - 1) * WIDE + clampi(int((p.x - Land.CORNER.x) / BUCKET), 0, WIDE - 1)
+
+
+func _sort_in() -> void:
+	_head.fill(-1)
+	_next.resize(fighters.size())
+	for i in fighters.size():
+		var f := fighters[i]
+		if f.up():
+			var q := _square(f.pos)
+			_next[i] = _head[q]
+			_head[q] = i
+
+
 func _nearest(f: Fighter, among: Array[Fighter], within: float) -> Fighter:
 	var best: Fighter = null
 	var best_d := within * within
+	if within <= 8.0:
+		var r := ceili(within / BUCKET)
+		var q := _square(f.pos)
+		for y in range(-r, r + 1):
+			for x in range(-r, r + 1):
+				var i := _head[clampi(q + y * WIDE + x, 0, WIDE * WIDE - 1)]
+				while i >= 0:
+					var o := fighters[i]
+					var d := f.pos.distance_squared_to(o.pos)
+					if d < best_d and o.theirs != f.theirs and o.up() and o.order != Order.FLEE and (o.post < 0 or f.unit.has("shoots")):
+						best = o
+						best_d = d
+					i = _next[i]
+		return best
+	# whoever looks far keeps an eye on the same foe for a moment
+	if f.foe and (f.id + _turn) % 4 != 0 and f.foe.up() and f.foe.order != Order.FLEE and f.foe.theirs != f.theirs and f.pos.distance_squared_to(f.foe.pos) < best_d:
+		return f.foe
 	for o in among:
 		var d := f.pos.distance_squared_to(o.pos)
 		if d < best_d and o.up() and o.order != Order.FLEE and (o.post < 0 or f.unit.has("shoots")):
@@ -623,21 +734,30 @@ func _strike(f: Fighter, braced: bool) -> void:
 	if f.cool > 0.0:
 		return
 	f.cool = float(f.unit.seconds) * (1.0 + 0.25 * f.tired)
-	var chance: float = float(f.unit.chance) * (1.0 - _cover(f.foe))
+	var chance: float = float(f.unit.chance) * (1.0 - _cover(f.foe) * (0.4 if f.unit.has("breaks_shields") else 1.0))
 	if not f.theirs:
 		chance *= _strike_more * (1.0 + (village.power("strike.horse") if f.unit.has("mounted") else 0.0))
 		if land.forest(Land.cell(f.pos)) > 0.6:
 			chance *= 1.0 + village.power("ambush")
-	if land.fence_between(f.pos, f.foe.pos).x >= 0:
+		if land.frozen and land.is_river(Land.cell(f.pos)):
+			chance *= 1.0 + village.power("strike.ice")
+	var stakes := land.fence_between(f.pos, f.foe.pos)
+	if stakes.x >= 0:
 		chance *= float(f.unit.over_fence)
+		if land.ramparts.has(stakes) and f.theirs != _storm:
+			chance *= 0.55       # those on the wall strike down, those below strike up
 		braced = false   # nobody rides into the spear there
 	var hit := rng.randf() < chance
+	var weight := 1.0
+	if f.unit.has("charge") and f.run > 9.0:
+		weight = float(f.unit.charge) + (village.power("charge") if not f.theirs else 0.0)
+	f.run = 0.0
 	struck.emit(f, f.foe, hit)
 	if hit:
 		var hard := braced and f.foe.unit.has("mounted") and f.unit.has("damage_braced")
 		if hard:
 			f.foe.cool = maxf(f.foe.cool, float(Data.units.shy_seconds))   # the horse shies
-		_hurt(f.foe, float(f.unit.damage_braced) * (1.0 + village.power("braced")) if hard else float(f.unit.damage))
+		_hurt(f.foe, float(f.unit.damage_braced) * (1.0 + village.power("braced")) if hard else float(f.unit.damage) * weight)
 
 
 func _hurt(f: Fighter, amount: float) -> void:
@@ -658,13 +778,15 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	if f.pos.distance_to(goal) < 0.35:
 		f.way.clear()
 		return true
-	var grid := land.riders if f.theirs else land.walkers
+	var outside := f.theirs != _storm       # whoever comes from outside has to break what the others climb over
+	var grid := land.riders if outside else land.walkers
 	if f.stale <= 0.0 or f.way_to.distance_to(goal) > 2.0:
-		f.stale = rng.randf_range(1.0, 1.6)
+		var far := f.pos.distance_to(goal) > 40.0
+		f.stale = rng.randf_range(1.0, 1.6) * (4.0 if far else 1.0)
 		f.way_to = goal
 		f.way.clear()
 		if not land.clear_line(grid, f.pos, goal):
-			f.way = land.way(grid, f.pos, goal)
+			f.way = _shared_way(grid, f.pos, goal) if far else land.way(grid, f.pos, goal)
 	while f.way.size() > 1 and f.pos.distance_to(f.way[0]) < 1.5:
 		f.way.remove_at(0)
 	var next := goal if f.way.is_empty() else f.way[0]
@@ -676,7 +798,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 			return true   # as close as it gets
 	var here := Land.cell(f.pos)
 	var step := (next - f.pos).normalized()
-	if f.theirs:
+	if outside:
 		var stakes := land.fence_between(f.pos, f.pos + step * 1.1)
 		if stakes.x >= 0:
 			_hack(f, stakes)
@@ -686,7 +808,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	if f.theirs:
 		if mounted and land.is_river(here):
 			pace = f.unit.speed_ice
-		if f.pos.distance_to(Village.FIRE) > NEAR:
+		if f.pos.distance_to(Village.FIRE) > NEAR and phase != "hold":
 			pace *= 2.2
 	else:
 		pace *= 1.0 + village.power("speed") + (village.power("speed.horse") if mounted else 0.0) + (village.power("speed.winter") if land.frozen and not mounted else 0.0)
@@ -694,34 +816,69 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	if land.fences.has(here) and not land.gates.has(here):
 		pace *= 0.4   # own people climb over
 	var space := float(f.unit.space)
-	for band: Array[Fighter] in [_ours, _foes]:
-		for o in band:
-			var gap := f.pos - o.pos
-			var room: float = (space + float(o.unit.space)) * 0.5
-			if o != f and o.post < 0 and gap.length_squared() < room * room:
-				step += gap.normalized() * (1.0 - gap.length() / room) * 1.6 if gap != Vector2.ZERO else Vector2.from_angle(rng.randf() * TAU)
+	var q := _square(f.pos)
+	for y: int in [-WIDE, 0, WIDE]:
+		for x: int in [-1, 0, 1]:
+			var i := _head[clampi(q + y + x, 0, WIDE * WIDE - 1)]
+			while i >= 0:
+				var o := fighters[i]
+				i = _next[i]
+				var gap := f.pos - o.pos
+				var room: float = (space + float(o.unit.space)) * 0.5
+				if o != f and o.post < 0 and o.up() and gap.length_squared() < room * room:
+					step += gap.normalized() * (1.0 - gap.length() / room) * 1.6 if gap != Vector2.ZERO else Vector2.from_angle(rng.randf() * TAU)
 	var move := step.limit_length(1.0) * minf(pace * dt, f.pos.distance_to(next))
 	for way: Vector2 in [move, Vector2(move.x, 0), Vector2(0, move.y)]:
 		var c := Land.cell(f.pos + way)
-		if c == here or not grid.is_point_solid(c) and not (f.theirs and land.fences.has(c)):
+		if c == here or not grid.is_point_solid(c) and not (outside and land.fences.has(c)):
 			f.pos += way
 			f.speed = way.length() / dt
+			f.run += way.length()
+			if c != here and mounted and f.theirs and land.traps.has(c):
+				_tread(f, c)
 			break
 	if move.length_squared() > 0.0001:
 		f.face = f.face.lerp(move.normalized(), 0.35).normalized()
 	return false
 
 
+## A hoof finds the iron thorns; after a few of them they are trodden into the ground.
+func _tread(f: Fighter, c: Vector2i) -> void:
+	land.traps[c] -= 1
+	if land.traps[c] <= 0:
+		land.traps.erase(c)
+		village.ways_changed.emit()
+	f.cool = maxf(f.cool, float(Data.units.shy_seconds))
+	_hurt(f, float(Data.rules.trap.hurt))
+
+
+## Whoever starts close to somebody who has just looked for the same way goes along with them.
+func _shared_way(grid: AStarGrid2D, from: Vector2, to: Vector2) -> PackedVector2Array:
+	var key := [int(from.x / 14.0), int(from.y / 14.0), Land.cell(to), grid == land.riders]
+	var known: Array = _ways.get(key, [-99, PackedVector2Array()])
+	if _turn - int(known[0]) < 20:
+		var way: PackedVector2Array = known[1]
+		for i in range(mini(10, way.size()) - 1, -1, -1):
+			if land.clear_line(grid, from, way[i]):
+				return way.slice(i)
+	if _ways.size() > 60:
+		_ways.clear()
+	var own := land.way(grid, from, to)
+	_ways[key] = [_turn, own]
+	return own
+
+
 func _hack(f: Fighter, c: Vector2i) -> void:
 	f.face = (Land.centre(c) - f.pos).normalized()
 	if f.cool > 0.0:
 		return
-	f.foe = _nearest(f, _ours, float(f.unit.reach) + 0.8)
-	if f.foe and f.foe.post < 0 and not f.unit.has("shoots") and rng.randf() < float(Data.units.strikes_over_fence):
+	_breach = Land.centre(c)
+	f.foe = _nearest(f, _ours if f.theirs else _foes, float(f.unit.reach) + 0.8)
+	if f.foe and f.foe.post < 0 and not f.unit.has("shoots") and not f.unit.has("hack") and rng.randf() < float(Data.units.strikes_over_fence):
 		_strike(f, false)
 		return
 	f.cool = f.unit.seconds
-	var left := land.fences[c] - 1
+	var left := land.fences[c] - int(f.unit.get("hack", 1))
 	land.set_fence(c, left)
 	fence_struck.emit(c, left <= 0)
 
