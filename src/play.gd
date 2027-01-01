@@ -189,13 +189,33 @@ func _on_omen() -> void:
 func look_at_it() -> void:
 	var o: Dictionary = realm.omens.now
 	var out: Vector2 = o.at - Village.FIRE
+	eye.lean = {"rise": -0.21, "embers": 0.42, "singer": 0.42}.get(o.id, 0.0)      # over the roofs, or down between them
 	if o.id == "rise":
 		eye.face(0.0)
-		eye.tilt = -0.21      # over the roofs
 		eye.lift = 0.55
 	elif o.id in ["white", "iron"]:      # from the houses towards the wood
 		eye.face(atan2(out.x, -out.y))
+	elif o.id in ["embers", "singer", "tusk"]:
+		eye.face(_free_side(o.at))
 	eye.go(o.at + (Vector2(12, 0) if o.id == "caravan" else Vector2.ZERO), {"white": 24.0, "tusk": 18.0, "caravan": 44.0, "birds": 78.0, "stone": 40.0, "rise": 46.0}.get(o.id, 30.0))
+
+
+## The side from which the least stands in front of it, and as near as can be to where we are looking from now.
+func _free_side(at: Vector2) -> float:
+	var best := eye.turn
+	var least := INF
+	for i in 12:
+		var angle := eye.turn + PI / 6.0 * ((i + 1) / 2) * (1.0 if i % 2 else -1.0)
+		var back := Vector2.DOWN.rotated(angle)
+		var hides := i * 0.5
+		for s in village.sites:
+			var m := Village.middle(s) - at
+			if absf(m.cross(back)) < Village.size_of(s.type, 0).x * Land.CELL * 0.5 + 1.0:
+				hides += clampf(20.0 - m.dot(back), 0.0, 20.0) * float(m.dot(back) > 0.0)
+		if hides < least:
+			least = hides
+			best = angle
+	return best
 
 
 # --- saving ------------------------------------------------------------------

@@ -35,6 +35,13 @@ zeigen Erfindungen, Versammlung, Nachbarn und Reichskarte, F6 den Hof. Alle Tast
 stehen im Menü unter Steuerung.
 
 
+Neu in 0.3.1
+------------
+Im Winter kommen die Händler mit Schlitten über das Eis und brauchen keine
+Anlegestelle. Im Schnee stehen nur noch Halme statt ganzer Grasbüschel. Ein
+beschädigtes Tor ist nach dem Laden noch genauso beschädigt wie vorher.
+
+
 Neu in 0.3
 ----------
 Das dritte Zeitalter: Ämter, Fraktionen und Verwalter, sechs Stämme mit eigenen
@@ -93,6 +100,10 @@ graphics to "Medium" or "Low" there, or let the game lower the sharpness when ne
 The folders "data" and "lang" hold all numbers and texts as plain text files. Edit
 them, save, restart the game. If a file is missing or broken, the game uses the
 built-in one. Saves from version 0.2 go on, those from version 0.1 no longer fit.
+
+New in 0.3.1: in winter the traders come over the ice with sleds and need no landing,
+only dry stalks show through the snow, and a battered gate is still battered after
+loading.
 
 New in 0.3: the third age with its court, stewards, tribes, sieges and voyages to the
 Greeks, and houses that grow. Click a building to add a wing, a beast on the gable, a

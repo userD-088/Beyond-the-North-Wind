@@ -1391,6 +1391,10 @@ func save_test() -> void:
 	check(w.over != "" or w.done.has("raid_result"), "and the year goes on to its end: %s, raid %s" % [w.over, w.done.get("raid_result", "-")])
 	var r := Game.load_game(Menu.GROWN)
 	check(r != null and r.age == 3 and r.deeds.has_all(["highfort", "suntower", "birdship"]) and not r.known.has("dragon_taming"), "the grown realm opens")
+	var gated: Village = prince(8).home()
+	var gate: Vector2i = gated.land.gates.keys()[0]
+	gated.land.set_fence(gate, 7, false, true)
+	check(Village.restore(gated.save()).land.fences[gate] == 7, "a battered gate is as battered after loading")
 	for i in 600:
 		r.tick(STEP)
 	check(r.home().over == "" and r.towns.size() > 1, "and goes on: %d families, %d towns, %d at court" % [r.home().families, r.towns.size(), r.court.offices.size()])

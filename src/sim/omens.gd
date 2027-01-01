@@ -114,7 +114,18 @@ func _place_for(id: String, v: Village) -> Vector2:
 				if wood >= 7 and land.trees_near(Land.cell(p), 4.0).is_empty():
 					return p
 		"singer":
-			return Village.FIRE + Vector2(6.5, 4.5)
+			var best := Village.FIRE
+			var most := 0.0
+			for i in 12:       # by the fire, where there is most room
+				var p := Village.FIRE + Vector2.from_angle(i * TAU / 12.0) * 4.8
+				var room := INF
+				for s in v.sites:
+					var a := Village.area(s)
+					room = minf(room, p.distance_to(p.clamp(Vector2(a.position) * Land.CELL + Land.CORNER, Vector2(a.end) * Land.CELL + Land.CORNER)))
+				if room > most:
+					most = room
+					best = p
+			return best
 		"caravan":
 			return v.on_ice() - Vector2(0, 8.0)
 	return Village.FIRE

@@ -65,7 +65,7 @@ var _ahead := Vector3.ZERO
 var _now := 0.0
 
 
-func _init(room := {"man": 80, "woman": 40, "child": 40, "horse": 24, "elk": 8, "wolf": 16, "dog": 6, "cow": 12, "sheep": 24, "pig": 8, "goose": 16, "hen": 24, "crane": 8}) -> void:
+func _init(room := {"man": 80, "woman": 40, "child": 40, "horse": 24, "elk": 8, "mammoth": 2, "wolf": 16, "dog": 6, "cow": 12, "sheep": 24, "pig": 8, "goose": 16, "hen": 24, "crane": 8}) -> void:
 	for kind: String in room:
 		var figure := Figures.of(kind)
 		_sets[kind] = []

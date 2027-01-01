@@ -139,7 +139,7 @@ func _open(at: Vector2, metres: float) -> void:
 
 ## The middle of the train, which the camera follows.
 func sleds_at() -> Vector2:
-	return trek.spot(_shown - (BEHIND + GAP * (trek.sleds - 1)) * 0.3)
+	return trek.spot(_shown - (BEHIND + GAP * (trek.sleds - 1)) * 0.55)      # so far back that it runs above the panel
 
 
 func show_frame(live: float) -> void:

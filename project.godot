@@ -7,7 +7,7 @@ config/name="Beyond the North Wind"
 config/name_localized={
 "de": "Jenseits des Nordwindes"
 }
-config/version="0.3.0"
+config/version="0.3.1"
 run/main_scene="res://src/main.tscn"
 config/icon="res://assets/icon.png"
 config/windows_native_icon="res://assets/icon.ico"

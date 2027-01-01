@@ -1848,12 +1848,12 @@ static func restore(d: Dictionary, of: Realm = null) -> Village:
 	v.land.trees = Marshalls.base64_to_raw(d.trees).decompress(Land.N * Land.N, FileAccess.COMPRESSION_ZSTD)
 	for cut: Array in d.cuts:
 		v.land.level(cut[0], cut[1])
-	v.land.fences.assign(d.fences)
-	v.land.ramparts.assign(d.ramparts)
 	v.land.holes.assign(d.holes)
 	v.land.traps.assign(d.get("traps", {}))
 	for s in v.sites:
 		v._occupy(s, true)
+	v.land.fences.assign(d.fences)        # after the gates: theirs may have been battered
+	v.land.ramparts.assign(d.ramparts)
 	v._count_annexes()
 	v.battle.restore(d.battle)
 	if d.get("trial", {}):

@@ -13,6 +13,7 @@ var turn := 0.0            # 0 looks north, radians clockwise
 var far := 62.0
 var tilt := 0.0            # added to the usual angle, radians
 var lift := 0.0            # raises the eyes from the ground to the sky, radians
+var lean := 0.0            # tilt for as long as something is being shown
 var pace := 1.0            # of gliding there; small when something is to be seen on the way
 
 var _spot := Village.FIRE
@@ -37,7 +38,7 @@ func place() -> void:
 	_spot = spot
 	_turn = turn
 	_far = far
-	_tilt = tilt
+	_tilt = tilt + lean
 	_lift = lift
 	_aim()
 
@@ -70,7 +71,7 @@ func _process(dt: float) -> void:
 	_spot = _spot.lerp(spot, k)
 	_turn = lerpf(_turn, turn, k)
 	_far = lerpf(_far, far, k)
-	_tilt = lerpf(_tilt, tilt, k)
+	_tilt = lerpf(_tilt, tilt + lean, k)
 	_lift = lerpf(_lift, lift, 1.0 - exp(-dt * 1.6 * minf(pace * 4.0, 1.0)))
 	_aim()
 

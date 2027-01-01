@@ -26,8 +26,9 @@ func show_now() -> void:
 	if shape != "" and shape != _shape:
 		_make(_on_the_way(trek) if trek else _in_the_land())
 	_shape = shape
-	if shape == "" and not play.village.trial:      # nothing in the sky any more
+	if shape == "" and not play.village.trial:      # nothing to be seen any more
 		play.eye.lift = 0.0
+		play.eye.lean = 0.0
 	if trek and _bar:
 		_bar.show_value(trek.way if trek.phase == "march" else 1.0 - trek.clock / float(trek.rules.rest_seconds))
 

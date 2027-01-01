@@ -616,6 +616,7 @@ func travelling() -> void:
 	var tests: Node = preload("res://tests/run.gd").new()
 	var r: Realm = tests.prince(8)
 	tests.stock_up(r)
+	var hard: Realm = tests.trek(4, 3)
 	tests.free()
 	var o := r.omens
 	o._show("embers", r.home())
@@ -670,6 +671,47 @@ func travelling() -> void:
 	await frames(10)
 	play = get_tree().current_scene
 	check(play.village == r.home() and o.elk == "given", "and home again")
+
+	# the same with a hard heart: nothing is given away
+	await begin(hard)
+	t = play.village.trial
+	t.order("go")
+	t.march = 1
+	while t.phase == "march":
+		hard.tick(0.1)
+	t.answer(false)
+	await frames()
+	t.march = 4
+	for lost: String in ["under the ice", "in the storm"]:
+		hard.omens.cross_over(t)
+		await frames(10)
+		play = get_tree().current_scene
+		t = play.village.trial
+		t.storm = lost == "in the storm"
+		had = t.sleds
+		t.phase = "camp"
+		t.way = 0.0
+		t.order("go")
+		if t.storm:
+			t.blind = true
+			for i in 200:
+				hard.tick(0.1 * float(t.blind))
+		else:
+			t._lose_sled()
+		await frames(30)
+		check(t.sleds == had - 1 and (play.world.trial._left != null) != (lost == "in the storm"), "a sled stays behind " + lost)
+	t.march = 8
+	hard.omens.cross_over(t)
+	await frames(10)
+	play = get_tree().current_scene
+	t = play.village.trial
+	t._arrive()
+	await frames(10)
+	check(t.phase == "shut" and not play.world.trial._gate == null, "the gate stays shut")
+	await button(tr("trek.turn"))
+	await frames(10)
+	play = get_tree().current_scene
+	check(play.village == hard.home() and hard.omens.elk == "" and hard.omens.back.size() == 1, "and it is a long way home")
 
 
 func ending() -> void:
