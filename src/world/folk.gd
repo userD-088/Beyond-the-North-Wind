@@ -4,6 +4,7 @@ class_name Folk extends RefCounted
 const PACE := 1.7
 const SWINGS := 0.75       # blows of an axe per second
 const LANDS := 0.5         # at which part of the swing it hits
+const PLANKS := 0.13       # how high one stands on a plank road
 const A := Crowd.Act
 const H := Crowd.Hand
 ## What the first of the two does at the workshop, with what in hand and how it sounds. The rest kneads, stitches and stirs.
@@ -54,6 +55,7 @@ class Beast:
 	var look := 0
 
 var village: Village
+var ways: Ways
 var souls: Array[Soul] = []
 var beasts: Array[Beast] = []
 var blows: Array[Array] = []      # [sound, place] of every tool that landed since the last picture
@@ -63,8 +65,9 @@ var _turned := {}                 # site id -> has its animals
 var rng := RandomNumberGenerator.new()
 
 
-func _init(of: Village) -> void:
+func _init(of: Village, on: Ways) -> void:
 	village = of
+	ways = on
 
 
 func move(dt: float, dark: bool) -> void:
@@ -128,7 +131,7 @@ func _go(s: Soul, to: Vector2, then: Crowd.Act, seconds: float, carry := H.NOTHI
 	s.inside = false
 	s.home = false
 	s.high = 0.0
-	s.way = village.land.way(village.land.walkers, s.pos, to)
+	s.way = ways.way(s.pos, to)
 	if s.way.is_empty() or s.way[-1].distance_to(to) < 3.5:
 		s.way.append(to)
 	s.act = A.WALK
@@ -205,7 +208,7 @@ func _dance(s: Soul) -> void:
 func _labour(s: Soul, job: Dictionary) -> void:
 	var middle := Village.middle(job)
 	var turn: float = -job.rot * PI / 2
-	var marks: Array = Models.marks(job.type, "work", Models.variant(job.type, job.id))
+	var marks: Array = Models.marks(job.type, "work", Models.variant(job.type, job.id), Models.look_of(job))
 	var spot: Vector3 = marks[s.step % marks.size()][0] if not marks.is_empty() else Vector3(0.0, 0.0, Village.size_of(job.type, 0).y + 0.6)
 	var post := middle + Vector2(spot.x, spot.z).rotated(-turn)
 	var front := Vector2(0, 1).rotated(-turn)
@@ -326,8 +329,9 @@ func _drive(dt: float) -> void:
 	for site in village.sites:
 		if site.built >= 1.0 and HERDS.has(site.type) and not _turned.has(site.id) and (site.staffed or site.has("fire")):
 			_turned[site.id] = true
+			var wide := Vector2(Village.size_of(site.type, 0, site.get("size", Vector2i.ZERO))) / Vector2(Village.size_of(site.type, 0))
 			for herd: Array in HERDS[site.type]:
-				_drive_in(herd, site, herd[2])
+				_drive_in(herd, site, Rect2(herd[2].position * wide, herd[2].size * wide))
 		for a: Dictionary in site.get("add", []):
 			if a.id == "pen" and a.built >= 1.0 and not _turned.has([site.id, a.at]):
 				_turned[[site.id, a.at]] = true
@@ -356,7 +360,7 @@ func _drive(dt: float) -> void:
 
 
 func _drive_in(herd: Array, site: Dictionary, pen: Rect2, at := "") -> void:
-	for i in int(herd[1]):
+	for i in int(herd[1]) * ceili(Village.breadth(site)):
 		var b := Beast.new()
 		b.kind = herd[0]
 		b.site = site.id
@@ -386,6 +390,8 @@ func draw(crowd: Crowd, land: Land) -> void:
 			y = World.DECK
 		elif not under.is_empty() and not under.has("crop"):
 			y += 0.1
+		elif land.roads.get(Land.cell(s.pos), 0) == 2:
+			y = maxf(y + PLANKS, World.DECK)
 		y += s.up
 		var swing := s.family * 0.37 + s.role * 0.21
 		crowd.add("guard" if s.trade == "barracks" and s.role == 0 else ["man", "woman", "child"][s.role], Vector3(s.pos.x, y, s.pos.y), s.face, s.stride, s.act, s.hand, s.family * 7 + s.role * 3, fmod(village.time * SWINGS + swing, 1.0), 0.95 + fmod(s.family * 0.618 + s.role * 0.3, 1.0) * 0.09)

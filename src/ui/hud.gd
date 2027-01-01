@@ -139,6 +139,7 @@ func _ready() -> void:
 	_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_root.theme = Look.theme()
 	add_child(_root)
+	_root.add_child(Names.new(play))
 	_root.add_child(Overlay.new(play))
 	_make_top()
 	_make_pages()
@@ -561,7 +562,7 @@ func _fill_bar() -> void:
 			var poor := not village.can_pay(Village.price(t))
 			c.set_pressed_no_signal(play.type == t)
 			c.disabled = not open
-			c.get_child(0).modulate = Color(1, 1, 1, 1.0 if open and not poor else (0.5 if open else 0.22))
+			c.get_child(0).modulate = Color(1, 1, 1, 1.0 if open and not poor else (0.55 if open else 0.32))
 			c.modulate = Color.WHITE.lerp(Color(1.5, 1.25, 0.8), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)) if _advice_now.get("type", "") == t and advice_key not in ["wait_wood", "wait_goods"] and Game.settings.advice else Color.WHITE
 			c.tooltip_text = tr("b." + t) + "\n" + _describe(t) + _made_of(t) + ("" if open else "\n" + _locked(t)) + ("\n" + tr("why.goods") if open and poor else ""))
 
@@ -574,10 +575,22 @@ func _locked(type: String) -> String:
 	return Game.say("locked.after", {"what": tr("b." + def.after)}) if def.has("after") and village.count(def.after) == 0 else tr("why.unknown")
 
 
+## How large a field is, what it brings in a year and how many families it keeps busy.
+func plot_text(s: Dictionary) -> String:
+	var size := Village.size_of(s.type, 0, s.get("size", Vector2i.ZERO)) * int(Land.CELL)
+	var text := Game.say("plot.size", {"w": size.x, "d": size.y})
+	if Data.buildings[s.type].has("crops"):
+		var good: String = s.get("crop", village.crops_of(s.type)[0])
+		text += ", " + Game.say("plot.bears", {"n": int(village.bears(s.merged({"soil": 1.0}), good)), "what": tr("good." + good)})
+	var hands := Village.crew(s)
+	return text + ", " + (tr("plot.family") if hands == 1 else Game.say("plot.families", {"n": hands}))
+
+
 ## The price and what the workshop turns into what, in words.
 func _made_of(type: String) -> String:
 	var def: Dictionary = Data.buildings[type]
-	var text := "\n" + tr("cost") + " " + goods_text(_first_price(type))
+	var cost := _first_price(type)
+	var text := "\n" + tr("cost") + " " + (tr("cost.nothing") if cost.is_empty() else goods_text(cost))
 	for r: Dictionary in village.recipes_of(type) if def.has("recipes") else []:
 		text += "\n" + recipe_text(r)
 	return text
@@ -594,12 +607,18 @@ static func recipe_text(r: Dictionary) -> String:
 	return (goods_text(r.takes) + " → " if r.has("takes") else "→ ") + goods_text(r.makes) + Game.say("recipe.rate", {"n": r.per_minute})
 
 
+## A picture, what it is called and what it costs. The name takes two lines if it has to, and no word is cut.
 func _tile(picture: String, price: Dictionary, action: Callable) -> Button:
 	var b := Look.button("", action)
 	b.toggle_mode = true
 	Look.niche(b)
-	b.custom_minimum_size = Vector2(maxf(84.0, 12.0 + price.size() * 40.0), 90)
-	var inside := Look.column([Look.icon(picture, 60)], 0)
+	var name := Look.label(tr("b." + picture), 15)
+	var widest := Array(name.text.split(" ")).reduce(func(most: float, word: String) -> float: return maxf(most, Look.TEXT.get_string_size(word, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x), 0.0) as float
+	b.custom_minimum_size = Vector2(maxf(maxf(88.0, widest + 12.0), 12.0 + price.size() * 40.0), 112)
+	name.autowrap_mode = TextServer.AUTOWRAP_WORD
+	name.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name.add_theme_constant_override("line_spacing", -5)
+	var inside := Look.column([Look.icon(picture, 52), name], 0)
 	inside.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inside.alignment = BoxContainer.ALIGNMENT_CENTER
 	var cost := HBoxContainer.new()
@@ -797,10 +816,17 @@ func show_site() -> void:
 		if def.has("stages"):
 			box.add_child(_stage_row(s, def))
 		elif def.has("crops") and def.crops.size() > 1:
-			box.add_child(_choices(s, "crop", village.crops_of(s.type), func(good: String) -> String: return tr("good." + good) + "\n" + Game.say("site.crop", {"n": int(def.crops[good] * s.soil * village.skill(s.type))})))
+			box.add_child(_choices(s, "crop", village.crops_of(s.type), func(good: String) -> String: return tr("good." + good) + "\n" + Game.say("site.crop", {"n": int(village.bears(s, good))})))
 			box.add_child(_keep("site", Look.label("", 17, Look.DIM), func(l: Label) -> void: l.text = Game.say("site.soil", {"n": int(s.soil * 100)})))
 		elif def.has("recipes") and not def.recipes.is_empty():
 			box.add_child(_recipes(s, def))
+		if def.has("spread"):
+			box.add_child(Look.label(plot_text(s), 17, Look.DIM))
+		if def.has("crops") or def.has("recipes") and not def.recipes.is_empty():
+			box.add_child(_keep("site", Look.note("", 350, 17, Look.DIM), func(l: Label) -> void:
+				var road: String = ["none", "path", "planks"][village.road_of(s)]
+				var faster := village.haul(s)
+				l.text = Game.say("site.road." + ("mud" if road == "path" and faster == 0.0 else road), {"n": roundi(faster * 100.0)})))
 		if def.has("work"):
 			box.add_child(_keep("site", Look.button("", func() -> void:
 				if village.staff(s, not s.staffed and not s.waiting):
@@ -828,14 +854,14 @@ func show_site() -> void:
 
 
 ## What people call it: as its owner wishes, after the beast on its gable, or simply what it is.
-func _called(s: Dictionary) -> String:
+func called(s: Dictionary) -> String:
 	var beast: String = Village.annex_at(s, "gable").get("id", "")
 	return s.get("name", Game.say("named." + beast, {"what": tr("b." + s.type)}) if beast != "" else tr("b." + s.type))
 
 
 ## The name of the building. A click on the feather lets the player write another one.
 func _name_line(s: Dictionary) -> Control:
-	var name := _keep("site", Look.title("", 23), func(l: Label) -> void: l.text = _called(s)) as Label
+	var name := _keep("site", Look.title("", 23), func(l: Label) -> void: l.text = called(s)) as Label
 	if s.type == "hearth":
 		return name
 	var field := LineEdit.new()

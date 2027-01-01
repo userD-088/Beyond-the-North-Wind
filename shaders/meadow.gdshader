@@ -5,6 +5,7 @@ render_mode cull_disabled, alpha_to_coverage, world_vertex_coords, diffuse_lambe
 
 // A carpet of tufts that moves with the eye. Every tuft looks up what grows where it stands: grass, reeds, ferns, flowers or nothing.
 uniform sampler2D mask : filter_linear, repeat_disable;     // r trodden, g built over, b tilled, a scorched
+uniform sampler2D worn : filter_linear, repeat_disable;
 uniform sampler2D lie : filter_linear, repeat_disable;      // height, metres from the water, bog (stone below 0), forest
 uniform vec4 map;
 uniform vec4 looks = vec4(0.0);                             // steppe, heath, white chalk, red clay
@@ -34,6 +35,7 @@ void vertex() {
 	if (at.x > 0.01 && at.y > 0.01 && at.x < 0.99 && at.y < 0.99) {
 		l = textureLod(lie, (at * vec2(textureSize(lie, 0) - 1) + 0.5) / vec2(textureSize(lie, 0)), 0.0);
 		vec4 m = textureLod(mask, at, 0.0);
+		m.r = max(m.r, textureLod(worn, at, 0.0).r);
 		float patch_a = textureLod(noise_tex, p * 0.017 + 0.2, 0.0).r;
 		float patch_b = textureLod(noise_tex, p * 0.043, 0.0).r;
 		float bog = max(l.z, 0.0), stony = max(-l.z, 0.0);

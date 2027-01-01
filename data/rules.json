@@ -12,6 +12,7 @@
 	"newcomers":            {"count": 3, "from_minute": 6.0, "every_seconds": 35},
 	"trader":               {"minute": 9.0, "sails_seconds": 42, "stays_seconds": 70, "iron": 12, "seconds_per_swap": 4, "later_minutes": [6.4, 9.0, 11.6]},
 	"market":               {"seconds": 30, "share": 0.8},
+	"roads":                {"path": 0.05, "planks": 0.12},
 	"scouts_minute":        13.5,
 	"scouts_minute_cozy":   7.0,
 	"raid":                 {"earliest": 16.8, "latest": 17.3, "scouted_minutes": 2.0, "warning_seconds": 40, "riders": 12, "more_each_year": 4, "most": 60, "by_age": [12, 12, 30], "more_by_age": [4, 4, 9], "most_by_age": [60, 60, 120], "cozy_share": 0.67, "patience_seconds": 150},

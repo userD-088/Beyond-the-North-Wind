@@ -8,7 +8,7 @@ const SHARPNESS := [1.0, 0.85, 0.72, 0.6]      # shares of the resolution in whi
 const ALLOWED := 15.0      # milliseconds of the graphics card for one picture; sixty a second leave 16.7
 
 var saves := "user://saves/" if OS.get_cmdline_user_args().is_empty() else "user://test_saves/"    # tests keep their hands off real games
-var settings := {"language": "", "quality": "high", "fullscreen": true, "size": 1.0, "volume": 0.8, "edge": false, "advice": true, "cozy": false, "smooth": true}
+var settings := {"language": "", "quality": "high", "fullscreen": true, "size": 1.0, "volume": 0.8, "edge": false, "advice": true, "cozy": false, "smooth": true, "names": true}
 var _step := 0             # which of SHARPNESS
 var _load := 0.0           # milliseconds the graphics card needs, smoothed
 var _calm := 0.0           # seconds since the last change

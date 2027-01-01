@@ -39,6 +39,7 @@ var _i := PackedInt32Array()
 var _part := 0
 var look := ""                    # what has been built on: l and r beside it, u a loft, g a carved gable
 var body := {}                    # the first hut or shed of the plan: at, w, d and what it was built with
+var half := Vector2.ZERO           # metres from the middle of the plot to its edges
 var staged := false               # a great work: all stone first, then all logs, all roofs and in the end the ornament
 
 

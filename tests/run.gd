@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, build_test, roads_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
 		if only.is_empty() and test != grow or not only.is_empty() and only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -80,7 +80,7 @@ func texts_test() -> void:
 			if file.ends_with(".gd"):
 				code += FileAccess.get_file_as_string("res://%s/%s" % [folder, file])
 	var word := RegEx.create_from_string("\"([a-z_]+(?:\\.[a-z_0-9]+)+)\"")
-	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "chop_hint": 1, "clear_hint": 1, "pull_hint": 1, "add_hint": 1, "turn_hint": 1, "trees_near": 1}
+	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "spread_hint": 1, "chop_hint": 1, "clear_hint": 1, "pull_hint": 1, "add_hint": 1, "turn_hint": 1, "trees_near": 1}
 	for m in word.search_all(RegEx.create_from_string("(power|said\\.emit)\\(\"[^\"]*\"").sub(code, "", true)):
 		if de.keys().any(func(k: String) -> bool: return k.begins_with(m.get_string(1).get_slice(".", 0) + ".")):
 			wanted[m.get_string(1)] = 1
@@ -133,6 +133,7 @@ func texts_test() -> void:
 		want.call("mood." + part, [""])
 	for tab: String in Hud.TABS:
 		want.call("tab." + tab, [""])
+	want.call("site.road.", ["none", "path", "planks", "mud"])
 	for page: String in Hud.PAGES:
 		want.call("page." + page, ["", ".d"])
 	for list: String in ["sell", "buy"]:
@@ -302,7 +303,7 @@ func play_year(v: Village, cutters: int, until := 1199.5) -> void:
 		if int(v.time / STEP) % 10 != 0:
 			continue
 		if next < list.size() and v.unlocked(list[next]):
-			var price := int(Data.buildings[list[next]].cost.wood)
+			var price := int(Data.buildings[list[next]].cost.get("wood", 0))
 			if v.stock.wood >= price + (8 if v.season() == Village.WINTER else 0):
 				if put(v, list[next]):
 					next += 1
@@ -701,6 +702,129 @@ func annex_test() -> void:
 				run(v, 15.0)
 	var ways := v.sites.map(func(s: Dictionary) -> bool: return not v.land.walkers.get_id_path(Village.doorstep(s), Land.cell(Village.FIRE + Vector2(0, 3))).is_empty())
 	check(walled > 0 and ways.all(func(open: bool) -> bool: return open), "wings close the alleys but never the last way to the fire: %d refused, %d families" % [walled, v.homes()])
+
+
+## Fields as large as one likes, and walls with towers and gates in them.
+func build_test() -> void:
+	var v := Village.new(11)
+	v.families = 9
+	v.stock.merge({"wood": 40, "tools": 4}, true)      # less than there is room for, or nothing could come back
+	var at := Land.cell(Village.FIRE + Vector2(0, 30))
+	for c in v.land.trees_near(at, 60.0):
+		v.land.fell(c)
+	var wood: int = v.stock.wood
+	check(v.build("field", at, 0, Vector2i(12, 5)) and v.build("field", at - Vector2i(10, 0)) and v.stock.wood == wood, "land costs no wood")
+	var wide: Dictionary = v.sites[0]
+	var usual: Dictionary = v.sites[1]
+	check(Village.area(wide) == Rect2i(at, Vector2i(12, 5)) and v.site_at(at + Vector2i(11, 4)).id == wide.id and v.why_not("house", at + Vector2i(12, 0), 0) == "why.taken", "a field lies where it was drawn out")
+	check(Village.crew(wide) == 2 and Village.crew(usual) == 1 and is_equal_approx(v.bears(wide, "rye"), 2.0 * v.bears(usual, "rye")), "twice the land bears twice as much and takes twice the hands")
+	run(v, 60.0)
+	check(wide.sown > 0.0 and absf(wide.sown - usual.sown - 6.0) < 0.5 and v.staffed() == 3, "it is broken and sown by as many more in the same time: %.1f and %.1f" % [usual.sown, wide.sown])
+	check(v.build("orchard", at + Vector2i(0, 8), 0, Vector2i(10, 8)) and v.stock.wood == wood - 16 and v.stock.tools == 0, "four times the trees cost four times the wood")
+	v.demolish(v.sites[2])
+	check(v.stock.tools == 4 and v.stock.wood == wood, "and it comes back while nothing stands yet")
+	var twin := Village.restore(v.save())
+	check(twin.site_at(at + Vector2i(11, 4)).get("id", -9) == wide.id and twin.bears(twin.sites[0], "rye") == v.bears(wide, "rye"), "its size is saved")
+	v.stock.merge({"wood": 600, "planks": 60, "iron": 6}, true)
+	# a palisade with a gate
+	var line := Play.trail(at + Vector2i(-12, 16), at + Vector2i(13, 16))
+	check(line.all(func(c: Vector2i) -> bool: return v.build("fence", c)), "a palisade of %d pieces" % line.size())
+	var place := v.wall_place("stakegate", Land.centre(at + Vector2i(0, 16)) + Vector2(1.0, 2.5))
+	check(place[1] == 0 and v.build("stakegate", place[0], place[1]) and v.land.fences.size() == line.size() and v.land.gates.size() == 2, "a gate takes the place of two pieces and looks outwards")
+	var through := v.land.way(v.land.walkers, Land.centre(at + Vector2i(-3, 12)), Land.centre(at + Vector2i(-3, 20)))
+	var crossed := false
+	for i in through.size() - 1:
+		crossed = crossed or Array(Play.trail(Land.cell(through[i]), Land.cell(through[i + 1]))).any(func(c: Vector2i) -> bool: return v.land.gates.has(c))
+	check(crossed, "whoever wants to go out takes the gate")
+	check(v.land.fence_between(Land.centre(at + Vector2i(1, 14)), Land.centre(at + Vector2i(1, 18))).x > 0, "strangers stand before a closed one")
+	place = v.wall_place("tower", Land.centre(at + Vector2i(8, 17)))
+	check(v.build("tower", place[0], place[1]) and v.land.fences.size() == line.size() - 2 and v.land.walkers.is_point_solid(at + Vector2i(8, 16)), "a tower grows out of the wall")
+	check(v.wall_place("gate", Land.centre(at + Vector2i(0, 30))).is_empty(), "and far from any wall it stands where one likes")
+	for c in Play.trail(at + Vector2i(14, 6), at + Vector2i(14, 15)):
+		v.build("fence", c)
+	check(v.wall_place("gate", Land.centre(at + Vector2i(15, 10)))[1] == 3, "in the east a gate looks to the east")
+	v.demolish(v.sites.filter(func(s: Dictionary) -> bool: return s.type == "stakegate")[0])
+	check(v.land.gates.is_empty() and not v.land.fences.has(Land.cell(Land.centre(at + Vector2i(0, 16)) + Vector2(1.0, 0.0))), "torn down it leaves a gap")
+
+
+## Roads that somebody lays, and the trails that come by themselves.
+func roads_test() -> void:
+	var v := Village.new(11)
+	v.visit = {}
+	v.raid = {}
+	v.families = 12
+	give(v, {"wood": 600, "planks": 100, "tools": 10})
+	check(put(v, "store") and put(v, "sawpit", Vector2(46, 26)) and put(v, "sawpit") and put(v, "house"), "a store, two saw pits and a house")
+	var store: Dictionary = v.sites[0]
+	var pit: Dictionary = v.sites[1]
+	for s in v.sites:
+		s.built = 1.0
+		v.site_changed.emit(s)
+	give(v, {"wood": 40})
+	var wood: int = v.stock.wood
+	var line := v.land.walkers.get_id_path(Village.doorstep(pit), Village.doorstep(store))
+	check(line.all(func(c: Vector2i) -> bool: return v.build("road", c)) and v.land.roads.size() == line.size() and v.stock.wood == wood and v.why_not("road", line[1], 0) == "why.taken", "a path of %d cells costs nothing" % line.size())
+	check(v.road_of(pit) == 1 and v.road_of(v.sites[2]) == 0 and v.haul(pit) == 0.0, "it leads to the store, but in spring it is mud")
+	v.time = 400.0
+	check(is_equal_approx(v.haul(pit), float(Data.rules.roads.path)), "in summer it is dry")
+	v.pull_fence(line[line.size() / 2])
+	check(v.road_of(pit) == 0, "with a gap in it it leads nowhere")
+	check(line.all(func(c: Vector2i) -> bool: return v.build("plankroad", c)) and v.stock.wood == wood - line.size() and v.road_of(pit) == 2, "split logs take its place, for wood")
+	v.time = 100.0
+	check(is_equal_approx(v.haul(pit), float(Data.rules.roads.planks)) and v.why_not("road", line[1], 0) == "", "no mud on them, not even in spring")
+	for s: Dictionary in [pit, v.sites[2]]:
+		v.staff(s, true)
+		s.work = 0.0
+	v.tick(STEP)
+	v.tick(STEP)
+	check(pit.work > v.sites[2].work * (1.0 + 0.9 * float(Data.rules.roads.planks)), "who has one is faster: %.4f and %.4f" % [pit.work, v.sites[2].work])
+	# a wall across it, and a gate in the wall
+	var mid: Vector2i = line[line.size() / 2]
+	check(v.build("fence", mid) and v.road_of(pit) == 0, "a palisade closes it")
+	v.pull_fence(mid)
+	check(v.road_of(pit) == 2 and Village.restore(v.save()).land.roads == v.land.roads, "without it, it is open again, and it is saved")
+	var far := Land.cell(Village.FIRE + Vector2(0, 90))
+	for c in v.land.trees_near(far, 30.0):
+		v.land.fell(c)
+	for c in Play.trail(far + Vector2i(-6, 0), far + Vector2i(6, 0)):
+		v.build("fence", c)
+	var place := v.wall_place("stakegate", Land.centre(far))
+	check(v.build("stakegate", place[0], place[1]), "a gate")
+	for i in range(-4, 5):
+		v.build("road", place[0] + Vector2i(1, i))
+	check(range(-4, 5).all(func(i: int) -> bool: return v.land.roads.has(place[0] + Vector2i(1, i))) and v.why_not("road", far + Vector2i(5, 0), 0) == "why.taken", "a road goes out through the gate and not through the palisade")
+	v.demolish(v.sites[-1])
+	check(v.build("house", place[0] + Vector2i(-1, 1)) and not v.land.roads.has(place[0] + Vector2i(1, 2)), "who builds on a road takes it away")
+	# trails: two hamlets far from the fire
+	v = Village.new(11)
+	v.families = 20
+	for c in v.land.trees_near(Land.cell(Vector2(0, 60)), 90.0):
+		v.land.fell(c)
+	for middle: Vector2 in [Vector2(-52, 62), Vector2(52, 62)]:
+		for i in 4:
+			give(v, {"wood": 60})
+			put(v, "house", middle)
+	var ways := Ways.new(v)
+	ways.at_once = true
+	ways.renew()
+	var doors := v.sites.map(func(s: Dictionary) -> Vector2: return v.door(s))
+	var star := 0.0
+	var long_way := 0
+	for i in doors.size():
+		star += doors[i].distance_to(Village.FIRE)
+		check(ways.way(doors[i], Village.FIRE + Vector2(0, 3))[-1].distance_to(Village.FIRE) < 6.0, "from the door to the fire")
+		for j in i:
+			if doors[i].distance_to(doors[j]) < 40.0:
+				var along := ways.way(doors[i], doors[j])
+				long_way += int(Ways._length(along) > doors[i].distance_to(doors[j]) * 2.2 + 8.0)
+	check(long_way == 0, "neighbours have a trail of their own, nobody goes round by the fire")
+	var trodden := 0.0
+	for i in ways.net.get_point_ids():
+		for j in ways.net.get_point_connections(i):
+			trodden += ways.net.get_point_position(i).distance_to(ways.net.get_point_position(j)) * 0.5
+	check(doors.size() == 8 and trodden < star * 0.75, "one way out to a hamlet, not one from every door: %d metres, %d as a star" % [trodden, star])
+	check(ways.worn().count(0) < ways.worn().size() - 200, "and it shows on the ground")
+	ways.free()
 
 
 func great_test() -> void:

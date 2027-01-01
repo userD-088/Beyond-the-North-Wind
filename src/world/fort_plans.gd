@@ -11,7 +11,7 @@ const Y := Vector3.UP
 const Z := Vector3.BACK
 
 static var PLANS := {
-	"clanhouse": clanhouse, "greathall": greathall, "gate": gate, "bastion": bastion, "saltworks": saltworks, "goldsmith": goldsmith,
+	"clanhouse": clanhouse, "greathall": greathall, "gate": gate, "stakegate": stakegate, "bastion": bastion, "saltworks": saltworks, "goldsmith": goldsmith,
 	"stable": stable, "barracks": barracks, "cooper": cooper, "orchard": orchard, "shipyard": shipyard, "armourer": armourer,
 	"chandler": chandler, "markethall": markethall, "temple": temple, "shoreshrine": shoreshrine, "lion": lion, "slab": slab, "stonehead": stonehead, "firebowl": firebowl, "hall": greathall }
 
@@ -238,6 +238,32 @@ static func gate(k: Kit, _v: int) -> void:
 		k.beam(Vector3(s * 1.98, 1.95, 1.2), Vector3(s * 1.95, 2.5, 1.55), 0.045, Kit.DARK, 6)
 
 
+## A way through a palisade of stakes: two carved trunks, a narrow roof, a sun face that looks outwards. 4 m wide, the passage runs along z.
+static func stakegate(k: Kit, _v: int) -> void:
+	for s: float in [-1.0, 1.0]:
+		C.post(k, Vector3(s * 1.62, -0.3, 0), 3.9, RED, 0.20)
+		for z: float in [-0.16, 0.16]:
+			k.stake(Vector3(s * 1.93, -0.5, z), 3.15, 0.135, k.tint(Kit.OLD, 0.16), 7)
+		k.beam(Vector3(s * 1.62, 2.35, 0), Vector3(s * 1.02, 3.12, 0), 0.075, Kit.DARK, 6)
+		k.inside(Transform3D(Basis(Y, s * 1.30), Vector3(s * 1.42, 0, -0.14)), func() -> void:       # the leaves stand open to the inside
+			k.box(Vector3(-s * 0.68, 1.35, 0), Vector3(1.36, 2.5, 0.10), Kit.OLD, Kit.Stuff.BOARDS)
+			for y: float in [0.55, 2.15]:
+				k.box(Vector3(-s * 0.68, y, 0.06), Vector3(1.28, 0.13, 0.05), Kit.DARK))
+	for y: float in [3.14, 3.66]:
+		k.beam(Vector3(-2.06, y, 0), Vector3(2.06, y, 0), 0.13, k.tint(Kit.LOGWOOD), 8)
+	for turn: float in [0.0, PI]:
+		k.inside(C.turned(Vector3.ZERO, turn), func() -> void:
+			k.frieze(Vector3(-1.5, 3.40, 0.13), Vector3(1.5, 3.40, 0.13), 0.36, Z, BLUE, 2)
+			if turn == 0.0:
+				C.disc(k, Vector3(0, 3.42, 0.18), 0.40, RED, 0, 0.08))
+	k.inside(C.turned(Vector3.ZERO, PI / 2), func() -> void:
+		var line := C.saddle(k, 0.86, 3.72, 4.95, -2.28, 2.28)
+		for turn: float in [0.0, PI]:
+			k.inside(C.turned(Vector3.ZERO, turn), func() -> void:
+				C.trim(k, line, 2.31, RED, 0, 0.18, 0)
+				C.finial(k, Vector3(0, 4.98, 2.25), "horse", 0.55, RED)))
+
+
 ## The strong tower at the corner of a hillfort.
 static func bastion(k: Kit, _v: int) -> void:
 	roundel(k, 2.0, 6.6, 8.9, 15.4, RED, BLUE, 1.0)
@@ -353,17 +379,15 @@ static func cooper(k: Kit, _v: int) -> void:
 
 ## Hives, baskets and a fence; the trees are planted by the world.
 static func orchard(k: Kit, _v: int) -> void:
-	for s: float in [-1.0, 1.0]:
-		C.hurdle(k, Vector3(s * 4.8, 0, -3.8), Vector3(s * 4.8, 0, 3.8))
-	C.hurdle(k, Vector3(-4.8, 0, -3.8), Vector3(4.8, 0, -3.8))
-	C.hurdle(k, Vector3(-4.8, 0, 3.8), Vector3(-1.0, 0, 3.8))
-	C.hurdle(k, Vector3(1.0, 0, 3.8), Vector3(4.8, 0, 3.8))
+	V.hedge(k, 1.0)
 	for i in 3:
-		C.basket(k, Vector3(-1.9 + i * 0.7, 0, 2.7), 0.30, 0.36, Color(0.70, 0.22, 0.12))
-	for s: float in [-0.22, 0.22]:
-		k.beam(Vector3(2.6 + s, 0, 2.2), Vector3(2.6 + s * 0.7, 2.7, 1.2), 0.035, Kit.CUT, 5, Kit.Stuff.PLANK)
-	for i in 7:
-		k.beam(Vector3(2.38, 0.3 + i * 0.35, 2.09 - i * 0.13), Vector3(2.82, 0.3 + i * 0.35, 2.09 - i * 0.13), 0.022, Kit.CUT, 4, Kit.Stuff.PLANK, -1.0, false)
+		C.basket(k, Vector3(-1.9 + i * 0.7, 0, k.half.y - 1.3), 0.30, 0.36, Color(0.70, 0.22, 0.12))
+	var tree: Vector2 = Models.grove(k.half)[-1]      # a ladder leans against the last one
+	k.inside(C.turned(Vector3(tree.x, 0, tree.y)), func() -> void:
+		for s: float in [-0.22, 0.22]:
+			k.beam(Vector3(s, 0, 1.6), Vector3(s * 0.7, 2.7, 0.6), 0.035, Kit.CUT, 5, Kit.Stuff.PLANK)
+		for i in 7:
+			k.beam(Vector3(-0.22, 0.3 + i * 0.35, 1.49 - i * 0.13), Vector3(0.22, 0.3 + i * 0.35, 1.49 - i * 0.13), 0.022, Kit.CUT, 4, Kit.Stuff.PLANK, -1.0, false))
 	k.mark("work", Vector3(0.0, 0, 1.8))
 
 

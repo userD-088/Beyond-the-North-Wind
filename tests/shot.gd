@@ -348,10 +348,10 @@ func icons() -> void:
 			var m := put(Models.rampart() if name == "rampart" else (Models.building(name) if Data.buildings.get(name, {"shore": true}).get("shore", false) else _above(Models.building(name))), "wood", Vector3.ZERO)
 			things.append(m)
 			box = m.mesh.get_aabb()
-			if name in ["rampart", "earthwall"]:       # three stretches of it
+			if name in ["rampart", "earthwall", "plankroad"]:       # three stretches of it
 				for x: float in [-2.0, 2.0]:
 					things.append(put(m.mesh, "wood", Vector3(x, 0, 0)))
-				box = AABB(Vector3(-2.6, 0, -1), Vector3(5.2, 3.4 if name == "rampart" else 2.2, 2))
+				box = AABB(Vector3(-2.6, 0, -1), Vector3(5.2, {"rampart": 3.4, "earthwall": 2.2, "plankroad": 0.4}[name], 2))
 			elif Data.buildings.get(name, {}).get("shore", false):      # without the posts under water
 				box = box.intersection(AABB(Vector3(-20, -1.4, -20), Vector3(40, 40, 40)))
 			elif name == "orchard":
@@ -527,13 +527,30 @@ func game() -> void:
 	if opts.has("trader"):     # somebody came to trade so many seconds ago:  trader=finns since=40
 		v.visit = {"by": opts.trader, "minute": (v.clock() - float(opts.get("since", "40"))) / 60.0, "sells": r._wares(v, opts.trader)}
 		v.done.merge({"trader": true, "trader_here": true, "docked": true}, true)
-	if opts.has("put"):        # one building more, turned so many quarters:  put=sungate,12,30,1
-		var w: PackedStringArray = opts.put.split(",")
+	# buildings more, turned so many quarters, with a size of their own, or walls from here to there:  put=sungate,12,30,1;field:12x9,-20,40;fence,-20,30,20,30
+	for order: String in opts.get("put", "").split(";", false):
+		var w := order.split(",")
+		var type := w[0].get_slice(":", 0)
 		var at := Land.cell(Vector2(float(w[1]), float(w[2])))
-		r.known[Data.buildings[w[0]].get("needs", "clearing")] = true
-		v.stock.merge(Data.buildings[w[0]].cost, true)
-		print("put ", w[0], " ", v.why_not(w[0], at, int(w[3])))
-		if v.build(w[0], at, int(w[3])):
+		r.known[Data.buildings[type].get("needs", "clearing")] = true
+		v.stock.merge({"wood": 400, "planks": 400, "iron": 40, "clay": 200, "tools": 20}, true)
+		if Village.is_wall(type):
+			var to := Land.cell(Vector2(float(w[3]), float(w[4])))
+			var line := Play.trail(at, to)
+			if Village.is_road(type):      # round whatever stands there
+				line = v.land.walkers.get_id_path(v.land.open_cell(v.land.walkers, at), v.land.open_cell(v.land.walkers, to))
+			print("put ", type, " ", line.map(func(c: Vector2i) -> bool: return v.build(type, c)).count(true))
+			continue
+		var place := [at, int(w[3]) if w.size() > 3 else 0]
+		if Data.buildings[type].has("joins") and v.wall_place(type, Land.centre(at)):
+			place = v.wall_place(type, Land.centre(at))
+		if ":" in w[0]:
+			var own := w[0].get_slice(":", 1).split("x")
+			place.append(Vector2i(int(own[0]), int(own[1])))
+		for c in v.land.trees_near(Land.cell(Land.centre(place[0]) + Vector2(Village.size_of(type, place[1], place[2] if place.size() > 2 else Vector2i.ZERO))), 24.0):
+			v.land.fell(c)
+		print("put ", type, " ", place, " ", v.why_not.callv([type] + place))
+		if v.build.callv([type] + place):
 			v.sites[-1].built = 1.0
 	if opts.has("fate"):       # a fort of others has fallen
 		r.abroad.fate = opts.fate
@@ -554,6 +571,7 @@ func game() -> void:
 		Showcase.extend(v)
 	var p := Play.new(r)
 	add_child(p)
+	p.world.ways.at_once = true
 	if opts.has("bare"):       # without the surface
 		p.hud.hide()
 	if opts.get("at", "") == "sunrise":

@@ -12,12 +12,13 @@ static var _marks := {}
 static var _bodies := {}
 
 
-## look says what has been built on to it, see look().
+## look says what has been built on to it and how large its plot is, see look().
 static func building(type: String, variant := 0, far := false, look := "") -> ArrayMesh:
 	var key := "%s%d%s%s" % [type, variant, look, " far" if far else ""]
 	if not _made.has(key):
 		var k := Kit.new(hash("%s%d" % [type, variant]), far)
 		k.look = look
+		k.half = _half(type, look)
 		k.staged = Data.buildings.get(type, {}).has("stages")
 		if VillagePlans.PLANS.has(type):
 			VillagePlans.PLANS[type].call(k, variant)
@@ -29,8 +30,8 @@ static func building(type: String, variant := 0, far := false, look := "") -> Ar
 			GreatPlans.PLANS[type].call(k, variant)
 		elif NorthPlans.PLANS.has(type):
 			NorthPlans.PLANS[type].call(k, variant)
-		elif type in ["earthwall", "caltrops"]:       # a sample for the sign in the building bar
-			_made[key] = earthwall() if type == "earthwall" else caltrops()
+		elif type in ["earthwall", "caltrops", "plankroad"]:       # a sample for the sign in the building bar
+			_made[key] = earthwall() if type == "earthwall" else (planks() if type == "plankroad" else caltrops())
 			_marks[key] = {}
 			_bodies[key] = {}
 			return _made[key]
@@ -43,12 +44,32 @@ static func building(type: String, variant := 0, far := false, look := "") -> Ar
 
 
 ## How the building itself changes with what is built on to it: things beside the wall make way, a loft lifts the roof.
-static func look(add: Array) -> String:
-	var letters := ""
+## A plot that is not as large as usual comes first: 9x12.
+static func look(add: Array, own := Vector2i.ZERO) -> String:
+	var letters := "" if own == Vector2i.ZERO else "%dx%d" % [own.x, own.y]
 	for at: String in ["left", "right", "roof", "gable"]:
 		if add.any(func(a: Dictionary) -> bool: return a.at == at or a.at == at + "_corner"):
 			letters += {"left": "l", "right": "r", "roof": "u", "gable": "g"}[at]
 	return letters
+
+
+static func look_of(s: Dictionary) -> String:
+	return look(s.get("add", []), s.get("size", Vector2i.ZERO))
+
+
+static func _half(type: String, look: String) -> Vector2:
+	if "x" in look:
+		return Vector2(look.get_slice("x", 0).to_int(), look.get_slice("x", 1).to_int()) * Land.CELL * 0.5
+	return Vector2(Village.size_of(type, 0)) * Land.CELL * 0.5 if Data.buildings.has(type) else Vector2.ZERO
+
+
+## Where the trees of an orchard of that size stand: three steps from each other, with room in front for baskets and ladders.
+static func grove(half: Vector2) -> Array[Vector2]:
+	var n := Vector2i(int((half.x * 2.0 - 1.0) / 2.9), int((half.y * 2.0 - 1.0) / 3.0))
+	var spots: Array[Vector2] = []
+	for i in n.x * n.y:
+		spots.append(Vector2((i % n.x - (n.x - 1) * 0.5) * 2.9 - 0.3, (i / n.x - (n.y - 1) * 0.5) * 3.0 - 0.9))
+	return spots
 
 
 ## One thing that was built on, in the frame of the building. Null if it is part of the building's own shape, like a loft.
@@ -151,6 +172,22 @@ static func caltrops() -> ArrayMesh:
 				k.beam(p, p + tip.rotated(Vector3.UP, turn) * 0.23, 0.030, Kit.IRON * 1.5, 4, Kit.Stuff.IRON, 0.003, false)
 		_made["caltrops"] = k.mesh()
 	return _made["caltrops"]
+
+
+## One stretch of plank road, 2 m long along x: poles on the ground and split logs across them, the flat side up.
+static func planks() -> ArrayMesh:
+	if not _made.has("planks"):
+		var k := Kit.new(82)
+		for z: float in [-0.74, 0.74]:
+			k.beam(Vector3(-1.02, 0.01, z), Vector3(1.02, 0.01, z), 0.10, k.tint(Kit.DARK), 5)
+		for i in 8:
+			var wide := 1.12 + k.rng.randf_range(-0.10, 0.10)
+			var x := -0.875 + i * 0.25
+			var slant := k.rng.randf_range(-0.035, 0.035)
+			var y := 0.085 + k.rng.randf_range(-0.012, 0.012)
+			k.box(Vector3(x, y, k.rng.randf_range(-0.05, 0.05)), Vector3(0.235, 0.10, wide * 2.0), k.tint(Kit.OLD, 0.16), Kit.Stuff.PLANK, Basis(Vector3.UP, slant))
+		_made["planks"] = k.mesh()
+	return _made["planks"]
 
 
 const STOREY := 2.4

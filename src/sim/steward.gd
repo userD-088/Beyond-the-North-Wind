@@ -129,7 +129,7 @@ static func search(v: Village, type: String, from: Vector2, n := 0, looks := 1 <
 	for i in range(n, mini(n + looks, (2 * RINGS + 1) * (2 * RINGS + 1))):
 		var c := middle + _spiral(i)
 		var why := v.why_not(type, c, _facing(v, type, c))
-		if why == "":
+		if why == "" and not v._cells(Rect2i(c, Village.size_of(type, _facing(v, type, c)))).any(func(t: Vector2i) -> bool: return v.land.roads.has(t)):      # the roads stay
 			return [c, _facing(v, type, c)]
 		if why in NEVER:
 			return []

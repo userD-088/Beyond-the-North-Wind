@@ -397,6 +397,9 @@ func _key(e: InputEventKey) -> void:
 			else:
 				retreat()
 		KEY_G: muster() if not village.under_arms() else dismiss()
+		KEY_N:
+			Game.settings.names = not Game.settings.names
+			Game.apply()
 		KEY_F5: save(Menu.default_name(realm))
 		KEY_F1, KEY_F2, KEY_F3, KEY_F4: open_page(["learn", "thing", "talk", "realm"][e.keycode - KEY_F1])
 		KEY_F6 when realm.age >= 3: open_page("court")
@@ -447,22 +450,22 @@ func _button(e: InputEventMouseButton) -> void:
 
 
 func _left_up(mouse: Vector2, more: bool) -> void:
-	_left = false
 	var at := eye.ground_at(mouse)
+	var place := _place_for(at) if tool == Tool.BUILD else []
 	match tool:
 		Tool.BUILD:
 			if Village.is_wall(type):
 				var laid := 0
-				for c in _planned_fence(at):
+				for c in _settable(_line_to(at)):
 					laid += int(village.build(type, c))
 				Sound.ui("build" if laid else "no")
 			elif not moving.is_empty():
-				if village.move.callv([moving] + _place_for(at)):
+				if village.move(moving, place[0], place[1]):
 					Sound.ui("build")
 					drop_tool()
 				else:
 					Sound.ui("no")
-			elif village.build.callv([type] + _place_for(at)):
+			elif village.build.callv([type] + place):
 				Sound.ui("build")
 				if not more:
 					drop_tool()
@@ -475,8 +478,9 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 				Sound.ui("click")
 		Tool.PULL:
 			var s := _site_at(mouse)
-			if village.land.fences.has(Land.cell(at)):
-				for c in trail(Land.cell(_left_ground), Land.cell(at)):
+			var pieces := _pieces_at(at, s)
+			if not pieces.is_empty():
+				for c in pieces:
 					village.pull_fence(c)
 				Sound.ui("build")
 			elif not s.is_empty() and s.id >= 0:
@@ -489,6 +493,7 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 					pick({})
 			else:
 				_click(mouse)
+	_left = false
 	boxing = false
 
 
@@ -587,10 +592,21 @@ func _site_at(mouse: Vector2) -> Dictionary:
 	return best
 
 
-## Where the building would stand: [cell, rot]. Those at the water find their bank and their side themselves.
+## Where the building would stand: [cell, rot, size if it has one of its own]. Those at the water find their bank and their side
+## themselves, towers and gates the wall they belong to, and fields are drawn out as large as one likes.
 func _place_for(at: Vector2) -> Array:
-	if Data.buildings[type].get("shore", false):
+	var def: Dictionary = Data.buildings[type]
+	if def.has("shore"):
 		return village.shore_place(type, at)
+	if def.has("joins"):
+		var place := village.wall_place(type, at)
+		if not place.is_empty():
+			return place
+	if def.has("spread") and _left and _left_ground.distance_to(at) > Land.CELL:
+		var a := Land.cell(_left_ground)
+		var d := Land.cell(at) - a
+		var size := (d.abs() + Vector2i.ONE).clamp(Vector2i.ONE * int(def.spread[0]), Vector2i.ONE * int(def.spread[1]))
+		return [a - Vector2i(size.x - 1 if d.x < 0 else 0, size.y - 1 if d.y < 0 else 0), 0, size]
 	return [Land.cell(at - Vector2(Village.size_of(type, rot) - Vector2i.ONE) * Land.CELL * 0.5), rot]
 
 
@@ -609,15 +625,45 @@ static func trail(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
 	return list
 
 
-## The pieces that can really be set between where the button went down and here.
-func _planned_fence(at: Vector2) -> Array[Vector2i]:
+## The cells from where the button went down to here. A wall goes straight on, a road finds its way round whatever stands there.
+func _line_to(at: Vector2) -> Array[Vector2i]:
+	var a := Land.cell(_left_ground)
+	var b := Land.cell(at)
+	if not Village.is_road(type):
+		return trail(a, b)
+	var line: Array[Vector2i] = []
+	var steps := maxi(maxi(absi(b.x - a.x), absi(b.y - a.y)), 1)
+	for i in steps + 1:
+		line.append(Vector2i((Vector2(a) + Vector2(b - a) * i / steps).round()))
+	var land := village.land
+	if line.any(func(c: Vector2i) -> bool: return land.roads.get(c, 0) != int(Data.buildings[type].road) and village.why_not(type, c, 0) not in ["", "why.goods"]):
+		var round_it := land.walkers.get_id_path(land.open_cell(land.walkers, a), land.open_cell(land.walkers, b))
+		if not round_it.is_empty():
+			return round_it
+	return line
+
+
+## Those of them where a piece can really be set, as far as the goods last.
+func _settable(line: Array[Vector2i]) -> Array[Vector2i]:
 	var cells: Array[Vector2i] = []
 	var cost := Village.price(type)
-	var most: int = cost.keys().map(func(good: String) -> int: return village.stock[good] / int(cost[good])).min()
-	for c in trail(Land.cell(_left_ground), Land.cell(at)):
+	var most := line.size()
+	for good: String in cost:
+		most = mini(most, village.stock[good] / int(cost[good]))
+	for c in line:
 		if cells.size() < most and village.why_not(type, c, 0) == "":
 			cells.append(c)
 	return cells
+
+
+## Stakes, iron thorns or pieces of road that the axe would take away here, all along the line while the button is down.
+func _pieces_at(at: Vector2, s: Dictionary) -> Array[Vector2i]:
+	var c := Land.cell(at)
+	var from := Land.cell(_left_ground) if _left else c
+	for on: Dictionary in [village.land.fences, village.land.traps, village.land.roads]:
+		if on.has(c) and (on != village.land.roads or s.is_empty() or from != c and on.has(from)):
+			return trail(from, c).filter(func(t: Vector2i) -> bool: return on.has(t))
+	return []
 
 
 # --- showing what the hand is about to do ------------------------------------
@@ -631,14 +677,18 @@ func _show_hand(mouse: Vector2) -> void:
 	var busy := menu != null or village.over != ""
 	match tool:
 		Tool.BUILD when Village.is_wall(type):
-			var cells := _planned_fence(at) if _left else ([Land.cell(at)] as Array[Vector2i])
+			var line := _line_to(at) if _left else ([Land.cell(at)] as Array[Vector2i])
+			var cells := _settable(line) if _left else line
 			var why := village.why_not(type, Land.cell(at), 0) if not _left else ""
-			for c in trail(Land.cell(_left_ground), Land.cell(at)) if _left else cells:
-				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.GREEN if why == "" and c in cells else Look.ALARM)
+			var road := Village.is_road(type)
+			for c in line:
+				# a wall simply goes on behind a tower, a road where there is one already
+				if not (land.roads.get(c, 0) == int(Data.buildings[type].road) if road else Data.buildings.get(village.site_at(c).get("type", ""), {}).has("joins")):
+					marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.GREEN if why == "" and c in cells else Look.ALARM)
 			var cost := Village.price(type).duplicate()
 			for good: String in cost:
 				cost[good] *= cells.size()
-			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "what": tr("b." + type), "cost": Hud.goods_text(cost)}), why == "")
+			hud.hint(tr(why) if why != "" else Game.say("line_hint", {"n": cells.size() * int(Land.CELL), "what": tr("b." + type), "cost": Hud.goods_text(cost) if cost else tr("cost.nothing")}), why == "")
 		Tool.BUILD:
 			_show_ghost(at)
 		Tool.ADD:
@@ -650,12 +700,10 @@ func _show_hand(mouse: Vector2) -> void:
 			hud.hint(tr("chop_hint" if village.quest == "" else "clear_hint"))
 		Tool.PULL:
 			var s := _site_at(mouse)
-			var c := Land.cell(at)
-			if land.fences.has(c):
-				for t in trail(Land.cell(_left_ground), c) if _left else ([c] as Array[Vector2i]):
-					if land.fences.has(t):
-						marks.put(Marks.FIELD, Land.centre(t), 1.0, Look.ALARM)
-			elif not s.is_empty() and s.id >= 0:
+			var pieces := _pieces_at(at, s)
+			for c in pieces:
+				marks.put(Marks.FIELD, Land.centre(c), 1.0, Look.ALARM)
+			if pieces.is_empty() and not s.is_empty() and s.id >= 0:
 				_outline(s, Look.ALARM)
 			hud.hint(tr("pull_hint"))
 	if not chosen.is_empty():
@@ -728,14 +776,17 @@ func _mark_trial(mouse: Vector2) -> void:
 
 func _show_ghost(at: Vector2) -> void:
 	var place := _place_for(at)
-	var why := village.why_not(type, place[0], place[1])
+	var why: String = village.why_not.callv([type] + place)
 	if why == "why.goods" and not moving.is_empty():
 		why = ""
 	if not Land.inside(place[0]):
 		why = "why.shore"
 		place = [Land.cell(at), 0]
 	var s := {"type": type, "cell": place[0], "rot": place[1]}
+	if place.size() > 2:
+		s.size = place[2]
 	var m := Village.middle(s)
+	_ghost.mesh = Models.building(type, 0, false, Models.look_of(s))
 	_tint.albedo_color = Color(0.45, 1.0, 0.45, 0.30) if why == "" else Color(1.0, 0.25, 0.15, 0.45)
 	_ghost.position = Vector3(m.x, World.DECK if Data.buildings[type].get("shore", false) else village.land.ground(m).y, m.y)
 	_ghost.rotation.y = -s.rot * PI / 2
@@ -744,6 +795,8 @@ func _show_ghost(at: Vector2) -> void:
 	if Data.buildings[type].has("forest"):
 		_reach(m, Data.buildings[type].forest)
 		text = Game.say("trees_near", {"n": village.land.trees_near(Land.cell(m), Data.buildings[type].forest).size()}) + "\n" + text
+	if Data.buildings[type].has("spread"):
+		text = hud.plot_text(s) + "\n" + (text if why != "" else tr("spread_hint"))
 	hud.hint(text, why == "")
 
 

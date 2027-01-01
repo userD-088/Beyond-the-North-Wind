@@ -14,7 +14,7 @@ static var PLANS := {
 	"gatherer": gatherer, "beekeeper": beekeeper, "hunter": hunter, "farmyard": farmyard, "bakery": bakery, "mill": mill, "brewery": brewery,
 	"smokehouse": smokehouse, "weaver": weaver, "tailor": tailor, "tanner": tanner, "furrier": furrier, "potter": potter, "claypit": claypit,
 	"bogpit": bogpit, "bloomery": bloomery, "smithy": smithy, "bowyer": bowyer, "carpenter": carpenter, "store": store, "landing": landing,
-	"tower": tower, "well": well, "idol": idol, "thing": thing, "bath": bath, "boatyard": boatyard, "herbalist": herbalist, "feasthall": feasthall,
+	"road": road, "tower": tower, "well": well, "idol": idol, "thing": thing, "bath": bath, "boatyard": boatyard, "herbalist": herbalist, "feasthall": feasthall,
 	"tarkiln": tarkiln, "ropewalk": ropewalk, "basketmaker": basketmaker, "carver": carver, "cartwright": cartwright, "market": market,
 	"hearth": hearth, "ship": ship, "sled": sled, "stump": stump, "boulder": boulder, "deadwood": deadwood }
 
@@ -201,11 +201,19 @@ static func boat(k: Kit, at: Vector3, length: float, w: float, angle := 0.0) -> 
 
 
 static func field(k: Kit, _v: int) -> void:
-	C.hurdle(k, Vector3(-5.8, 0, -4.8), Vector3(5.8, 0, -4.8))
+	hedge(k, 1.5)
+	scarecrow(k, Vector3(k.half.x * 0.53, 0, -k.half.y * 0.44))
+	if k.half.x * k.half.y > 110.0:
+		scarecrow(k, Vector3(-k.half.x * 0.47, 0, k.half.y * 0.36))
+
+
+## Wattle round the whole plot with a gap in the middle of the front, so many metres to each side.
+static func hedge(k: Kit, gap: float, h := 0.95) -> void:
+	var at := k.half - Vector2(0.2, 0.2)
+	C.hurdle(k, Vector3(-at.x, 0, -at.y), Vector3(at.x, 0, -at.y), h)
 	for s: float in [-1.0, 1.0]:
-		C.hurdle(k, Vector3(s * 5.8, 0, -4.8), Vector3(s * 5.8, 0, 4.8))
-		C.hurdle(k, Vector3(s * 5.8, 0, 4.8), Vector3(s * 1.5, 0, 4.8))
-	scarecrow(k, Vector3(3.2, 0, -2.2))
+		C.hurdle(k, Vector3(s * at.x, 0, -at.y), Vector3(s * at.x, 0, at.y), h)
+		C.hurdle(k, Vector3(s * at.x, 0, at.y), Vector3(s * gap, 0, at.y), h)
 
 
 static func scarecrow(k: Kit, at: Vector3) -> void:
@@ -217,19 +225,19 @@ static func scarecrow(k: Kit, at: Vector3) -> void:
 
 
 static func garden(k: Kit, _v: int) -> void:
-	for s: float in [-1.0, 1.0]:
-		C.hurdle(k, Vector3(s * 3.7, 0, -2.7), Vector3(s * 3.7, 0, 2.7), 0.85)
-	C.hurdle(k, Vector3(-3.7, 0, -2.7), Vector3(3.7, 0, -2.7), 0.85)
-	C.hurdle(k, Vector3(-3.7, 0, 2.7), Vector3(-0.9, 0, 2.7), 0.85)
-	C.hurdle(k, Vector3(0.9, 0, 2.7), Vector3(3.7, 0, 2.7), 0.85)
-	for r in 5:
-		k.blob(Vector3(-0.4, 0.0, -2.0 + r * 0.95), Vector3(5.2, 0.36, 0.56), Color(0.27, 0.20, 0.14), Kit.Stuff.CLAY, 0.05, 4, 8)
-	k.inside(C.turned(Vector3(2.75, 0, -1.6), -0.15), func() -> void:
+	hedge(k, 0.9, 0.85)
+	var at := k.half - Vector2(0.3, 0.3)
+	var beds := ceili((at.x * 2.0 - 2.2) / 6.5)      # a path between them where they would be too long
+	var long := (at.x * 2.0 - 2.2) / beds
+	for r in roundi((at.y * 2.0 - 0.7) / 0.95):
+		for i in beds:
+			k.blob(Vector3(-at.x + 0.7 + (i + 0.5) * long, 0.0, -at.y + 0.7 + r * 0.95), Vector3(long - (0.5 if beds > 1 else 0.0), 0.36, 0.56), Color(0.27, 0.20, 0.14), Kit.Stuff.CLAY, 0.05, 4, 8)
+	k.inside(C.turned(Vector3(at.x - 0.95, 0, -at.y + 1.1), -0.15), func() -> void:
 		C.hut(k, 1.4, 1.4, 1.45, 2.9, {"paint": BLUE, "head": "", "medal": -1, "r": 0.11, "hang": 0.35, "over": 0.35, "back": 0.3, "wide": 0.16, "base": 0.15})
 		C.door(k, Vector3(0, 0.15, 0.82), RED, 0.62, 1.25, BLUE))
-	C.basket(k, Vector3(2.6, 0, 1.3), 0.30, 0.36, Color(0.62, 0.70, 0.40), Kit.Stuff.MOSS)
+	C.basket(k, Vector3(at.x - 1.1, 0, -at.y + 4.0), 0.30, 0.36, Color(0.62, 0.70, 0.40), Kit.Stuff.MOSS)
 	for i in 4:
-		k.beam(Vector3(2.9 - i * 0.12, 0, 0.5), Vector3(3.1 - i * 0.05, 1.5, 0.1), 0.025, Kit.CUT, 5, Kit.Stuff.PLANK)
+		k.beam(Vector3(at.x - 0.8 - i * 0.12, 0, -at.y + 3.2), Vector3(at.x - 0.6 - i * 0.05, 1.5, -at.y + 2.8), 0.025, Kit.CUT, 5, Kit.Stuff.PLANK)
 	k.mark("work", Vector3(0, 0, 1.4))
 
 
@@ -306,20 +314,23 @@ static func antler_rack(k: Kit, size: float) -> void:
 
 
 static func farmyard(k: Kit, _v: int) -> void:
-	k.inside(C.turned(Vector3(-2.6, 0, -2.0)), func() -> void:       # the byre
+	var at := k.half - Vector2(0.3, 0.4)
+	k.inside(C.turned(Vector3(-at.x + 3.1, 0, -at.y + 2.6)), func() -> void:       # the byre
 		C.hut(k, 5.2, 3.8, 1.9, 5.6, {"paint": RED, "head": "horse", "roof": Kit.Stuff.THATCH, "shade": Kit.STRAW * 0.8, "sweep": 0.0, "base": 0.2, "strip": 2, "medal": 2})
 		C.door(k, Vector3(0, 0.2, 2.05), Kit.OLD, 1.7, 1.75, RED)
 		C.window(k, Vector3(-1.75, 1.45, 2.07), BLUE, 0.45, 0.42, false, false)
 		C.window(k, Vector3(1.75, 1.45, 2.07), BLUE, 0.45, 0.42, false, false))
-	C.rails(k, Vector3(-5.7, 0, 4.6), Vector3(-1.2, 0, 4.6))
-	C.rails(k, Vector3(1.2, 0, 4.6), Vector3(5.7, 0, 4.6))
-	C.rails(k, Vector3(5.7, 0, 4.6), Vector3(5.7, 0, -4.6))
-	C.rails(k, Vector3(5.7, 0, -4.6), Vector3(0.6, 0, -4.6))
-	C.rails(k, Vector3(-5.7, 0, 0.4), Vector3(-5.7, 0, 4.6))
-	haystack(k, Vector3(3.9, 0, -2.9), 1.15, 2.7)
-	haystack(k, Vector3(1.7, 0, -3.4), 0.9, 2.1)
-	trough(k, Vector3(3.6, 0, 1.4), 2.2, 0.3)
-	k.inside(C.turned(Vector3(-4.6, 0, 2.0), 0.3), func() -> void:   # hens
+	C.rails(k, Vector3(-at.x, 0, at.y), Vector3(-1.2, 0, at.y))
+	C.rails(k, Vector3(1.2, 0, at.y), Vector3(at.x, 0, at.y))
+	C.rails(k, Vector3(at.x, 0, at.y), Vector3(at.x, 0, -at.y))
+	C.rails(k, Vector3(at.x, 0, -at.y), Vector3(-at.x + 6.3, 0, -at.y))
+	C.rails(k, Vector3(-at.x, 0, -at.y + 5.0), Vector3(-at.x, 0, at.y))
+	haystack(k, Vector3(at.x - 1.8, 0, -at.y + 1.7), 1.15, 2.7)
+	for i in int((at.x * 2.0 - 9.0) / 2.4):
+		haystack(k, Vector3(at.x - 4.0 - i * 2.4, 0, -at.y + 1.2 + 0.3 * (i % 2)), 0.9 + 0.2 * (i % 2), 2.1 + 0.4 * (i % 2))
+	for i in int(at.y / 4.0):
+		trough(k, Vector3(at.x - 2.1, 0, -at.y + 6.0 + i * 5.0), 2.2, 0.3)
+	k.inside(C.turned(Vector3(-at.x + 1.1, 0, -at.y + 6.6), 0.3), func() -> void:   # hens
 		k.box(Vector3(0, 0.75, 0), Vector3(1.1, 0.8, 0.9), Kit.OLD, Kit.Stuff.BOARDS)
 		for s: float in [-1.0, 1.0]:
 			k.box(Vector3(s * 0.45, 0.2, 0), Vector3(0.09, 0.5, 0.8), Kit.DARK)
@@ -783,6 +794,17 @@ static func well(k: Kit, _v: int) -> void:
 		k.inside(Transform3D(Basis(Y, PI), Vector3.ZERO), func() -> void: C.trim(k, line, 1.40, RED, 0, 0.20, 0)))
 	trough(k, Vector3(0, 0, 1.55), 1.5)
 	k.mark("work", Vector3(0.9, 0, 1.4))
+
+
+## Only for the sign in the building bar: a piece of meadow with a path through it.
+static func road(k: Kit, _v: int) -> void:
+	k.box(Vector3(0, -0.14, 0), Vector3(3.6, 0.28, 4.0), Color(0.46, 0.62, 0.28), Kit.Stuff.MOSS)
+	var at := func(i: int, s: float) -> Vector3: return Vector3(0.55 * sin(i * 0.5 + 0.4) + s * 0.66, 0.02, i * 0.4 - 2.0)
+	for i in 10:
+		k.quad(at.call(i, -1.0), at.call(i, 1.0), at.call(i + 1, 1.0), at.call(i + 1, -1.0), Color(0.86, 0.64, 0.42), Kit.Stuff.CLAY)
+	for i in range(1, 10, 2):
+		for s: float in [-1.3, 1.3]:
+			k.blob(at.call(i, s * k.rng.randf_range(0.95, 1.15)) + Vector3(0, 0.03, 0), Vector3(0.34, 0.24, 0.30) * k.rng.randf_range(0.7, 1.2), k.tint(Kit.STONE, 0.15))
 
 
 ## Six gods, one post each. The first looks at whoever enters.

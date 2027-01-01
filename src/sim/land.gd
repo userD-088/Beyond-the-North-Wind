@@ -10,6 +10,7 @@ const CORNER := Vector2(-HALF, -204.0)   # north-west corner; the village fire b
 const ONCE := Rect2i(128, 32, 256, 256)  # what a valley was before version 0.3.2: these cells of today's map
 const WATER_Y := -0.2
 const FENCE_COST := 30.0  # riders would rather take a 60 m detour than hack through one piece
+const CLIMB := 12.0       # and our own people would rather walk round to a gate, if there is one, than climb over the stakes
 ## What sets one kind of place apart: woods = how thick, roll = how hilly, oak and pine = how much of the woods is theirs,
 ## boggy and stony = how far bog and rocks reach, coast = open sea instead of a northern bank.
 ## looks is only for the eyes: how much of the land is steppe, heath, white chalk and red clay.
@@ -35,6 +36,7 @@ var cuts: Array[Array] = []                  # levelled ground: [area, height]
 var fences: Dictionary[Vector2i, int] = {}   # cell -> blows it still takes
 var ramparts: Dictionary[Vector2i, bool] = {}   # those of them that are walls of earth, true with a front of timber
 var gates: Dictionary[Vector2i, bool] = {}   # those that open for the people of the town
+var roads: Dictionary[Vector2i, int] = {}    # ways somebody laid: 1 trodden earth, 2 split logs
 var holes: Dictionary[Vector2i, bool] = {}   # chopped ice
 var traps: Dictionary[Vector2i, int] = {}    # caltrops: how many hooves they still find
 var frozen := false
@@ -464,6 +466,8 @@ func set_fence(c: Vector2i, blows: int, rampart := false, gate := false, bare :=
 			ramparts[c] = not bare
 		if gate:
 			gates[c] = true
+			if gates.size() == 1:
+				forget_ways()      # from now on hardly anybody climbs over the stakes
 	else:
 		for all: Dictionary in [fences, ramparts, gates]:
 			all.erase(c)
@@ -482,7 +486,7 @@ func regrow(rng: RandomNumberGenerator, used: Dictionary) -> Vector2i:
 	for i in 40:
 		var j := rng.randi() % (N * N)
 		var c := Vector2i(j % N, j / N)
-		if _first[j] != Plant.NONE and trees[j] == Plant.NONE and solid[j] == 0 and not used.has(c) and not fences.has(c):
+		if _first[j] != Plant.NONE and trees[j] == Plant.NONE and solid[j] == 0 and not used.has(c) and not fences.has(c) and not roads.has(c):
 			trees[j] = _first[j]
 			for y in range(maxi(c.y - 1, 0), mini(c.y + 2, N)):
 				for x in range(maxi(c.x - 1, 0), mini(c.x + 2, N)):
@@ -533,7 +537,7 @@ func _mark(grid: AStarGrid2D, ride: bool, c: Vector2i) -> void:
 		grid.set_point_weight_scale(c, FENCE_COST if fences.has(c) else 1.0 + 3.0 * thick)
 	else:
 		grid.set_point_solid(c, closed or water or trees[i] >= Plant.HAZEL)
-		grid.set_point_weight_scale(c, 3.0 if fences.has(c) and not gates.has(c) or brook[i] == 1 else 1.0 + 0.4 * thick)
+		grid.set_point_weight_scale(c, (CLIMB if gates else 3.0) if fences.has(c) and not gates.has(c) else (3.0 if brook[i] == 1 else 1.0 + 0.4 * thick))
 
 
 func _lay_out(ride: bool) -> AStarGrid2D:

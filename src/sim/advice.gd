@@ -99,12 +99,12 @@ static func larder(v: Village) -> float:
 	for s in v.sites:
 		match s.type:
 			"pier": sum += 48.0 * v.skill("pier")
-			"field": sum += 80.0 * s.soil * v.skill("field") * float(s.crop != "flax")
-			"garden": sum += 50.0 * v.skill("garden")
+			"field": sum += v.bears(s, "rye") * float(s.crop != "flax")
+			"garden": sum += v.bears(s, "cabbage")
 			"gatherer": sum += 28.0
 			"hunter": sum += 14.0
-			"farmyard": sum += 36.0 * v.skill("farmyard")
-			"orchard": sum += 60.0
+			"farmyard": sum += 36.0 * v.skill("farmyard") * Village.breadth(s)
+			"orchard": sum += 60.0 * Village.breadth(s)
 	return sum
 
 

@@ -4,7 +4,7 @@ render_mode cull_disabled, alpha_to_coverage, diffuse_lambert_wrap, specular_sch
 #include "season.gdshaderinc"
 
 uniform vec2 span = vec2(0.0, 99999.0);                       // metres from the camera between which this version shows
-instance uniform float grown : hint_range(0.0, 1.0) = 1.0;    // rye only
+instance uniform float grown : hint_range(0.0, 1.0) = 1.0;    // how high the rye stands; 0 on a tree: it never steps aside
 varying flat ivec2 what;     // stuff, kind of leaf
 varying flat float own;
 varying flat float twig;
@@ -48,7 +48,7 @@ void vertex() {
 	out_of = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz - root;
 	// from close up, trees between the camera and what it looks at step aside
 	veil = 0.0;
-	if (eye_reach > 0.0 && what.x < 4) {
+	if (eye_reach > 0.0 && what.x < 4 && grown > 0.0) {
 		vec3 heart = (VIEW_MATRIX * vec4(root + vec3(0.0, 5.0, 0.0), 1.0)).xyz;
 		float side = length(heart.xy);
 		veil = max(1.0 - smoothstep(10.0, 13.0, -heart.z), (1.0 - smoothstep(6.0, 7.5, side)) * smoothstep(5.0, 7.0, eye_reach + heart.z) * (1.0 - smoothstep(46.0, 50.0, eye_reach)));

@@ -21,6 +21,7 @@ const STEEPEST := 2.6           # metres a plot may rise from one corner to the 
 const THICKET := Vector2(13.0, 46.0)      # metres from the old stones: from here to there it has grown over
 const SIDE := {"left": 0, "back": 1, "right": 2}      # of a building that looks south, counted as Rect2i.grow_side() does
 const ESTATES := ["farm", "craft", "war", "trade"]
+const DEPOTS := ["store", "market", "markethall", "landing", "harbour"]      # where goods go
 const SAVED := ["time", "name", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
 	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared",
 	"steward", "away", "strike"]
@@ -92,6 +93,7 @@ var _cozy := false
 var _used: Dictionary[Vector2i, int] = {}
 var _extra := {}                # what everything that was built on adds up to: homes, joy, saves, and room by group
 var _sums := {}                 # what all sites give together, kept only while it is asked for again and again, see count_up
+var _hauls := {}                # site id -> the best kind of road from there to a store, until something changes
 var _ways := {}                 # doors and their ways to the fire as far as somebody asked for them, until the ways change
 var _open := {}
 
@@ -121,6 +123,7 @@ func _init(from_seed: int, of: Realm = null, ground := "home", narrow := false) 
 	battle.over.connect(_on_raid_over)
 	battle.rallied.connect(_on_rallied)
 	ways_changed.connect(_forget_ways)
+	site_changed.connect(func(_s: Dictionary) -> void: _hauls = {})
 	var middle := Land.cell(FIRE)
 	for c in _cells(Rect2i(middle - Vector2i.ONE, Vector2i(3, 3))):
 		_used[c] = -1
@@ -314,8 +317,15 @@ func gain(good: String, amount: int) -> void:
 		seen[good] = true
 
 
-static func price(type: String) -> Dictionary:
-	return Data.buildings[type].cost
+## What it takes, for a plot so many times as large as the usual one.
+static func price(type: String, wide := 1.0) -> Dictionary:
+	var cost: Dictionary = Data.buildings[type].cost
+	if wide == 1.0:
+		return cost
+	var more := {}
+	for good: String in cost:
+		more[good] = ceili(cost[good] * wide)
+	return more
 
 
 func can_pay(cost: Dictionary, share := 1.0) -> bool:
@@ -332,14 +342,20 @@ func pay(cost: Dictionary, share := 1.0) -> void:
 
 # --- building ----------------------------------------------------------------
 
-static func size_of(type: String, rot: int) -> Vector2i:
-	var s := Vector2i(int(Data.buildings[type].size[0]), int(Data.buildings[type].size[1]))
+## Its plot in cells. Fields and the like may have a size of their own, all others keep the one in the data.
+static func size_of(type: String, rot: int, own := Vector2i.ZERO) -> Vector2i:
+	var s := own if own != Vector2i.ZERO else Vector2i(int(Data.buildings[type].size[0]), int(Data.buildings[type].size[1]))
 	return s if rot % 2 == 0 else Vector2i(s.y, s.x)
 
 
 ## The plot of a building as it was marked out.
 static func core(site: Dictionary) -> Rect2i:
-	return Rect2i(site.cell, size_of(site.type, site.rot))
+	return Rect2i(site.cell, size_of(site.type, site.rot, site.get("size", Vector2i.ZERO)))
+
+
+## How many times as large as the usual one it is: so much more it bears, and so much more work it is.
+static func breadth(site: Dictionary) -> float:
+	return core(site).get_area() / float(Rect2i(Vector2i.ZERO, size_of(site.type, 0)).get_area()) if site.has("size") else 1.0
 
 
 ## The plot and all the ground that was added to it since.
@@ -438,9 +454,33 @@ func shore_place(type: String, at: Vector2) -> Array:
 	return best
 
 
-## Stakes, walls of earth and caltrops are laid out cell by cell.
+## Towers and gates go into a wall that stands near the point, turned along it and with the front outwards: [cell, rot]. [] without a wall.
+func wall_place(type: String, at: Vector2) -> Array:
+	var here := Land.cell(at)
+	var wall := Vector2i(-99, -99)
+	for y in range(-2, 3):
+		for x in range(-2, 3):
+			var c := here + Vector2i(x, y)
+			if land.fences.has(c) and not _used.has(c) and (c - here).length_squared() < (wall - here).length_squared():
+				wall = c
+	if wall.x < 0:
+		return []
+	var lies := 0      # above zero: it runs from west to east
+	for i: int in [-3, -2, -1, 1, 2, 3]:
+		lies += int(land.fences.has(wall + Vector2i(i, 0))) - int(land.fences.has(wall + Vector2i(0, i)))
+	var out := Land.centre(wall) - FIRE
+	var rot := (0 if out.y > 0.0 else 2) if lies >= 0 else (3 if out.x > 0.0 else 1)
+	var size := size_of(type, rot)
+	return [(Vector2i(here.x, wall.y) if lies >= 0 else Vector2i(wall.x, here.y)) - (size - Vector2i.ONE) / 2, rot]
+
+
+## Stakes, walls of earth, caltrops and roads are laid out cell by cell.
 static func is_wall(type: String) -> bool:
-	return Data.buildings[type].has("blows") or Data.buildings[type].has("trap")
+	return Data.buildings[type].has("blows") or Data.buildings[type].has("trap") or is_road(type)
+
+
+static func is_road(type: String) -> bool:
+	return Data.buildings[type].has("road")
 
 
 ## What can be sown here with what the people know.
@@ -465,7 +505,7 @@ func unlocked(type: String) -> bool:
 
 
 ## Empty if type can stand here with everything that was added to it, otherwise the key of the reason why not.
-func why_not(type: String, c: Vector2i, rot: int, add := []) -> String:
+func why_not(type: String, c: Vector2i, rot: int, own := Vector2i.ZERO, add := []) -> String:
 	var def: Dictionary = Data.buildings[type]
 	if battle.raiding():
 		return "why.raid"
@@ -480,7 +520,7 @@ func why_not(type: String, c: Vector2i, rot: int, add := []) -> String:
 			if t.sites.any(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0):
 				return "why.great"
 	var wooded := 0
-	var place := _grown(Rect2i(c, size_of(type, rot)), rot, add)
+	var place := _grown(Rect2i(c, size_of(type, rot, own)), rot, add)
 	if not is_wall(type):     # an alley stays free round every house, so nobody is ever walled in
 		for t in _cells(place.grow(1)):
 			if _used.has(t):
@@ -488,19 +528,23 @@ func why_not(type: String, c: Vector2i, rot: int, add := []) -> String:
 	for t in _cells(place):
 		if not Land.inside(t, 5):
 			return "why.edge"
-		if _used.has(t) or land.fences.has(t) or is_wall(type) and land.traps.has(t):
+		if is_road(type) and land.gates.has(t) and land.roads.get(t, 0) != int(def.road):      # out through the gate
+			continue
+		if _used.has(t) or land.fences.has(t) and not def.has("joins") or is_wall(type) and land.traps.has(t) or is_road(type) and land.roads.get(t, 0) == int(def.road):
 			return "why.taken"
 		if Land.centre(t).y < land.river_z(Land.centre(t).x) and not land.is_river(t):
 			return "why.far"
-		if (land.is_river(t) or land.is_brook(Land.centre(t))) and not def.get("shore", false):
+		if (land.is_river(t) or land.is_brook(Land.centre(t)) and not is_road(type)) and not def.get("shore", false):      # a way goes through the ford
 			return "why.river"
+		if is_road(type) and land.steep[t.y * Land.N + t.x] == 1:
+			return "why.steep"
 		if land.tree(t) != Land.Plant.NONE:
 			wooded += 1
 	var m := (Vector2(place.position) + Vector2(place.size) * 0.5) * Land.CELL + Land.CORNER
 	if def.get("shore", false):
 		if _shore_faults(place, rot) > SHORE_FAULTS:
 			return "why.shore"
-	elif land.rise(place) > STEEPEST:
+	elif land.rise(place) > STEEPEST * (maxf(maxi(place.size.x, place.size.y) / 6.0, 1.0) if def.has("crops") else 1.0):      # a wide field may follow the slope
 		return "why.steep"
 	if def.has("bog") and land.wet(m.x, m.y) < 0.25:
 		return "why.bog"
@@ -510,17 +554,22 @@ func why_not(type: String, c: Vector2i, rot: int, add := []) -> String:
 		return "why.salt"
 	if not is_wall(type) and wooded > 3 + place.get_area() / 9:
 		return "why.forest"
-	if not can_pay(def.cost):
+	if not can_pay(price(type, breadth({"type": type, "cell": c, "rot": rot, "size": own}))):
 		return "why.goods"
 	return ""
 
 
-func build(type: String, c: Vector2i, rot := 0) -> bool:
-	if why_not(type, c, rot) != "":
+func build(type: String, c: Vector2i, rot := 0, own := Vector2i.ZERO) -> bool:
+	if why_not(type, c, rot, own) != "":
 		return false
-	pay(price(type))
 	var def: Dictionary = Data.buildings[type]
 	if is_wall(type):
+		pay(price(type))
+		if is_road(type):
+			_cut(Rect2i(c, Vector2i.ONE))
+			land.roads[c] = int(def.road)
+			ways_changed.emit()
+			return true
 		_clear(Rect2i(c, Vector2i.ONE))
 		if def.has("trap"):
 			land.traps[c] = int(Data.rules.trap.hooves)
@@ -531,6 +580,9 @@ func build(type: String, c: Vector2i, rot := 0) -> bool:
 		ways_changed.emit()
 		return true
 	var s := {"id": next_id, "type": type, "cell": c, "rot": rot, "built": 0.0, "staffed": false, "waiting": false, "work": 0.0, "load": -1, "pick": -1, "note": ""}
+	if own != Vector2i.ZERO:
+		s.size = own
+	pay(price(type, breadth(s)))
 	if def.has("homes"):
 		s.fire = 0.0
 	if def.has("crops"):
@@ -545,7 +597,14 @@ func build(type: String, c: Vector2i, rot := 0) -> bool:
 
 func _clear(a: Rect2i) -> void:
 	for t in _cells(a):
+		if land.fences.has(t):      # a tower or a gate takes the place of these stakes
+			pull_fence(t)
 		land.traps.erase(t)
+	_cut(a)
+
+
+func _cut(a: Rect2i) -> void:
+	for t in _cells(a):
 		if land.tree(t) != Land.Plant.NONE:
 			land.fell(t)
 			tree_felled.emit(t)
@@ -554,11 +613,19 @@ func _clear(a: Rect2i) -> void:
 ## A new building takes its place on the ground.
 func _settle(s: Dictionary) -> void:
 	_clear(area(s))
+	_build_over(s)
 	if not Data.buildings[s.type].has("crops") and not Data.buildings[s.type].get("shore", false):
 		land.level(area(s))
 	_occupy(s, true)
 	site_changed.emit(s)
 	ways_changed.emit()
+
+
+## Roads end at a house, but they run through a gate.
+func _build_over(s: Dictionary) -> void:
+	if not Data.buildings[s.type].has("passage"):
+		for t in _cells(area(s)):
+			land.roads.erase(t)
 
 
 func _occupy(s: Dictionary, on: bool) -> void:
@@ -567,21 +634,22 @@ func _occupy(s: Dictionary, on: bool) -> void:
 			_used[t] = s.id
 		else:
 			_used.erase(t)
-	if s.type == "gate":          # own people walk through the middle, strangers have to break it down; the towers on both sides are solid
+	var def: Dictionary = Data.buildings[s.type]
+	if def.has("passage"):          # own people walk through, strangers have to break it down; what stands beside it is solid
 		var a := area(s)
 		for t in _cells(a):
 			var across := t.x - a.position.x if s.rot % 2 == 0 else t.y - a.position.y
-			if across in [1, 2]:
-				land.set_fence(t, 90 if on else 0, false, true)
+			if across >= int(def.passage[0]) and across <= int(def.passage[1]):
+				land.set_fence(t, int(def.holds) if on else 0, false, true)
 			else:
 				land.set_solid(Rect2i(t, Vector2i.ONE), on)
-	elif not Data.buildings[s.type].has("crops") or s.type == "orchard":
+	elif not def.has("crops") or s.type == "orchard":
 		land.set_solid(area(s), on)
 
 
 ## Gives back the full price for a site still being built, otherwise half.
 func refund(s: Dictionary) -> Dictionary:
-	var back := _half(price(s.type), s.built)
+	var back := _half(price(s.type, breadth(s)), s.built)
 	for a: Dictionary in s.get("add", []):
 		var more := _half(Data.annexes[a.id].cost, a.built)
 		for good: String in more:
@@ -619,7 +687,7 @@ func demolish(s: Dictionary) -> void:
 ## Whoever lives off the forest follows it: the hut is taken down and put up again somewhere else, for nothing.
 func move(s: Dictionary, c: Vector2i, rot: int) -> bool:
 	_occupy(s, false)
-	if why_not(s.type, c, rot, s.get("add", [])) not in ["", "why.goods"]:
+	if why_not(s.type, c, rot, Vector2i.ZERO, s.get("add", [])) not in ["", "why.goods"]:
 		_occupy(s, true)
 		return false
 	site_gone.emit(s)
@@ -686,6 +754,53 @@ func spot_for(s: Dictionary, id: String) -> String:
 
 func _forget_ways() -> void:
 	_ways = {}
+	_hauls = {}
+
+
+## How much faster a workshop is because a road leads from it to the stores. Trodden earth turns to mud in spring, split logs do not.
+func haul(s: Dictionary) -> float:
+	match road_of(s):
+		1: return float(Data.rules.roads.path) if season() != SPRING else 0.0
+		2: return float(Data.rules.roads.planks)
+	return 0.0
+
+
+## The best kind of road that leads from here to a store, or to the fire as long as there is none: 0 none, 1 trodden earth, 2 split logs.
+func road_of(s: Dictionary) -> int:
+	if land.roads.is_empty():
+		return 0
+	if _hauls.is_empty():
+		var depots := sites.filter(func(o: Dictionary) -> bool: return o.type in DEPOTS and o.built >= 1.0)
+		var from: Array[Rect2i] = [Rect2i(Land.cell(FIRE) - Vector2i(2, 2), Vector2i(5, 5))]
+		if not depots.is_empty():
+			from.assign(depots.map(func(o: Dictionary) -> Rect2i: return area(o).grow(1)))
+		_hauls = {"cells": [_along_roads(from, 1), _along_roads(from, 2)]}
+	if not _hauls.has(s.id):
+		_hauls[s.id] = 0
+		for c in _cells(area(s).grow(1)):
+			for kind: int in [2, 1]:
+				if _hauls.cells[kind - 1].has(c):
+					_hauls[s.id] = maxi(_hauls[s.id], kind)
+	return _hauls[s.id]
+
+
+## Every cell one reaches from these places without leaving roads that are at least that good.
+func _along_roads(from: Array[Rect2i], kind: int) -> Dictionary:
+	var found := {}
+	var open: Array[Vector2i] = []
+	for a in from:
+		open.append_array(_cells(a).filter(func(c: Vector2i) -> bool: return land.roads.get(c, 0) >= kind))
+	while not open.is_empty():
+		var c: Vector2i = open.pop_back()
+		if found.has(c) or land.fences.has(c) and not land.gates.has(c):
+			continue
+		found[c] = true
+		for y in range(-1, 2):
+			for x in range(-1, 2):
+				var next := c + Vector2i(x, y)
+				if land.roads.get(next, 0) >= kind and not found.has(next):
+					open.append(next)
+	return found
 
 
 ## Would somebody lose the way to the fire, or the foes every way in, if these cells were built on?
@@ -725,6 +840,7 @@ func add(s: Dictionary, id: String, at: String) -> bool:
 	s.get_or_add("add", []).append({"id": id, "at": at, "built": 0.0, "year": year()})
 	if Data.annexes[id].has("grow"):
 		_clear(area(s))
+		_build_over(s)
 		land.level(area(s), ground)
 	_occupy(s, true)
 	site_changed.emit(s)
@@ -778,6 +894,9 @@ func _glean() -> void:
 
 
 func pull_fence(c: Vector2i) -> void:
+	if land.roads.has(c) and not land.fences.has(c) and not land.traps.has(c):
+		land.roads.erase(c)
+		ways_changed.emit()
 	if land.traps.has(c) and not battle.raiding():
 		land.traps.erase(c)
 		gain("caltrop", 1)
@@ -803,7 +922,7 @@ func _raise(dt: float) -> void:
 		if def.has("stages"):
 			_raise_great(s, def, dt)
 		else:
-			s.built = minf(s.built + dt * (1.0 + power("build")) / float(def.seconds), 1.0)
+			s.built = minf(s.built + dt * (1.0 + power("build")) / (float(def.seconds) * breadth(s)), 1.0)
 		if s.built >= 1.0:
 			if def.has("homes") and hearths_burning() > 0 and _lived_in(s):
 				s.fire = 1.0
@@ -846,8 +965,9 @@ func _raise_great(s: Dictionary, def: Dictionary, dt: float) -> void:
 
 # --- work --------------------------------------------------------------------
 
+## Families it takes. A plot larger than the usual one takes as many more.
 static func crew(s: Dictionary) -> int:
-	return int(Data.buildings[s.type].get("crew", 1))
+	return ceili(breadth(s) - 0.001) * int(Data.buildings[s.type].get("crew", 1))
 
 
 func staffed() -> int:
@@ -1014,7 +1134,7 @@ func _next_recipe(s: Dictionary, def: Dictionary) -> int:
 
 
 func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
-	var speed := skill(s.type)
+	var speed := (skill(s.type) + haul(s)) * breadth(s)
 	for a: Dictionary in s.get("add", []):
 		if a.built >= 1.0:
 			speed += float(Data.annexes[a.id].get("yields", 0.0))
@@ -1074,10 +1194,16 @@ func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 		s.erase("tree")
 
 
+## What a field, a garden or an orchard brings in if this is what grows on it.
+func bears(s: Dictionary, crop: String) -> float:
+	return float(Data.buildings[s.type].crops[crop]) * s.soil * skill(s.type) * breadth(s)
+
+
 ## Sow before autumn, let it ripen, bring it in before the snow. The same soil every year grows tired.
 func _till(s: Dictionary, def: Dictionary, labour: float) -> void:
 	var now := season()
-	var crop: float = float(def.crops[s.crop]) * s.soil * skill(s.type)
+	var crop := bears(s, s.crop)
+	labour *= crew(s) / breadth(s) * (1.0 + haul(s))      # many hands on much land
 	if now == WINTER:
 		if s.sown >= 0.0:
 			if s.work < crop * 0.98:
@@ -1828,7 +1954,7 @@ func _on_raid_over(driven_off: bool) -> void:
 # --- saving ------------------------------------------------------------------
 
 func save() -> Dictionary:
-	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "narrow": land.narrow, "fences": land.fences, "ramparts": land.ramparts, "holes": land.holes, "traps": land.traps, "frozen": land.frozen, "cuts": land.cuts,
+	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "narrow": land.narrow, "fences": land.fences, "ramparts": land.ramparts, "roads": land.roads, "holes": land.holes, "traps": land.traps, "frozen": land.frozen, "cuts": land.cuts,
 		"trees": Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD)), "battle": battle.save(), "trial": trial.save() if trial else {}}
 	for key: String in SAVED:
 		d[key] = get(key)
@@ -1852,6 +1978,7 @@ static func restore(d: Dictionary, of: Realm = null) -> Village:
 		v.land.level(cut[0], cut[1])
 	v.land.holes.assign(d.holes)
 	v.land.traps.assign(d.get("traps", {}))
+	v.land.roads.assign(d.get("roads", {}))
 	for s in v.sites:
 		v._occupy(s, true)
 	v.land.fences.assign(d.fences)        # after the gates: theirs may have been battered

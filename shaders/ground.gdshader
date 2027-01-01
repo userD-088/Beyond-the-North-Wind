@@ -3,6 +3,7 @@ render_mode diffuse_burley, specular_schlick_ggx;
 #include "common.gdshaderinc"
 
 uniform sampler2D mask : filter_linear, repeat_disable;     // r trodden, g built over, b tilled, a scorched; one pixel per metre
+uniform sampler2D worn : filter_linear, repeat_disable;     // ways of the people, one pixel per metre
 uniform sampler2D lie : filter_linear, repeat_disable;      // at the corners of the cells: height, metres from the water, bog (stone below 0), forest
 uniform vec4 map;                                           // north-west corner, 1 / size
 uniform vec4 looks = vec4(0.0);                             // steppe, heath, white chalk, red clay
@@ -39,6 +40,7 @@ void fragment() {
 	vec2 p = world.xz;
 	vec2 at = (p - map.xy) * map.zw;
 	vec4 m = texture(mask, at);
+	m.r = max(m.r, texture(worn, at).r);
 	vec4 l = vec4(world.y, UV.x, UV.y, UV2.x);          // beyond the map the mesh knows
 	if (at.x > 0.0 && at.y > 0.0 && at.x < 1.0 && at.y < 1.0) {
 		l = texture(lie, (at * vec2(textureSize(lie, 0) - 1) + 0.5) / vec2(textureSize(lie, 0)));

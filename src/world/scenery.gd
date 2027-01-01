@@ -52,7 +52,6 @@ var _felled := {}                             # those that are not to be seen fo
 var _groves := {}                             # Vector3i(x, y, look) -> Heap of models
 var _regions := {}                            # Vector3i(x, y, 0) -> Heap of pictures
 var _chunks := {}                             # Vector2i -> MeshInstance3D of the ground
-var _paths := {}                              # site id -> the way its people have trodden
 var _shapes := [[], []]                       # the nodes of the close and of the middle trees
 var _stumps := MultiMesh.new()
 
@@ -63,6 +62,7 @@ func _init(of: Land) -> void:
 	_mask = Image.create(Land.N * 2, Land.N * 2, false, Image.FORMAT_RGBA8)
 	_mask.fill(Color(0, 0, 0, 0))
 	var mask := ImageTexture.create_from_image(_mask)
+	var worn := ImageTexture.create_from_image(Image.create(Land.N * 2, Land.N * 2, false, Image.FORMAT_R8))
 	_survey()
 	var lie := ImageTexture.create_from_image(_lie)
 	_holes = Image.create(Land.N, Land.N, false, Image.FORMAT_R8)
@@ -79,6 +79,7 @@ func _init(of: Land) -> void:
 		if material != ground:
 			material.shader = preload("res://shaders/meadow.gdshader")
 		material.set_shader_parameter("mask", mask)
+		material.set_shader_parameter("worn", worn)
 		material.set_shader_parameter("lie", lie)
 		material.set_shader_parameter("map", map)
 		var looks: Array = Land.GROUNDS[land.ground_kind].get("looks", [0.0, 0.0, 0.0, 0.0])
@@ -677,37 +678,25 @@ func _set_tree(c: Vector2i, look: int, shown: bool) -> void:
 			heap.put(c.y * Land.N + c.x, n)
 
 
-## Paths from every door to the fire, soil in the fields, no grass under houses.
+## Soil in the fields, no grass under houses, ash at the fire.
 func tread(village: Village) -> void:
 	_mask.fill(Color(0, 0, 0, 0))
 	_dab(Village.FIRE, 5.5, 1.0, 0)
 	_dab(Village.FIRE, 1.9, 1.0, 3)
 	for p in bare:
 		_dab(p, 4.5, 0.9, 0)
-	var ways := {}
 	for s in village.sites:
 		var a := Village.area(s)
 		var field: bool = s.has("crop") and s.type != "orchard"
 		_mask.fill_rect(Rect2i(a.position * 2, a.size * 2).grow(-int(field)), Color(0, 0, 1, 0) if field else Color(0, 1, 0, 0))
-		var way: PackedVector2Array = _paths.get(s.id, PackedVector2Array())
-		if way.is_empty() or Array(way).any(func(p: Vector2) -> bool: return village.land.walkers.is_point_solid(Land.cell(p))):
-			var door := village.door(s)
-			way = PackedVector2Array([door]) + village.land.way(village.land.walkers, door, Village.FIRE + Vector2(0, 3))
-		ways[s.id] = way
-	_paths = ways
-	var trodden := {}      # near the fire most ways are the same
-	for id: int in ways:
-		var last: Vector2 = ways[id][0]
-		_dab(last, 2.2, 0.9, 0)
-		for p: Vector2 in ways[id]:
-			for at: Vector2 in [last.lerp(p, 0.5), p]:
-				if not trodden.has(at):
-					trodden[at] = true
-					_dab(at, 1.3, 0.75, 0)
-			last = p
 	for c in village.cleared:
 		_dab(Land.centre(c), 1.9, 0.8, 0)
 	(ground.get_shader_parameter("mask") as ImageTexture).update(_mask)
+
+
+## Where people walk again and again, see Ways.
+func wear(metres: PackedByteArray) -> void:
+	(ground.get_shader_parameter("worn") as ImageTexture).update(Image.create_from_data(Land.N * 2, Land.N * 2, false, Image.FORMAT_R8, metres))
 
 
 func _dab(p: Vector2, radius: float, strength: float, channel: int) -> void:

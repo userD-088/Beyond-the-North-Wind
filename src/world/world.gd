@@ -11,6 +11,7 @@ var scenery: Scenery
 var light := Daylight.new()
 var crowd := Crowd.new({"man": 420, "woman": 90, "child": 90, "horse": 150, "elk": 24, "mammoth": 8, "wolf": 16, "dog": 16, "cow": 24, "sheep": 40, "pig": 20, "goose": 24, "hen": 48, "crane": 10})
 var folk: Folk
+var ways: Ways
 var ear: Ear
 var wood := ShaderMaterial.new()
 
@@ -22,7 +23,8 @@ var blaze := 1.0                 # how high the great fire burns tonight
 var _fire := ShaderMaterial.new()
 var _dirty := true
 var _nodes := {}                 # site id -> Node3D
-var _walls: Array[MultiMeshInstance3D] = []      # palisades, ramparts, banks of earth, caltrops
+var _walls: Array[MultiMeshInstance3D] = []      # palisades, ramparts, banks of earth, caltrops, split logs on a road
+var _laid := 0                   # the plan of the town for which the ways were trodden
 var _wheels: Array[Array] = []   # [water wheel, site]
 var _dragons := {}               # site id -> Dragon
 var _smoke := MultiMeshInstance3D.new()
@@ -47,7 +49,10 @@ func _init(v: Village) -> void:
 	wood.shader = preload("res://shaders/wood.gdshader")
 	_fire.shader = preload("res://shaders/flame.gdshader")
 	scenery = Scenery.new(v.land)
-	folk = Folk.new(v)
+	ways = Ways.new(v)
+	ways.changed.connect(func() -> void: scenery.wear(ways.worn()))
+	add_child(ways)
+	folk = Folk.new(v, ways)
 	add_child(scenery)
 	add_child(light)
 	light.bank.position.z = v.land.river_z(0.0)
@@ -58,7 +63,7 @@ func _init(v: Village) -> void:
 	add_child(ear)
 	_hearth = _building("hearth", 0, Village.FIRE, 0.0)
 	_burn(_hearth, Vector3(0, 0.12, 0), 1.35, 13.0, 3.4, true)
-	for shape: Mesh in [Models.palisade(), Models.rampart(), Models.earthwall(), Models.caltrops()]:
+	for shape: Mesh in [Models.palisade(), Models.rampart(), Models.earthwall(), Models.caltrops(), Models.planks()]:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = MultiMesh.new()
 		node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -108,8 +113,8 @@ func _on_change(_what: Variant = null) -> void:
 
 # --- building things up ------------------------------------------------------
 
-func _building(type: String, variant: int, at: Vector2, turn: float, add := []) -> MeshInstance3D:
-	var m := stand(type, variant, wood, add)
+func _building(type: String, variant: int, at: Vector2, turn: float, add := [], own := Vector2i.ZERO) -> MeshInstance3D:
+	var m := stand(type, variant, wood, add, own)
 	m.position = village.land.ground(at)
 	m.rotation.y = turn
 	add_child(m)
@@ -133,8 +138,8 @@ func _uncover() -> void:
 
 
 ## A building with everything that was built on to it. What is added stands on its own, so houses can still share their shapes.
-static func stand(type: String, variant: int, material: Material, add := []) -> MeshInstance3D:
-	var look := Models.look(add)
+static func stand(type: String, variant: int, material: Material, add := [], own := Vector2i.ZERO) -> MeshInstance3D:
+	var look := Models.look(add, own)
 	var m := _twins(Models.building(type, variant, false, look), Models.building(type, variant, true, look), material)
 	for a: Dictionary in add:
 		var shape := Models.annex(type, variant, look, a.id, a.at)
@@ -236,19 +241,27 @@ func _refresh() -> void:
 	_set_smoke()
 	scenery.tread(village)
 	scenery.show_holes()
+	if village.camp:
+		return
+	var plan := hash([village.sites.map(func(s: Dictionary) -> Array: return [s.id, Village.area(s), s.rot]), village.land.roads, village.land.fences.keys(), village.land.gates])
+	if _laid != plan:
+		_laid = plan
+		ways.renew()
 
 
 func _raise(s: Dictionary) -> MeshInstance3D:
 	var m := Village.middle(s)
 	var variant := Models.variant(s.type, s.id)
 	var add: Array = s.get("add", [])
-	var look := Models.look(add)
-	var node := _building(s.type, variant, m, -s.rot * PI / 2, add)
+	var look := Models.look_of(s)
 	var def: Dictionary = Data.buildings[s.type]
+	var node := _building(s.type, variant, m, -s.rot * PI / 2 + _lean(s, def), add, s.get("size", Vector2i.ZERO))
 	if def.get("shore", false):
 		node.position.y = DECK
 	else:
 		scenery.reshape(Village.area(s))
+		if def.has("crops"):
+			_lay_down(node, s)
 	for g: Array in Models.marks(s.type, "glow", variant, look):
 		_glow(node, g[0], g[1], g[2])
 		node.set_meta("lit", true)
@@ -277,22 +290,46 @@ func _raise(s: Dictionary) -> MeshInstance3D:
 		poles.material_override = wood
 		node.add_child(poles)
 	if def.has("crops") and not def.has("trees"):
-		node.add_child(_sow(s, m, node.position.y))
+		node.add_child(_sow(s, m, node))
 	elif def.has("trees"):
-		node.add_child(fruit_trees(scenery.plants))
+		node.add_child(fruit_trees(scenery.plants, Vector2(Village.core(s).size if s.rot % 2 == 0 else Village.size_of(s.type, 0)) * Land.CELL * 0.5))
 	return node
 
 
-## Six small trees in the orchard, one of them where the ladder leans.
-static func fruit_trees(material: Material) -> MultiMeshInstance3D:
+## Nobody measures out a village with a cord: houses and huts stand a few degrees askew. Walls, water and large works keep the line.
+static func _lean(s: Dictionary, def: Dictionary) -> float:
+	if def.has("joins") or def.has("shore") or def.has("stages") or def.has("crops") or not (def.has("homes") or def.has("work")):
+		return 0.0
+	return (hash(s.id * 7 + 3) % 1000 / 999.0 - 0.5) * 0.13
+
+
+## A field is not levelled, it lies on the slope as it is.
+func _lay_down(node: Node3D, s: Dictionary) -> void:
+	var land := village.land
+	var m := Village.middle(s)
+	var half := Vector2(Village.core(s).size) * Land.CELL * 0.4
+	var west := land.height(m.x - half.x, m.y)
+	var east := land.height(m.x + half.x, m.y)
+	var north := land.height(m.x, m.y - half.y)
+	var south := land.height(m.x, m.y + half.y)
+	var along := Vector3(half.x * 2.0, east - west, 0).normalized()
+	var down := Vector3(0, south - north, half.y * 2.0).normalized()
+	node.basis = Basis(along, down.cross(along), down).orthonormalized() * node.basis
+	node.position.y = (west + east + north + south) * 0.25
+
+
+## Small trees in rows, one of them where the ladder leans.
+static func fruit_trees(material: Material, half := Vector2(5, 4)) -> MultiMeshInstance3D:
+	var spots := Models.grove(half)
 	var trees := MultiMeshInstance3D.new()
 	trees.multimesh = MultiMesh.new()
 	trees.multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	trees.multimesh.mesh = Plants.tree(6, true)
-	trees.multimesh.instance_count = 6
-	for i in 6:
-		trees.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * (0.56 + 0.05 * sin(i * 5.0))), Vector3(-3.2 + i % 3 * 2.9, 0, -2.4 + i / 3 * 3.0)))
+	trees.multimesh.instance_count = spots.size()
+	for i in spots.size():
+		trees.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, i * 2.4).scaled(Vector3.ONE * (0.56 + 0.05 * sin(i * 5.0))), Vector3(spots[i].x, 0, spots[i].y)))
 	trees.material_override = material
+	trees.set_instance_shader_parameter("grown", 0.0)      # low enough not to step aside before the camera
 	return trees
 
 
@@ -314,10 +351,12 @@ func _plant_beds(beds: Array, turn: float) -> MultiMeshInstance3D:
 
 
 ## Plants in rows over a whole field or garden. Which ones is decided once something is sown.
-func _sow(s: Dictionary, m: Vector2, y: float) -> MultiMeshInstance3D:
-	var half := Vector2(Village.size_of(s.type, 0)) - Vector2(0.7, 0.7)
-	var across := int(half.x * 2.0 / 0.53) + 1
-	var along := int(half.y * 2.0 / 0.54) + 1
+func _sow(s: Dictionary, m: Vector2, node: Node3D) -> MultiMeshInstance3D:
+	var half := Vector2(Village.size_of(s.type, 0, s.get("size", Vector2i.ZERO))) - Vector2(0.7, 0.7)
+	var wide := clampf(sqrt(half.x * half.y / 90.0), 1.0, 1.35)      # on a large field every plant stands for a few more
+	var across := int(half.x * 2.0 / (0.53 * wide)) + 1
+	var along := int(half.y * 2.0 / (0.54 * wide)) + 1
+	var back := node.transform.affine_inverse()
 	var crop := MultiMeshInstance3D.new()
 	crop.name = "Crop"
 	crop.multimesh = MultiMesh.new()
@@ -325,9 +364,9 @@ func _sow(s: Dictionary, m: Vector2, y: float) -> MultiMeshInstance3D:
 	crop.multimesh.mesh = ArrayMesh.new()        # the plants come once something is sown
 	crop.multimesh.instance_count = across * along
 	for i in across * along:
-		var p := Vector2(i / along * 0.53, i % along * 0.54) - half + Vector2(folk.rng.randf_range(-0.14, 0.14), folk.rng.randf_range(-0.14, 0.14))
+		var p := Vector2(i / along * 0.53, i % along * 0.54) * wide - half + Vector2(folk.rng.randf_range(-0.14, 0.14), folk.rng.randf_range(-0.14, 0.14))
 		var w := m + p.rotated(s.rot * PI / 2)
-		crop.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, folk.rng.randf() * TAU).scaled(Vector3.ONE * folk.rng.randf_range(0.85, 1.1)), Vector3(p.x, village.land.height(w.x, w.y) - y, p.y)))
+		crop.multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, folk.rng.randf() * TAU).scaled(Vector3.ONE * folk.rng.randf_range(0.85, 1.1) * sqrt(wide)), back * Vector3(w.x, village.land.height(w.x, w.y), w.y)))
 	crop.material_override = scenery.plants
 	crop.visible = false
 	return crop
@@ -335,22 +374,33 @@ func _sow(s: Dictionary, m: Vector2, y: float) -> MultiMeshInstance3D:
 
 ## Stakes run between the middles of shared cell edges, so a staircase of cells still looks like a straight wall.
 func _set_fences() -> void:
-	var lists: Array[Array] = [[], [], [], []]
+	var lists: Array[Array] = [[], [], [], [], []]
 	var land := village.land
 	for c in land.fences:
 		if land.gates.has(c):
 			continue
 		var mid := Land.centre(c)
 		var ends: Array[Vector2] = []
+		var into: Array = []
 		for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
-			if land.fences.has(c + d) or village.site_at(c + d).get("type", "") in ["gate", "bastion", "tower"]:
+			if land.fences.has(c + d):
 				ends.append(mid + Vector2(d))
+			elif Data.buildings.get(village.site_at(c + d).get("type", ""), {}).has("joins"):
+				ends.append(mid + Vector2(d))
+				into.append([mid + Vector2(d), _inside(village.site_at(c + d), mid + Vector2(d))])
+		if ends.size() == 1 and into.is_empty():      # the end of a wall leans on the house that stands there
+			for d: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+				var house := village.site_at(c + d)
+				if ends.size() == 1 and house and not house.has("crop") and not Data.buildings[house.type].has("shore"):
+					ends.append(mid + Vector2(d))
+					into.append([mid + Vector2(d), _inside(house, mid + Vector2(d))])
 		var parts: Array = []
 		match ends.size():
 			0: parts = [[mid + Vector2.LEFT, mid + Vector2.RIGHT]]
 			1: parts = [[ends[0], mid * 2.0 - ends[0]]]
 			2: parts = [ends]
 			_: parts = ends.map(func(e: Vector2) -> Array: return [e, mid])
+		parts.append_array(into)
 		var kind := (1 if land.ramparts[c] else 2) if land.ramparts.has(c) else 0
 		for p: Array in parts:
 			var a: Vector2 = p[0]
@@ -370,6 +420,18 @@ func _set_fences() -> void:
 			lists[kind].append(Transform3D(Basis(right, up, Vector3(-along.y, 0, along.x)), Vector3(m.x, (ha + hb) * 0.5 - (hurt * 0.5 if kind else 0.0), m.y)))
 	for c in land.traps:
 		lists[3].append(Transform3D(Basis(Vector3.UP, hash(c) % 4 * PI / 2), land.ground(Land.centre(c))))
+	for c in land.roads:
+		if land.roads[c] < 2:
+			continue
+		var mid := Land.centre(c)
+		var ends := Ways.links(land.roads, c, true)
+		match ends.size():
+			0: lists[4].append(_boards(mid + Vector2.LEFT, mid + Vector2.RIGHT))
+			1: lists[4].append(_boards(mid + Vector2(ends[0]), mid - Vector2(ends[0])))
+			2: lists[4].append(_boards(mid + Vector2(ends[0]), mid + Vector2(ends[1])))
+			_:
+				for i in ends.size():      # where roads meet one of them lies on top
+					lists[4].append(_boards(mid, mid + Vector2(ends[i])).translated(Vector3(0, 0.012 * i, 0)))
 	for i in _walls.size():
 		var mm := _walls[i].multimesh
 		mm.instance_count = lists[i].size()
@@ -377,12 +439,32 @@ func _set_fences() -> void:
 			mm.set_instance_transform(j, lists[i][j])
 
 
+## A piece of plank road from a to b. It lies on the ground as it is, and runs over a brook as a small bridge.
+func _boards(a: Vector2, b: Vector2) -> Transform3D:
+	var height := func(p: Vector2) -> float: return maxf(village.land.height(p.x, p.y), DECK - Folk.PLANKS)
+	var along := (b - a) * 0.5
+	var side := along.orthogonal().normalized() * -1.0
+	var m := (a + b) * 0.5
+	var x := Vector3(along.x, (height.call(b) - height.call(a)) * 0.5, along.y)
+	var z := Vector3(side.x, (height.call(m + side) - height.call(m - side)) * 0.5, side.y)
+	return Transform3D(Basis(x, z.cross(x).normalized(), z), Vector3(m.x, (height.call(a) + height.call(b)) * 0.5, m.y))
+
+
+## Where a wall that comes to the edge of a plot meets the building itself.
+static func _inside(s: Dictionary, edge: Vector2) -> Vector2:
+	var half := Vector2(Village.area(s).size) * Land.CELL * 0.5
+	var m := Land.CORNER + Vector2(Village.area(s).position) * Land.CELL + half
+	var least := minf(half.x, half.y)
+	var spine := m + (edge - m).clamp(Vector2(least, least) - half, half - Vector2(least, least))      # a long house has a long middle
+	return spine + (edge - spine).limit_length(least * 0.6)
+
+
 func _set_smoke() -> void:
 	const PUFFS := 9
 	var spots: Array = [[village.land.ground(Village.FIRE) + Vector3(0, 1.5, 0), 0.55]] if village.hearth > 0.0 else []
 	for s in village.sites:
 		if s.built >= 1.0 and s.get("fire", float(s.staffed)) > 0.0:
-			for m: Array in Models.marks(s.type, "smoke", Models.variant(s.type, s.id), Models.look(s.get("add", []))):
+			for m: Array in Models.marks(s.type, "smoke", Models.variant(s.type, s.id), Models.look_of(s)):
 				spots.append([_nodes[s.id].transform * (m[0] as Vector3), m[1]])
 	var mm := _smoke.multimesh
 	mm.instance_count = spots.size() * PUFFS
@@ -493,7 +575,7 @@ func _show_crop(s: Dictionary, crop: MultiMeshInstance3D) -> void:
 			crop.set_meta("kind", s.crop)
 			crop.multimesh.mesh = Plants.small(s.crop)
 		crop.set_instance_shader_parameter("grown", s.ripe)
-		var cut: float = s.work / (float(Data.buildings[s.type].crops[s.crop]) * s.soil * village.skill(s.type)) if village.season() >= Village.AUTUMN else 0.0
+		var cut: float = s.work / village.bears(s, s.crop) if village.season() >= Village.AUTUMN else 0.0
 		crop.multimesh.visible_instance_count = int(crop.multimesh.instance_count * (1.0 - cut))
 
 
@@ -609,7 +691,7 @@ const LOOK := {
 func _tops(s: Dictionary) -> Array[Vector3]:
 	var variant := Models.variant(s.type, s.id)
 	var add: Array = s.get("add", [])
-	var look := Models.look(add)
+	var look := Models.look_of(s)
 	var spots := Models.marks(s.type, "top", variant, look)
 	for a: Dictionary in add:
 		if a.built >= 1.0:
