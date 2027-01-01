@@ -52,8 +52,8 @@ class Shoot:
 		more.append_array([stuff, luck, loose, leaf])
 		return v.size() - 1
 
-	## A trunk or limb through some points, radius from the first to the last.
-	func limb(path: Array, r0: float, r1: float, sides: int, color: Color, stuff := Stuff.BARK) -> void:
+	## A trunk or limb through some points, radius from the first to the last. tones: a colour for each point instead of one for all.
+	func limb(path: Array, r0: float, r1: float, sides: int, color: Color, stuff := Stuff.BARK, tones := []) -> void:
 		var rows: Array[int] = []
 		var along := 0.0
 		var x := Vector3.ZERO
@@ -68,6 +68,8 @@ class Shoot:
 			var y := x.cross(dir)
 			var r := lerpf(r0, r1, float(i) / (path.size() - 1))
 			rows.append(v.size())
+			if not tones.is_empty():
+				color = tones[i]
 			for k in sides + 1:
 				var out := x * cos(TAU * k / sides) + y * sin(TAU * k / sides)
 				vert(p + out * r, out, Color(color, shade(p + out * r)), Vector2(TAU * r0 * k / sides, along) / 1.6, Vector2.ZERO, stuff, 0.0, 0.0)
@@ -172,8 +174,9 @@ static func _pine(s: Shoot, far: bool, crooked: bool) -> void:
 	s.crown = Vector3(2.5, 3.2, 2.5)
 	var lean := Vector3(0.55, 0, 0.2) if crooked else Vector3(0.12, 0, 0.05)
 	var at := func(t: float) -> Vector3: return Vector3(lean.x * sin(t * 2.6), h * t, lean.z * sin(t * 2.0))
-	s.limb([Vector3(0, -0.4, 0), at.call(0.18), at.call(0.42)], 0.24, 0.17, 5 if far else 9, Color(0.62, 0.50, 0.42))
-	s.limb([at.call(0.42), at.call(0.7), at.call(0.96)], 0.17, 0.05, 4 if far else 7, Color(0.98, 0.60, 0.36))
+	var old := Color(0.62, 0.50, 0.42)
+	var red := Color(0.98, 0.60, 0.36)
+	s.limb([Vector3(0, -0.4, 0), at.call(0.18), at.call(0.30), at.call(0.50), at.call(0.72), at.call(0.96)], 0.24, 0.05, 5 if far else 9, old, Stuff.BARK, [old, old, old, red, red, red])
 	var count := 10 if far else 19
 	for i in count:
 		var t := lerpf(0.48, 0.96, pow(float(i) / (count - 1), 0.8))
@@ -293,11 +296,11 @@ static func small(what: String) -> ArrayMesh:
 		s.heart = Vector3(0, -1.2, 0)
 		s.crown = Vector3.ONE
 		match what:
-			"rye", "barley", "flax", "cabbage", "fireweed":
-				var look: Array = {"rye": [1.35, "rye", "ryegreen", 0.95], "barley": [0.98, "rye", "ryegreen", 1.15], "flax": [0.80, "bluet", "bluet", 0.9], "cabbage": [0.52, "dock", "dock", 1.2], "fireweed": [1.25, "fireweed0", "fireweed1", 1.0]}[what]
+			"rye", "barley", "flax", "cabbage", "fireweed", "wheat", "woad", "madder":
+				var look: Array = {"rye": [1.35, "rye", "ryegreen", 0.95], "barley": [0.98, "rye", "ryegreen", 1.15], "wheat": [1.12, "rye", "ryegreen", 1.1], "woad": [0.95, "butter", "dock", 1.0], "madder": [0.70, "berry", "berry", 1.3], "flax": [0.80, "bluet", "bluet", 0.9], "cabbage": [0.52, "dock", "dock", 1.2], "fireweed": [1.25, "fireweed0", "fireweed1", 1.0]}[what]
 				for i in 3:
 					var a := i * PI / 3 + 0.2
-					s.spray(Vector3(0, -0.05, 0), Vector3.UP, Vector3(cos(a), 0, sin(a)), look[0], look[1], Color.WHITE, Stuff.CROP, look[2], 0.0, 0.0, look[3])
+					s.spray(Vector3(0, -0.05, 0), Vector3.UP, Vector3(cos(a), 0, sin(a)), look[0], look[1], Color(1.18, 1.0, 0.72) if what == "wheat" else Color.WHITE, Stuff.CROP, look[2], 0.0, 0.0, look[3])
 			"hazel", "juniper":
 				s.leaf = Leaf.HAZEL if what == "hazel" else Leaf.NONE
 				s.heart = Vector3(0, 0.9, 0)

@@ -223,6 +223,19 @@ func figures_test() -> void:
 					lost.append([kind, act, hand])
 	check(lost.is_empty(), "%d kinds know every motion %s" % [6 + beasts.size(), lost])
 	crowd.free()
+	var bare := []
+	for type: String in Data.buildings:
+		if not Data.buildings[type].get("trees", false):
+			bare += Data.buildings[type].get("crops", {}).keys().filter(func(crop: String) -> bool: return Plants.small(crop).get_surface_count() == 0)
+	check(bare.is_empty(), "whatever is sown can be seen growing %s" % [bare])
+	var silent := {}
+	for file in ["src", "src/sim", "src/ui", "src/world"]:
+		for name in DirAccess.get_files_at("res://" + file):
+			if name.ends_with(".gd"):
+				for m in RegEx.create_from_string("Sound\\.(?:ui|at)\\((?:[a-z_]+, )?\"([a-z_]+)\"").search_all(FileAccess.get_file_as_string("res://%s/%s" % [file, name])):
+					if not Sound.LOUD.has(m.get_string(1)) or not ResourceLoader.exists("res://assets/sound/%s.ogg" % m.get_string(1)):
+						silent[m.get_string(1)] = name
+	check(silent.is_empty(), "every sound the code asks for exists %s" % [silent])
 
 
 func land_test() -> void:

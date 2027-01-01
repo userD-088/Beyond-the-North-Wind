@@ -18,7 +18,7 @@ func _ready() -> void:
 	await frames()
 	get_tree().current_scene = null      # the game may change scenes, the hand stays
 	var only := OS.get_cmdline_user_args().slice(1)      # some of them by name, or all
-	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "sizes", "fighting", "visiting", "ending", "testing"]:
+	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "extending", "ruling", "sizes", "fighting", "visiting", "ending", "testing"]:
 		if only.is_empty() or part in only:
 			await call(part)
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
@@ -355,6 +355,87 @@ func pages() -> void:
 	await frames(4)
 	check(await button(Game.say("ask.pay", {"what": "10 " + tr("good.fur")}).left(8)), "envoys get their answer")
 	check(r.demand.is_empty(), "and leave")
+
+
+## What is built on to a house, its colour and its name.
+func extending() -> void:
+	print("\n== building on")
+	var r := grown()
+	var v := r.home()
+	for good: String in v.stock:
+		v.stock[good] = 200
+	await begin(r)
+	var house: Dictionary = v.sites.filter(func(s: Dictionary) -> bool: return s.type == "house")[0]
+	for s in v.sites.duplicate():      # room on both sides
+		if s.id != house.id and s.type != "hearth" and Village.middle(s).distance_to(Village.middle(house)) < 16.0:
+			v.demolish(s)
+	for a: Dictionary in house.get("add", []).duplicate():
+		v.take_off(house, a)
+	house.erase("paint")
+	play.eye.go(Village.middle(house), 45.0)
+	play.eye.place()
+	play.pick(house)
+	await frames(5)
+	await button(tr("annex.wing"), play.hud._site)
+	check(play.tool == Play.Tool.ADD and play.type == "wing" and house.get("add", []).is_empty(), "a wing fits on either side, so the hand asks for one")
+	await click(on_screen(Village.middle(house) + Vector2(-9, 0).rotated(house.rot * PI / 2)))
+	check(house.add.map(func(a: Dictionary) -> String: return a.id + " " + a.at) == ["wing left"] and play.tool == Play.Tool.NONE, "a click beside the house puts it there %s" % [house.get("add")])
+	house.add[0].built = 1.0
+	await button(tr("annex.loft"), play.hud._site)
+	check(house.add.size() == 2, "what has only one place goes there at once")
+	await button(tr("paint.2"), play.hud._site)
+	check(house.get("paint", -1) == 2, "a pot of paint colours the house")
+	await button(tr("site.rename"), play.hud._site)
+	var field: LineEdit = play.hud._site.find_children("*", "LineEdit", true, false)[0]
+	check(field.has_focus() and not play.eye.free, "the feather asks for a name and keeps the camera still")
+	field.text = "  Zum Kranich "
+	await key(KEY_ENTER)
+	check(house.get("name") == "Zum Kranich" and play.eye.free, "which the house bears from then on")
+	await button(tr("annex.wing"), play.hud._site)
+	check(house.add.size() == 1 and house.add[0].id == "loft", "another click takes the wing off again")
+
+
+## The court, the tribes on the map, the ships and those who have been beaten.
+func ruling() -> void:
+	print("\n== the court and the tribes")
+	var tests: Node = load("res://tests/run.gd").new()
+	var r: Realm = tests.prince()
+	tests.free()
+	var v := r.home()
+	r.court.request = {"id": "ride_south", "who": "Vesna", "until": r.now() + 200.0}
+	await begin(r)
+	await key(KEY_F6)
+	check(play.menu is Pages and play.menu.page == "court", "F6 opens the court")
+	await button(tr("court.choose"), play.menu)
+	var post: String = play.menu._chosen
+	await button(r.court.candidates(post)[0].name, play.menu)
+	check(r.court.offices.size() == 1 and r.court.offices.has(post), "one of three takes an office (%s)" % post)
+	await button(tr("court.yes"), play.menu)
+	check(r.court.request.is_empty(), "who waits in the hall gets an answer")
+	await key(KEY_ESCAPE)
+	await key(KEY_F4)
+	var map: Control = play.menu.find_children("*", "", true, false).filter(func(c: Node) -> bool: return c is RealmMap)[0]
+	await click(map.get_global_rect().position + map._at("heron"))
+	check(play.menu._chosen == "heron", "a click on the map chooses a tribe")
+	var trust: float = r.abroad.tribes.heron.trust
+	var gift: Button = play.menu.find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.tooltip_text.ends_with("schenken"))[0]
+	await click(gift.get_global_rect().get_center())
+	check(r.abroad.tribes.heron.trust > trust, "a gift wins trust (%d, %d)" % [trust, r.abroad.tribes.heron.trust])
+	r.abroad.tribes.heron.trust = 90.0
+	play.open_page("realm", "heron")
+	await frames(4)
+	await button(tr("tribe.sign"), play.menu)
+	check(r.abroad.tribes.heron.bond == "treaty", "a treaty binds them")
+	r.abroad.fate = "badger"
+	play.open_page("fate")
+	await frames(4)
+	await button(tr("fate.tribute"), play.menu)
+	check(r.abroad.fate == "" and r.abroad.tribes.badger.bond == "forced" and play.menu == null, "the beaten hear what becomes of them")
+	v.time = v.year() * 1200.0 + 240.0
+	play.open_page("realm", "greeks")
+	await frames(4)
+	await button(tr("voyage.go"), play.menu)
+	check(not r.abroad.party("voyage").is_empty(), "the ships leave for the Greeks")
 
 
 ## Even with the largest type nothing leaves the screen and no panel covers another, in both languages.

@@ -391,7 +391,7 @@ func _follow_advice() -> void:
 		play.take_tool(Play.Tool.CHOP)
 		play.eye.go(Vector2(Village.FIRE.x, village.land.river_z(Village.FIRE.x) + 8.0), 75.0)
 	elif _advice_now.has("page"):
-		play.open_page(_advice_now.page)
+		play.open_page(_advice_now.page, _advice_now.get("of", ""))
 	elif _advice_now.has("town"):
 		realm.visit_town(_advice_now.town)
 	elif advice_key == "muster":

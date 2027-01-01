@@ -89,8 +89,9 @@ class Balance extends Control:
 		draw_line(Vector2(half, 0), Vector2(half, size.y), Look.INK, 2.0)
 
 
-func _init(of: Play, what: String) -> void:
+func _init(of: Play, what: String, about := "") -> void:
 	play = of
+	_chosen = about
 	realm = of.realm
 	village = of.village
 	page = what

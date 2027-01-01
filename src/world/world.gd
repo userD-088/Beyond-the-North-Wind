@@ -577,12 +577,12 @@ func _show_ram(f: Battle.Fighter, at: Vector3, stride: float, blow: float) -> vo
 		_rams[f.id] = stand("ram", 0, wood)
 		add_child(_rams[f.id])
 	var ram: Node3D = _rams[f.id]
-	var lunge := f.face * 0.7 * maxf(sin(blow * TAU), 0.0)
-	ram.position = at + Vector3(lunge.x, 0, lunge.y)
+	var back := f.face * (0.7 * maxf(sin(blow * TAU), 0.0) - 2.4)      # its head is where the fighter is
+	ram.position = at + Vector3(back.x, 0, back.y)
 	ram.rotation.y = atan2(-f.face.x, -f.face.y)
 	var side := f.face.orthogonal()
 	for i in 4:
-		var p := f.pos + side * (0.55 if i % 2 else -0.55) + f.face * (0.9 if i < 2 else -0.9) + lunge
+		var p := f.pos + side * (0.55 if i % 2 else -0.55) + f.face * (0.9 if i < 2 else -0.9) + back
 		crowd.add(LOOK[f.kind][0], village.land.ground(p), f.face, stride, Crowd.Act.WALK if f.speed > 0.2 else Crowd.Act.KNEAD, Crowd.Hand.NOTHING, f.id * 5 + i)
 
 

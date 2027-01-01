@@ -179,8 +179,8 @@ func open_menu() -> void:
 
 
 ## One of the large pages about the whole people: inventions, assembly, neighbours, realm, stores.
-func open_page(what: String) -> void:
-	_show_menu(Pages.new(self, what))
+func open_page(what: String, about := "") -> void:
+	_show_menu(Pages.new(self, what, about))
 
 
 func _show_menu(what: Control) -> void:
@@ -735,8 +735,8 @@ func bands() -> Array[Dictionary]:
 	for n: int in groups:
 		var men := men_of(n)
 		loose = loose.filter(func(f: Battle.Fighter) -> bool: return f not in men)
-		if not men.is_empty():
-			list.append(_band(men[0].kind, n, men, groups[n].size, battle.courage(false)))
+		if not men.is_empty():      # they come kind after kind, so the one in the middle is like most of them
+			list.append(_band(men[men.size() / 2].kind, n, men, groups[n].size, battle.courage(false)))
 	if not loose.is_empty():
 		list.append(_band(loose[0].kind, 0, loose, loose.size(), battle.courage(false)))
 	var watch := battle.alive("archer")

@@ -424,12 +424,44 @@ func game() -> void:
 	var r := Realm.restore(FileAccess.open(opts.load, FileAccess.READ).get_var()) if opts.has("load") else Realm.begin(int(opts.get("seed", "5")), opts.has("cozy"))
 	if opts.has("town"):
 		r.visit_town(opts.town)
-	var v := r.place()
 	var tests: Node = load("res://tests/run.gd").new()
+	if opts.has("prince"):     # a whole town of the third age, with so many families and all its great works
+		r = Realm.begin(int(opts.get("seed", "8")))
+		r.age = 3
+		for id: String in Data.inventions:
+			r.known[id] = true
+		var town := r.home()
+		town.time = 5.0 * 1200.0 + float(opts.get("clock", "7")) * 60.0
+		town.visit = {}
+		town.raid = {}
+		Steward.raise(town, 2, ["store", "sawpit", "carpenter", "highfort", "greathall", "suntower", "dragonyard", "birdship", "harbour"])
+		Steward.raise(town, int(opts.prince), ["thing", "temple", "market", "tallhouse", "stable", "smithy", "weaver", "boyarcourt", "barracks", "falconer", "elkyard", "chancery", "tollhouse", "ramyard", "dyer", "potter", "pilehouse", "pier", "sturgeon", "woodcutter", "field", "field", "garden", "orchard", "tower", "idol", "well"])
+		for s in town.sites.filter(func(o: Dictionary) -> bool: return o.has("stage")):
+			s.stage = 4
+			s.staffed = false
+		tests.stock_up(r)
+		Showcase.extend(town)
+		for i in 16:            # and what it puts in the way of riders, out in the west
+			town.build("earthwall", Land.cell(Vector2(-58, -6)) + Vector2i(0, i))
+			for k in 3:
+				town.build("caltrops", Land.cell(Vector2(-66, -6)) + Vector2i(k, i))
+		for o in town.sites:
+			o.built = 1.0
+		if opts.has("list"):
+			print(town.sites.map(func(s: Dictionary) -> String: return "%s %s" % [s.type, Village.middle(s)] if s.type != "house" else "").filter(func(t: String) -> bool: return t != ""))
+	var v := r.place()
 	if float(opts.get("minute", "0")) > 0.0:
 		tests.play_year(v, 3, float(opts.minute) * 60.0)
 	elif opts.has("march"):     # in the open field against these people, so many seconds into the battle
-		v.stock.spear += 30
+		if not Data.peoples.has(opts.march):      # or before the fort of a tribe:  march=owl
+			r = tests.prince(8)
+			v = r.home()
+			v.time = 5.0 * 1200.0 + float(opts.get("clock", "7")) * 60.0
+			v.families = int(opts.get("families", "40"))
+			v.raid = {}
+			tests.stock_up(r)
+			v.stock.merge({"ram": 2, "lamellar": 4, "mail": 4, "hornbow": 4, "sword": 4, "axe": 8, "horse": 12}, true)
+		v.stock.spear = v.stock.get("spear", 0) + 30
 		v.stock.shield = v.stock.get("shield", 0) + 30
 		r.march(v, opts.march)
 		v = r.place()
@@ -471,6 +503,9 @@ func game() -> void:
 		r.demand = {"by": "pechenegs", "town": v.plot, "takes": {"honey": 7, "fur": 4, "amber": 3}, "until": r.now() + 110.0, "bargained": true, "voyage": true}
 	if opts.has("feast"):      # the people dance
 		v.feasting = 60.0
+	if opts.has("crop"):       # every field bears this:  crop=woad ripe=1
+		for s in v.sites.filter(func(o: Dictionary) -> bool: return o.type == "field"):
+			s.merge({"crop": opts.crop, "sown": v.time - float(opts.get("ripe", "1")) * float(Data.buildings.field.ripens_minutes) * 60.0}, true)
 	if opts.has("grown"):      # every house has something built on
 		Showcase.extend(v)
 	var p := Play.new(r)

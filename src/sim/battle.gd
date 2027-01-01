@@ -800,7 +800,8 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 		else:
 			return true   # as close as it gets
 	var here := Land.cell(f.pos)
-	var step := (next - f.pos).normalized()
+	var ahead := (next - f.pos).normalized()
+	var step := ahead
 	if outside:
 		var stakes := land.fence_between(f.pos, f.pos + step * 1.1)
 		if stakes.x >= 0:
@@ -819,6 +820,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	if land.fences.has(here) and not land.gates.has(here):
 		pace *= 0.4   # own people climb over
 	var space := float(f.unit.space)
+	var ram: bool = f.unit.has("hack")      # its own people make way for it
 	var q := _square(f.pos)
 	for y: int in [-WIDE, 0, WIDE]:
 		for x: int in [-1, 0, 1]:
@@ -828,7 +830,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 				i = _next[i]
 				var gap := f.pos - o.pos
 				var room: float = (space + float(o.unit.space)) * 0.5
-				if o != f and o.post < 0 and o.up() and gap.length_squared() < room * room:
+				if o != f and o.post < 0 and o.up() and gap.length_squared() < room * room and not (ram and o.theirs == f.theirs and not o.unit.has("hack")):
 					step += gap.normalized() * (1.0 - gap.length() / room) * 1.6 if gap != Vector2.ZERO else Vector2.from_angle(rng.randf() * TAU)
 	var move := step.limit_length(1.0) * minf(pace * dt, f.pos.distance_to(next))
 	for way: Vector2 in [move, Vector2(move.x, 0), Vector2(0, move.y)]:
@@ -841,7 +843,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 				_tread(f, c)
 			break
 	if move.length_squared() > 0.0001:
-		f.face = f.face.lerp(move.normalized(), 0.35).normalized()
+		f.face = f.face.lerp(ahead, 0.35).normalized()
 	return false
 
 
