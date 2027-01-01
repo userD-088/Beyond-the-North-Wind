@@ -46,14 +46,14 @@ static func choose(v: Village) -> String:
 		return ""
 	var late := v.season() >= Village.AUTUMN
 	var count := func(type: String) -> int: return Advice._planned_count(v, type)
-	if v.homes() <= v.families + 2 and v.clock() < Village.season_start(Village.AUTUMN) + 60.0:
+	if v.homes() <= v.families + 2 + mini(v.people.waiting, 6) and v.clock() < Village.season_start(Village.AUTUMN) + 60.0:
 		for t: String in ROOFS:
 			if v.unlocked(t) and v.can_pay(Village.price(t)):
 				return t
 		return "house"
 	if count.call("woodcutter") < 1 + v.families / 10:
 		return "woodcutter"
-	if v.families > 4 and Advice.larder(v) < v.families * 26.0 * (1.0 - v.power("less_food")):
+	if v.families > 4 and Advice.larder(v) < v.people.mouths() * 26.0 * (1.0 - v.power("less_food")):
 		return "field" if v.season() <= Village.SUMMER and v.clock() < 480.0 and count.call("field") <= count.call("pier") else "pier"
 	if v.free_families() <= 0 or v.stock.wood < v.firewood() and late:
 		return ""
@@ -190,4 +190,5 @@ static func raise(v: Village, families: int, list: Array) -> void:
 	for s in v.sites:
 		v.staff(s, true)
 	v.steward = {}
+	v.books.clear()
 	v.stock = kept

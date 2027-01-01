@@ -30,6 +30,8 @@ var _numbers := false      # the charts as tables
 var _flowing := false      # the stores as what was made and used
 var _span := 20            # and of how many minutes
 var _good := ""            # the one whose details are shown
+var _way_to := ""          # the other end of the route that is shown
+var _adding := ""          # the end for which a good is being chosen
 
 
 ## A tribe, or what became of a town that has left us.
@@ -690,7 +692,7 @@ func _journey() -> Control:
 		box.add_child(_wide(Look.note(Game.say("journey.away", {"n": heads.call(a.party("journey").men)}), 0, 18, Look.SEA)))
 		return _card(box)
 	if not a.stops().is_empty():
-		var where := a.stops().map(func(at: String) -> String: return tr("town." + at) if realm.town(at) else tribe_name(at))
+		var where := a.stops().map(func(at: String) -> String: return tr(realm.known_as(at)) if realm.town(at) else tribe_name(at))
 		box.add_child(_wide(Look.note(Game.say("journey.d", {"n": heads.call(a.riders()), "where": ", ".join(where)}), 0, 18)))
 	var go := Look.button(tr("journey.go"), func() -> void:
 		a.set_out()
@@ -792,7 +794,7 @@ func _talk() -> Control:
 func _demand() -> Control:
 	var d := realm.demand
 	var v := realm.town(d.town)
-	var facts := {"by": tr("people." + d.by), "what": Hud.goods_text(d.takes), "town": tr("town." + d.town)}
+	var facts := {"by": tr("people." + d.by), "what": Hud.goods_text(d.takes), "town": tr(realm.known_as(d.town))}
 	if d.has("voyage"):
 		var chance := roundi(realm.abroad.odds(realm.abroad.party("voyage")) * 10.0)
 		var row := HBoxContainer.new()
@@ -827,6 +829,7 @@ func _realm() -> Control:
 	map.picked.connect(func(id: String) -> void:
 		_chosen = id
 		_picking = false
+		_way_to = ""
 		_again())
 	var frame := Look.panel(map)
 	frame.add_theme_stylebox_override("panel", Look.flat(Color(0.24, 0.14, 0.08), Look.HONEY, 1, 3, Vector2(5, 5)))
@@ -839,11 +842,15 @@ func _realm() -> Control:
 	(both.get_child(1) as Control).size_flags_horizontal = Control.SIZE_FILL
 	(both.get_child(1) as Control).custom_minimum_size.x = 386
 	var id := _chosen if _chosen != "" else realm.reached()
+	var route := realm.route(id, _way_to) if _way_to != "" else {}
+	if not route.is_empty():
+		_route(side, route, id)
+		return both
 	if realm.abroad.tribes.has(id):
 		_tribe(side, id)
 	elif Data.plots.has(id):
 		var town := realm.town(id)
-		side.add_child(Look.title(tr("town." + id) if town else tr("plot." + id), 26))
+		side.add_child(Look.title(tr(realm.known_as(id)), 26))
 		if town:
 			side.add_child(Look.label(tr("plot." + id), 18, Look.FADED))
 		side.add_child(Look.note(tr("plot.%s.d" % id), 350, 18))
@@ -855,6 +862,7 @@ func _realm() -> Control:
 			side.add_child(Look.label(Game.say("realm.town", {"n": town.families, "loyalty": int(town.loyalty), "food": town.food(), "wood": town.stock.wood}), 18))
 			if town != village:
 				side.add_child(Look.button(tr("realm.visit"), func() -> void: realm.visit_town(id)))
+			_routes(side, town)
 			if town != realm.home() and realm.age >= 3:
 				_steward(side, town)
 		else:
@@ -896,12 +904,132 @@ func _realm() -> Control:
 	else:
 		side.add_child(Look.title(tr("realm.title"), 26))
 		side.add_child(Look.note(tr("realm.how"), 350, 19))
-	if not realm.parties.is_empty():
+		_routes(side)
+	var others := realm.parties.filter(func(p: Dictionary) -> bool: return p.kind != "route")
+	if not others.is_empty():
 		side.add_child(HSeparator.new())
-		for p in realm.parties:
-			var to := tribe_name(p.to) if realm.abroad.tribes.has(p.to) else tr(("town." if realm.town(p.to) else ("place." if Data.places.has(p.to) else ("people." if Data.peoples.has(p.to) else "plot."))) + p.to)
+		for p: Dictionary in others:
+			var to := tribe_name(p.to) if realm.abroad.tribes.has(p.to) else tr(realm.known_as(p.to))
 			side.add_child(Look.note(Game.say("party." + p.kind, {"to": to, "what": Hud.goods_text(p.load)}), 350, 17, Look.SEA))
 	return both
+
+
+## The routes of one town, or all there are; and where a new one could lead.
+func _routes(side: VBoxContainer, town: Village = null) -> void:
+	if realm.towns.size() < 2:
+		return
+	side.add_child(HSeparator.new())
+	side.add_child(Look.title(tr("route.title"), 22))
+	var show := func(a: String, b: String) -> void:
+		_chosen = a
+		_way_to = b
+		_adding = ""
+		_again()
+	for r: Dictionary in realm.routes:
+		if town and town.plot not in r.ends:
+			continue
+		var a: String = town.plot if town else r.ends[0]
+		var b: String = r.ends[0] if a == r.ends[1] else r.ends[1]
+		var name := tr(realm.known_as(b)) if town else Game.say("route.between", {"a": tr(realm.known_as(a)), "b": tr(realm.known_as(b))})
+		side.add_child(Look.row([Look.button(name, show.bind(a, b)), _icons(r.goods[a].keys() + r.goods[b].keys(), 24)], 8))
+	if town:
+		var free := realm.towns.filter(func(t: Village) -> bool: return t != town and realm.route(t.plot, town.plot).is_empty())
+		if not free.is_empty():
+			side.add_child(Look.label(tr("route.new"), 17, Look.FADED))
+			var names := HFlowContainer.new()
+			for t: Village in free:
+				names.add_child(Look.button(tr(t.town_name()), func() -> void:
+					realm.open_route(town.plot, t.plot)
+					show.call(town.plot, t.plot), Hud._wrap(tr("route.d"))))
+			side.add_child(names)
+	else:
+		side.add_child(Look.note(tr("route.how"), 350, 17, Look.FADED))
+	var even := CheckBox.new()
+	even.text = tr("route.sharing")
+	even.tooltip_text = Hud._wrap(tr("route.sharing.d"))
+	even.focus_mode = Control.FOCUS_NONE
+	for state in ["normal", "hover", "pressed", "hover_pressed"]:
+		even.add_theme_stylebox_override(state, StyleBoxEmpty.new())
+	for state in ["font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color"]:
+		even.add_theme_color_override(state, Look.INK)
+	even.button_pressed = realm.sharing
+	even.toggled.connect(func(on: bool) -> void: realm.sharing = on)
+	side.add_child(even)
+
+
+## One route: what it carries each way, what stays behind, how many teams there are and where they are now.
+func _route(side: VBoxContainer, r: Dictionary, here: String) -> void:
+	var there: String = r.ends[0] if here == r.ends[1] else r.ends[1]
+	var minutes := realm.round_trip(r)
+	side.add_child(Look.title(Game.say("route.between", {"a": tr(realm.known_as(here)), "b": tr(realm.known_as(there))}), 24))
+	side.add_child(Look.note(Game.say("route.trip", {"n": minutes, "load": realm.team_load()}), 350, 17, Look.FADED))
+	for from: String in [here, there]:
+		var a := realm.town(from)
+		var b := realm.town(there if from == here else here)
+		var list: Dictionary = r.goods[from]
+		var all: int = list.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+		side.add_child(Look.note(Game.say("route.to", {"town": tr(b.town_name()), "n": roundi(all * r.size / minutes)}), 350, 18, Look.RUST))
+		for good: String in list:
+			var name := Look.label(tr("good." + good), 17)
+			name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			name.clip_text = true
+			var n := Look.label(str(list[good]), 18, Look.INK, true)
+			n.custom_minimum_size.x = 30
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			var row := Look.row([Look.icon(good, 28), name, _nudge("−", func() -> void: realm.set_load(r, from, good, list[good] - 5)), n,
+				_nudge("+", func() -> void: realm.set_load(r, from, good, list[good] + 5), tr("route.full") if all >= realm.team_load() else ""),
+				Look.label("%d → %d" % [a.stock[good], b.stock[good]], 16, Look.FADED)], 6)
+			row.mouse_filter = Control.MOUSE_FILTER_PASS
+			row.tooltip_text = Game.say("route.stock", {"what": tr("good." + good), "a": a.stock[good], "b": b.stock[good], "from": tr(a.town_name()), "to": tr(b.town_name())})
+			side.add_child(row)
+		if _adding == from:
+			var goods := HFlowContainer.new()
+			for good: String in Data.goods:
+				if a.seen.has(good) and not list.has(good):
+					var pick := Look.button("", func() -> void:
+						realm.set_load(r, from, good, 10)
+						_adding = ""
+						_again(), Game.say("route.stock", {"what": tr("good." + good), "a": a.stock[good], "b": b.stock[good], "from": tr(a.town_name()), "to": tr(b.town_name())}))
+					pick.icon = load("res://assets/icons/%s.png" % good)
+					pick.add_theme_constant_override("icon_max_width", 28)
+					goods.add_child(pick)
+			side.add_child(goods)
+		elif all < realm.team_load():
+			side.add_child(Look.button(tr("route.add"), func() -> void:
+				_adding = from
+				_again()))
+		var steps := [0, 10, 20, 40, 80]
+		side.add_child(Look.row([_wide(Look.note(Game.say("route.keep", {"town": tr(a.town_name())}), 0, 17, Look.FADED)), Look.button(str(r.keep[from]), func() -> void:
+			r.keep[from] = steps[(steps.find(r.keep[from]) + 1) % steps.size()]
+			_again())], 8))
+		side.add_child(HSeparator.new())
+	var size_now := Look.label(str(r.size), 18, Look.INK, true)
+	side.add_child(Look.row([Look.label(tr("route.teams"), 18), _nudge("−", realm.more_teams.bind(r, -1), "" if r.size > 1 else tr("route.one")), size_now,
+		_nudge("+", realm.more_teams.bind(r, 1), "" if realm.spare_carts() > 0 else tr("route.no_cart")), Look.label(Game.say("route.carts", {"n": realm.spare_carts()}), 17, Look.FADED)], 8))
+	for p in realm.parties:
+		if p.kind == "route" and p.from in r.ends and p.to in r.ends:
+			side.add_child(Look.note(Game.say("route.on_road", {"to": tr(realm.known_as(p.to)), "what": Hud.goods_text(p.load) if not p.load.is_empty() else tr("route.empty"), "n": ceili(p.left / (1.0 + realm.power("march")))}), 350, 17, Look.SEA))
+	for at: String in r.teams:
+		side.add_child(Look.note(Game.say("route.rests" if r.rest else "route.waits", {"town": tr(realm.known_as(at))}), 350, 17, Look.SEA))
+	side.add_child(Look.row([Look.button(tr("route.resume" if r.rest else "route.rest"), func() -> void:
+		r.rest = not r.rest
+		_again()), Look.button(tr("route.close"), func() -> void:
+		realm.routes.erase(r)
+		_way_to = ""
+		_again())], 8))
+	side.add_child(Look.button(tr("route.back"), func() -> void:
+		_way_to = ""
+		_again()))
+
+
+## A small button that changes a number; without a reason why not it can be pressed.
+func _nudge(sign: String, action: Callable, why_not := "") -> Button:
+	var b := Look.button(sign, func() -> void:
+		action.call()
+		_again(), Hud._wrap(why_not))
+	b.disabled = why_not != ""
+	b.custom_minimum_size.x = 34
+	return b
 
 
 ## A small tribe in the forests: how far it trusts us, what it likes, what it pays, and the three ways to make it part of the land.
@@ -1195,6 +1323,24 @@ func _flow_details(f: Dictionary, span: float) -> Control:
 			states[state] = states.get(state, 0) + 1
 		for state: String in states:
 			box.add_child(Look.note(("%d × " % states[state] if states[state] > 1 else "") + state, 400, 17))
+	# what the other towns have of it
+	var others := realm.towns.filter(func(t: Village) -> bool: return t != village and (t.stock[_good] > 0 or t.flows(int(span)).has(_good)))
+	if not others.is_empty():
+		box.add_child(Look.label(tr("flows.elsewhere"), 18, Look.RUST, true))
+		for t: Village in others:
+			var g: Dictionary = t.flows(int(span)).get(_good, {"in": 0, "out": 0})
+			var more: float = (g.in - g.out) / span
+			var name := Look.label(tr(t.town_name()), 17)
+			name.custom_minimum_size.x = 120
+			name.clip_text = true
+			box.add_child(Look.row([name, _wide(Look.note(Game.say("flows.there", {"n": t.stock[_good], "more": ("+" if more >= 0.0 else "−") + Game.number(absf(more))}), 0, 16, Look.FADED)), Look.button(tr("flows.fetch"), func() -> void:
+				var r := realm.open_route(t.plot, village.plot)
+				if not r.goods[t.plot].has(_good):
+					realm.set_load(r, t.plot, _good, 10)
+				_chosen = village.plot
+				_way_to = t.plot
+				_adding = ""
+				open("realm"), Hud._wrap(Game.say("flows.fetch.d", {"what": tr("good." + _good), "town": tr(t.town_name())})))], 8))
 	return _scroll_narrow(box)
 
 

@@ -135,12 +135,15 @@ static func _beyond(v: Village) -> Dictionary:
 	# whoever always pays is left alone, but never has peace
 	if r.age == 2 and r.goals().all(func(g: Array) -> bool: return g[1] or g[0] == "khazars") and r.why_no_gift("khazars") == "" and not r.gifts("khazars").is_empty():
 		return {"key": "peace", "page": "talk", "of": "khazars"}
-	if v.homes() <= v.families + 2 and v.clock() < Village.season_start(Village.AUTUMN):
+	var couples := mini(v.people.waiting, 6)
+	if v.homes() <= v.families + 2 + couples and v.clock() < Village.season_start(Village.AUTUMN):
+		var why := "couples" if couples > 0 else "house_more"
 		for t: String in ["tallhouse", "clanhouse"]:
 			if v.unlocked(t) and v.can_pay(Village.price(t)) and v.put_by.is_empty():
-				return _wish(v, t, "house_more")
-		return _wish(v, "house", "house_more")
-	if larder(v) < v.families * 28.0 * (1.0 - v.power("less_food")) and v.families > 6 and v.food() < v.families * 14.0:
+				return _wish(v, t, why)
+		return _wish(v, "house", why)
+	var mouths := v.people.mouths()
+	if larder(v) < mouths * 28.0 * (1.0 - v.power("less_food")) and v.families > 6 and v.food() < mouths * 14.0:
 		if season <= Village.SUMMER and v.clock() < 480.0 and _planned_count(v, "field") <= _planned_count(v, "pier"):
 			return _wish(v, "field", "more_food")
 		if _planned_count(v, "pier") < 14:       # the bank has room for no more

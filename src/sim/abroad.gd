@@ -93,7 +93,7 @@ func wed(plot: String) -> bool:
 	home.use("feast", ceili(home.families / 6.0), "feast")
 	home.celebrate(8.0)
 	join(plot, 78.0)
-	_say("joined", {"by": Realm.called(plot), "town": "town." + plot})
+	_say("joined", {"by": Realm.called(plot), "town": realm.known_as(plot)})
 	return true
 
 
@@ -180,7 +180,7 @@ func decide(how: String) -> bool:
 			_others(plot, -16.0)
 			for people_of: String in realm.neighbours():
 				realm._warm(people_of, -4.0)
-	_say("fate." + how, {"by": Realm.called(plot), "town": "town." + plot})
+	_say("fate." + how, {"by": Realm.called(plot), "town": realm.known_as(plot)})
 	return true
 
 

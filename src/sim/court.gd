@@ -237,7 +237,7 @@ func send_steward(v: Village, who: Dictionary) -> bool:
 	recall_steward(v)
 	v.steward = {"name": who.name, "of": who.of, "skill": who.skill, "goal": "food", "built": 0}
 	touch(who.of, 6.0)
-	_say("steward_sent", {"who": who.name, "town": "town." + v.plot})
+	_say("steward_sent", {"who": who.name, "town": v.town_name()})
 	return true
 
 

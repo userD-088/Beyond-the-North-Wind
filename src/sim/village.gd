@@ -22,7 +22,7 @@ const THICKET := Vector2(13.0, 46.0)      # metres from the old stones: from her
 const SIDE := {"left": 0, "back": 1, "right": 2}      # of a building that looks south, counted as Rect2i.grow_side() does
 const ESTATES := ["farm", "craft", "war", "trade"]
 const DEPOTS := ["store", "market", "markethall", "landing", "harbour"]      # where goods go
-const SAVED := ["time", "name", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
+const SAVED := ["time", "title", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
 	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared",
 	"steward", "away", "strike", "books"]
 
@@ -37,7 +37,7 @@ var cozy: bool:
 		if realm:
 			realm.cozy = on
 var time := 0.0                 # seconds since the first morning of the first spring
-var name := "town.home"
+var title := ""                 # the name its people gave it; without one it has that of the place
 var plot := "home"              # which kind of place it lies on
 var gifts := {}                 # what this place gives more of: building -> share
 var camp := false               # only a fire on a battlefield: nobody eats, nothing grows
@@ -2046,6 +2046,11 @@ func _on_raid_over(driven_off: bool) -> void:
 
 
 # --- saving ------------------------------------------------------------------
+
+## A key of the text files, or a name of its own, which stays as it is when it is looked up there.
+func town_name() -> String:
+	return title if title != "" else "town." + plot
+
 
 func save() -> Dictionary:
 	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "narrow": land.narrow, "fences": land.fences, "ramparts": land.ramparts, "roads": land.roads, "holes": land.holes, "traps": land.traps, "frozen": land.frozen, "cuts": land.cuts,

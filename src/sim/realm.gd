@@ -13,7 +13,7 @@ const VERSION := 5
 const OLDEST := 4                      # whose saves still open
 const LAST_AGE := 3
 const SAVED := ["here", "cozy", "age", "age_year", "known", "masters", "studied", "patron", "favour", "laws", "voted", "relations", "pacts", "fame",
-	"found", "parties", "demand", "campaign", "deeds", "told_finish"]
+	"found", "parties", "routes", "sharing", "demand", "campaign", "deeds", "told_finish"]
 
 var towns: Array[Village] = []
 var here := 0                          # the town on the screen
@@ -33,6 +33,8 @@ var pacts := {}                        # people -> {"married": true, "calm": yea
 var fame := 0.0
 var found := {}                        # mystic places that have given their gift
 var parties: Array[Dictionary] = []    # {"kind", "from", "to", "left", "whole", "load", "families"}
+var routes: Array[Dictionary] = []     # between two towns of ours, see open_route
+var sharing := true                    # caravans also even out the stores on their own account
 var demand := {}                       # {"by", "town", "takes", "until", "bargained"}
 var campaign := {}                     # what the men in the field are fighting for: {"by", "army", "town"}
 var deeds := {}                        # goals reached
@@ -124,6 +126,7 @@ func tick(dt: float) -> void:
 				_run(t, _elsewhere)
 		_learn(_elsewhere / 60.0)
 		_sum()
+		_drive()
 		_elsewhere = 0.0
 	if towns.is_empty():
 		return
@@ -156,7 +159,7 @@ func _run(t: Village, dt: float) -> void:
 
 func _hear(key: String, args: Dictionary, _at: Vector2, plot: String) -> void:
 	if (field or towns[mini(here, towns.size() - 1)].plot != plot) and key in ["riders", "raid_won", "raid_left", "hearth_out", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "family_lost_peace", "great_stage"]:
-		said.emit("elsewhere", {"town": "town." + plot, "news": key, "args": args}, Vector2.INF)
+		said.emit("elsewhere", {"town": known_as(plot), "news": key, "args": args}, Vector2.INF)
 
 
 func _town_fell(_won: bool, plot: String) -> void:
@@ -164,7 +167,7 @@ func _town_fell(_won: bool, plot: String) -> void:
 	if towns.size() <= 1:
 		ended.emit()
 		return
-	said.emit("town_lost", {"town": "town." + plot}, Vector2.INF)
+	said.emit("town_lost", {"town": v.town_name()}, Vector2.INF)
 	lose(v)
 
 
@@ -173,6 +176,7 @@ func lose(v: Village) -> void:
 	var shown := place() == v
 	var seen := towns[here]
 	towns.erase(v)
+	routes.assign(routes.filter(func(r: Dictionary) -> bool: return v.plot not in r.ends))
 	here = maxi(towns.find(seen), 0)
 	if shown:
 		place_changed.emit()
@@ -734,6 +738,13 @@ static func called(who: String) -> String:
 	return ("people." if Data.peoples.has(who) else "tribe." if Data.tribes.has(who) else "town.") + who
 
 
+## The same for any spot on the map. A town of ours may have a name of its own.
+func known_as(id: String) -> String:
+	if town(id):
+		return town(id).town_name()
+	return "place." + id if Data.places.has(id) else ("plot." + id if Data.plots.has(id) and not Data.tribes.has(id) else called(id))
+
+
 func days_to(from: String, to: String) -> float:
 	var a := _spot(from)
 	var b := _spot(to)
@@ -816,11 +827,21 @@ func _travel(dt: float) -> void:
 			"journey", "voyage": abroad.arrive(p)
 			"settlers": _arrive(p)
 			"explorers": reveal(p.to)
-			"caravan":
+			"caravan", "route":
 				var t := town(p.to)
+				var rest := {}
 				for good: String in p.load:
 					if t:
-						t.gain(good, mini(p.load[good], maxi(t.room(good) - t.stock[good], 0)), "town")
+						var pieces := mini(p.load[good], maxi(t.room(good) - t.stock[good], 0))
+						t.gain(good, pieces, "town")
+						if pieces < p.load[good]:
+							rest[good] = p.load[good] - pieces
+				var r := route(p.from, p.to)
+				if p.kind == "route" and not r.is_empty():
+					if not rest.is_empty() and p.to != r.ends[0]:
+						_send("route", p.to, p.from, rest)       # what found no room comes home again
+					elif r.teams.size() + on_route(r) < r.size:
+						r.teams.append(p.to)
 
 
 ## A mystic place gives its gift.
@@ -877,7 +898,7 @@ func _arrive(p: Dictionary) -> void:
 	v.done.due = 0
 	_add(v)
 	deeds["town"] = true
-	said.emit("town_founded", {"town": "town." + p.to}, Vector2.INF)
+	said.emit("town_founded", {"town": known_as(p.to)}, Vector2.INF)
 
 
 ## Waggons, boats and sleds carry from where there is plenty to where there is little, food to the hungry and wood to the cold
@@ -887,8 +908,7 @@ func _share(dt: float) -> void:
 	if _share_wait > 0.0 or towns.size() < 2:
 		return
 	_share_wait = float(Data.rules.share.every_seconds) / towns.size()
-	var carts: int = towns.reduce(func(sum: int, t: Village) -> int: return sum + t.stock.cart, 0)
-	if parties.filter(func(p: Dictionary) -> bool: return p.kind == "caravan").size() >= 1 + carts:
+	if not sharing or parties.filter(func(p: Dictionary) -> bool: return p.kind == "caravan").size() >= 1 + spare_carts():
 		return
 	_pair += 1
 	var a := towns[_pair % towns.size()]
@@ -901,9 +921,10 @@ func _share(dt: float) -> void:
 	var short := [a, b].map(func(t: Village) -> bool: return t.food() < t.families * plenty)
 	for t: Village in [a, b]:
 		t.count_up()
+	var fixed: Dictionary = route(a.plot, b.plot).get("goods", {})        # nobody brings back what a route has just carried there
 	for good: String in a.stock:
 		var eaten: bool = Data.goods[good].has("eat")
-		if a.stock[good] < 10 or good in ["cart", "feast"] or a.put_by.has(good) or eaten and short[0] or good == "wood" and a.stock.wood < a.firewood():
+		if a.stock[good] < 10 or good in ["cart", "feast"] or fixed.values().any(func(list: Dictionary) -> bool: return list.has(good)) or a.put_by.has(good) or eaten and short[0] or good == "wood" and a.stock.wood < a.firewood():
 			continue
 		var gap: float = a.stock[good] / float(a.room(good)) - b.stock[good] / float(b.room(good))
 		if eaten and short[1] or good == "wood" and b.stock.wood < b.firewood():
@@ -918,6 +939,93 @@ func _share(dt: float) -> void:
 		if pieces >= 3:
 			a.use(what, pieces, "town")
 			_send("caravan", a.plot, b.plot, {what: pieces})
+
+
+# --- routes between our own towns --------------------------------------------
+
+## The route between two towns, whichever of them it began in; empty if there is none.
+func route(a: String, b: String) -> Dictionary:
+	for r: Dictionary in routes:
+		if a in r.ends and b in r.ends:
+			return r
+	return {}
+
+
+## Teams go to and fro between two towns for ever and carry at each end what is on the list there.
+func open_route(a: String, b: String) -> Dictionary:
+	var r := route(a, b)
+	if r.is_empty():
+		r = {"ends": [a, b], "goods": {a: {}, b: {}}, "keep": {a: 20, b: 20}, "size": 1, "teams": [a], "rest": false}       # teams: where those stand that are not on the road
+		routes.append(r)
+	return r
+
+
+func on_route(r: Dictionary) -> int:
+	return parties.filter(func(p: Dictionary) -> bool: return p.kind == "route" and p.from in r.ends and p.to in r.ends).size()
+
+
+## The first team of a route comes from the town itself, every other one needs a waggon or a sled.
+func spare_carts() -> int:
+	return maxi(towns.reduce(func(sum: int, t: Village) -> int: return sum + t.stock.cart, 0) - routes.reduce(func(sum: int, r: Dictionary) -> int: return sum + r.size - 1, 0), 0)
+
+
+func more_teams(r: Dictionary, by: int) -> void:
+	if by < 0 and r.size <= 1 or by > 0 and spare_carts() < 1:
+		return
+	r.size += by
+	if by > 0:
+		r.teams.append(r.ends[0])
+	elif not r.teams.is_empty():      # otherwise the next one to arrive goes home
+		r.teams.pop_back()
+
+
+func team_load() -> int:
+	return roundi(float(Data.rules.route.load) * (1.0 + power("load")))
+
+
+## Minutes there and back.
+func round_trip(r: Dictionary) -> float:
+	return days_to(r.ends[0], r.ends[1]) * float(Data.rules.day_seconds) / (1.0 + power("march")) / 30.0
+
+
+## How many pieces of a good a team takes along with each journey. All goods together fill one team.
+func set_load(r: Dictionary, from: String, good: String, pieces: int) -> void:
+	var list: Dictionary = r.goods[from]
+	var others: int = list.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0) - list.get(good, 0)
+	list[good] = clampi(pieces, 0, team_load() - others)
+	if list[good] == 0:
+		list.erase(good)
+
+
+## What a team would find to load now: nothing that the town wants to keep, and nothing there is no room for over there.
+func cargo(r: Dictionary, from: String) -> Dictionary:
+	var a := town(from)
+	var b := town(r.ends[0] if from == r.ends[1] else r.ends[1])
+	var load := {}
+	for good: String in r.goods[from]:
+		var coming: int = parties.reduce(func(sum: int, p: Dictionary) -> int: return sum + (p.load.get(good, 0) if p.to == b.plot and p.kind in ["route", "caravan"] else 0), 0)
+		var pieces := mini(mini(r.goods[from][good], a.stock[good] - maxi(r.keep[from], a.put_by.get(good, 0))), b.room(good) - b.stock[good] - coming)
+		if pieces > 0:
+			load[good] = pieces
+	return load
+
+
+func _drive() -> void:
+	for r: Dictionary in routes:
+		for from: String in r.teams.duplicate():
+			var to: String = r.ends[0] if from == r.ends[1] else r.ends[1]
+			if town(from).battle.raiding() or town(to).battle.raiding() or r.rest and from == r.ends[0]:
+				continue
+			var load := cargo(r, from)
+			var few := func(what: Dictionary, at: String) -> bool:         # not worth the way
+				var pieces: int = what.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
+				return pieces < mini(5, r.goods[at].values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)) or pieces == 0
+			if not r.rest and few.call(load, from) and few.call(cargo(r, to), to):
+				continue
+			for good: String in load:
+				town(from).use(good, load[good], "town")
+			r.teams.erase(from)
+			_send("route", from, to, load)
 
 
 # --- growing -----------------------------------------------------------------
@@ -1005,6 +1113,8 @@ static func opens(d: Dictionary) -> bool:
 static func restore(d: Dictionary) -> Realm:
 	var r := Realm.new()
 	for key: String in SAVED:
+		if not d.has(key):           # a save from before there was such a thing
+			continue
 		var value: Variant = d[key]
 		if key == "relations":        # and the neighbours that came later
 			for people: String in Data.peoples:

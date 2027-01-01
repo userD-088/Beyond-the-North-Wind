@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, build_test, roads_test, people_test, books_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, build_test, roads_test, people_test, books_test, routes_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
 		if only.is_empty() and test != grow or not only.is_empty() and only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -1507,6 +1507,92 @@ func years_test() -> void:
 	print("   end: ", v.sites.map(func(s: Dictionary) -> String: return s.type), " ", r.goals())
 	check(v.over == "", "the people live through %d years" % arg("years", 6))
 	check(r.age >= mini(arg("age", 2), Realm.LAST_AGE), "and reach age %d" % r.age)
+
+
+## Teams that go to and fro between two towns of ours.
+func routes_test() -> void:
+	var r := prince(8)
+	var a := r.home()
+	var b := Village.new(77, r, "river")
+	Steward.raise(b, 12, ["store"])
+	r._add(b)
+	r._sum()
+	r.sharing = false
+	for v: Village in [a, b]:
+		v.books.clear()
+		for good: String in v.stock:
+			v.stock[good] = 0
+	# the clock of the towns stands still, only the waggons go
+	var go := func(seconds: float) -> void:
+		for i in int(seconds):
+			r._drive()
+			r._travel(1.0)
+	var goods := func() -> Dictionary:       # all there is, in the towns and on the road
+		var all := {}
+		for v: Village in [a, b]:
+			for good: String in v.stock:
+				all[good] = all.get(good, 0) + v.stock[good]
+		for p in r.parties:
+			for good: String in p.load:
+				all[good] += p.load[good]
+		return all
+	a.gain("wood", 100)
+	b.gain("fish", 60)
+	var before: Dictionary = goods.call()
+	var way := r.open_route("home", "river")
+	check(r.open_route("river", "home") == way and r.routes.size() == 1, "one route between two towns, whichever end one starts from")
+	go.call(100.0)
+	check(r.parties.is_empty() and way.teams == ["home"], "without a list nobody sets off")
+	r.set_load(way, "home", "wood", 20)
+	r.set_load(way, "river", "fish", 15)
+	r.set_load(way, "home", "iron", 99)
+	check(r.team_load() > 20 and way.goods.home == {"wood": 20, "iron": r.team_load() - 20}, "a team carries %d pieces and no more" % r.team_load())
+	r.set_load(way, "home", "iron", 0)
+	go.call(1.0)
+	check(a.stock.wood == 80 and r.parties.size() == 1 and r.parties[0].kind == "route" and way.teams.is_empty(), "the first team leaves with 20 wood")
+	var trip := r.round_trip(way)
+	go.call(trip * 30.0 + 2.0)
+	check(b.stock.wood == 20 and b.stock.fish == 45, "it unloads over there and takes the fish home")
+	go.call(trip * 60.0 * 8.0)
+	check(a.stock.wood == 20 and b.stock.wood == 80 and b.stock.fish == 20 and a.stock.fish == 40, "until both have only left what they keep for themselves (%d %d %d %d)" % [a.stock.wood, b.stock.wood, b.stock.fish, a.stock.fish])
+	check(goods.call() == before and way.teams.size() == 1 and r.parties.is_empty(), "nothing is lost on the way, and the team waits")
+	check(b.flows(20).wood.by == {"town": 80} and a.flows(20).wood.by.town == -80, "it is in the books of both towns")
+	# room, more teams, rest
+	way.keep.home = 0
+	a.gain("wood", a.room("wood") - a.stock.wood)
+	b.stock.wood = b.room("wood") - 7
+	go.call(trip * 60.0 * 2.0)
+	check(b.stock.wood == b.room("wood"), "nobody carries more than there is room for")
+	check(r.spare_carts() == 0, "further teams need carts")
+	r.more_teams(way, 1)
+	check(way.size == 1, "so there is no second one")
+	a.stock.cart = 2
+	r.more_teams(way, 1)
+	r.more_teams(way, 1)
+	r.more_teams(way, 1)
+	check(way.size == 3 and r.spare_carts() == 0, "two carts are two more teams")
+	b.stock.wood = 0
+	go.call(3.0)
+	check(r.parties.size() == 3, "and all of them are on the road")
+	r.more_teams(way, -1)
+	go.call(trip * 30.0 + 2.0)
+	check(way.size == 2 and way.teams.size() + r.on_route(way) == 2, "one that is taken off goes home after its journey")
+	way.rest = true
+	go.call(trip * 120.0)
+	check(r.parties.is_empty() and way.teams == ["home", "home"], "a route at rest: all are at home")
+	way.rest = false
+	var back := Realm.restore(bytes_to_var(var_to_bytes(r.save())))
+	check(back.routes == r.routes and not back.sharing, "it is all in the save")
+	# what the route carries the caravans do not bring back
+	r.sharing = true
+	b.stock.wood = b.room("wood")
+	a.stock.wood = 0
+	a.stock.fish = a.room("fish")
+	for i in 600:
+		r._share(0.1)
+	check(not r.parties.any(func(p: Dictionary) -> bool: return p.kind == "caravan" and (p.load.has("wood") or p.load.has("fish"))), "the caravans leave alone what is on a route")
+	r.lose(b)
+	check(r.routes.is_empty(), "a town that is lost ends its routes")
 
 
 ## Nothing comes into the stores or leaves them without a line in the books.

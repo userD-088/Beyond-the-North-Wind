@@ -18,7 +18,7 @@ func _ready() -> void:
 	await frames()
 	get_tree().current_scene = null      # the game may change scenes, the hand stays
 	var only := OS.get_cmdline_user_args().slice(1)      # some of them by name, or all
-	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "extending", "ruling", "sizes", "fighting", "visiting", "travelling", "ending", "testing"]:
+	for part: String in ["building", "fencing", "shaping", "moving", "looking", "menus", "pages", "counting", "extending", "ruling", "sizes", "fighting", "visiting", "travelling", "ending", "testing"]:
 		if only.is_empty() or part in only:
 			await call(part)
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
@@ -225,6 +225,66 @@ func fencing() -> void:
 	await key(KEY_ESCAPE)
 
 
+## Fields of any size, roads round the houses, a gate in the palisade, and names over everything.
+func shaping() -> void:
+	print("\n== fields, roads and gates")
+	var r := Realm.begin(2)
+	r.known.palisade = true
+	await begin(r)
+	var v := play.village
+	v.stock.wood = 200
+	# level ground without trees round the fire, so that only the hand is tested
+	var land := v.land
+	for z in range(-24, 25):
+		for x in range(-24, 25):
+			var c := Land.cell(Village.FIRE) + Vector2i(x, z)
+			land.trees[c.y * Land.N + c.x] = Land.Plant.NONE
+	play.eye.go(Village.FIRE + Vector2(0, 8), 75.0)
+	play.eye.place()
+	play.hud.refresh()
+	await frames(5)
+	var wood: int = v.stock.wood
+	await button(tr("tab.food"))
+	await button(tr("b.field"))
+	var a := Village.FIRE + Vector2(-20, 8)
+	await drag(on_screen(a), on_screen(a + Vector2(15, 11)))
+	var field: Dictionary = v.sites[0] if not v.sites.is_empty() else {}
+	check(not field.is_empty() and field.type == "field" and field.size.x >= 6 and field.size.y >= 4 and v.stock.wood == wood, "a field is drawn out to any size and costs no wood (%s)" % [field.get("size")])
+	check(Village.breadth(field) != 1.0, "and has its own amount of work and harvest (%.2f)" % Village.breadth(field))
+	# a road from one side of a house to the other
+	var at := Village.FIRE + Vector2(8, 12)
+	check(v.build("house", Land.cell(at), 0), "a house in the way")
+	v.sites[-1].built = 1.0
+	await button(tr("tab.home"))
+	await button(tr("b.road"))
+	var from := Village.middle(v.sites[-1]) + Vector2(-12, 0)
+	var to := Village.middle(v.sites[-1]) + Vector2(12, 0)
+	await drag(on_screen(from), on_screen(to))
+	var laid := v.land.roads.size()
+	check(laid > 10 and v.land.roads.keys().any(func(c: Vector2i) -> bool: return c.y != Land.cell(from).y) and not v.land.roads.keys().any(func(c: Vector2i) -> bool: return Village.core(v.sites[-1]).has_point(c)), "a road finds its way round the house (%d)" % laid)
+	await key(KEY_ESCAPE)
+	await button(tr("tool.pull"))
+	await drag(on_screen(from), on_screen(from + Vector2(2, 0)))
+	check(v.land.roads.size() < laid and v.sites.size() == 2, "the axe takes some of it away and leaves the house alone")
+	await key(KEY_ESCAPE)
+	# a palisade and a gate in it
+	await button(tr("tab.war"))
+	await button(tr("b.fence"))
+	a = Village.FIRE + Vector2(-14, -8)
+	await drag(on_screen(a), on_screen(a + Vector2(26, 0)))
+	await key(KEY_ESCAPE)
+	var stakes := v.land.fences.size()
+	await button(tr("b.stakegate"))
+	await click(on_screen(a + Vector2(13, 1)))
+	var gate: Dictionary = v.sites[-1]
+	check(stakes > 8 and gate.type == "stakegate" and gate.rot % 2 == 0 and Village.core(gate).has_point(Land.cell(a + Vector2(13, 0))), "a gate finds its place in the palisade (%s %s)" % [gate.cell, gate.rot])
+	var was: bool = Game.settings.names
+	await key(KEY_N)
+	await frames(4)
+	check(Game.settings.names != was, "N shows the names or hides them")
+	await key(KEY_N)
+
+
 ## A hut in a bare place goes where the trees are, and the men who are called are the ones that were ticked.
 func moving() -> void:
 	print("\n== moving a hut, calling some")
@@ -364,6 +424,57 @@ func pages() -> void:
 	check(r.demand.is_empty(), "and leave")
 
 
+## Who lives here, where the goods go, and a route that brings more of them.
+func counting() -> void:
+	print("\n== numbers and trade routes")
+	var tests: Node = preload("res://tests/run.gd").new()
+	var r: Realm = tests.prince(8)
+	tests.free()
+	var v := r.home()
+	var b := Village.new(77, r, "river")
+	Steward.raise(b, 12, ["store"])
+	r._add(b)
+	b.gain("fish", 90)
+	for i in 600:
+		r.tick(0.1)
+	v.stock.fish = 0
+	v.stock.cart = 1
+	await begin(r)
+	await button(tr("page.people"))
+	check(play.menu is Pages and play.menu.page == "people" and not play.menu.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is Charts.Pyramid).is_empty(), "the people page shows its charts")
+	await button(tr("chart.numbers"), play.menu)
+	check(play.menu.find_children("*", "Control", true, false).filter(func(c: Node) -> bool: return c is Charts.Pyramid).is_empty(), "or the same as a table")
+	await button(tr("page.stores"), play.menu)
+	await button(tr("stores.flows"), play.menu)
+	var row: Control = play.menu.find_children("*", "Label", true, false).filter(func(l: Label) -> bool: return l.text == tr("good.fish"))[0]
+	await click(row.get_global_rect().get_center())
+	check(play.menu._good == "fish", "a click on a good shows where it comes from")
+	await button(tr("flows.fetch"), play.menu)
+	var way := r.route("home", "river")
+	check(play.menu.page == "realm" and way.goods.river == {"fish": 10}, "fetching it from the other town opens a route")
+	var plus := play.menu.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.text == "+")
+	await click((plus[0] as Button).get_global_rect().get_center())
+	check(way.goods.river.fish == 15, "a click takes more along")
+	await button(tr("route.add"), play.menu)
+	var pick := play.menu.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.icon and x.text == "" and x.tooltip_text.begins_with(tr("good.wood")))
+	await click((pick[0] as Button).get_global_rect().get_center())
+	check(way.goods.home == {"wood": 10}, "something goes the other way as well")
+	plus = play.menu.find_children("*", "Button", true, false).filter(func(x: Button) -> bool: return x.text == "+")
+	await click((plus[-1] as Button).get_global_rect().get_center())
+	check(way.size == 2, "a cart makes a second team")
+	await key(KEY_ESCAPE)
+	for i in 30:
+		r.tick(0.1)
+	check(r.on_route(way) == 2, "and off they go")
+	await key(KEY_F4)
+	play.menu._chosen = "home"
+	play.menu._way_to = "river"
+	play.menu.open("realm")
+	await frames()
+	await button(tr("route.close"), play.menu)
+	check(r.routes.is_empty() and play.menu._way_to == "", "a click ends the route")
+
+
 ## What is built on to a house, its colour and its name.
 func extending() -> void:
 	print("\n== building on")
@@ -489,6 +600,13 @@ func sizes() -> void:
 				await frames(2)
 				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
 					bad.append("page " + page)
+			for side: Array in [["stores", "_flowing"], ["people", "_numbers"]]:
+				play.open_page(side[0])
+				play.menu.set(side[1], true)
+				play.menu.open(side[0])
+				await frames(2)
+				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
+					bad.append("page " + side[0] + side[1])
 			play.close_menu()
 			check(bad.is_empty(), "%d x %d, %s %s" % [screen.x, screen.y, code, bad])
 	get_window().size = Vector2i(1920, 1080)

@@ -383,7 +383,7 @@ func _fill_places() -> void:
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		_places.add_child(_keep("places", b, func(c: Button) -> void:
 			c.set_pressed_no_signal(t == village)
-			c.text = "%s  %d" % [tr("town." + t.plot), t.families]
+			c.text = "%s  %d" % [tr(t.town_name()), t.families]
 			c.icon = load("res://assets/icons/family.png")
 			c.add_theme_constant_override("icon_max_width", 26)
 			c.add_theme_color_override("font_color", Look.ALARM if t.battle.raiding() or t.want.values().any(func(w: float) -> bool: return w > 0.0) else Look.CREAM)))
@@ -762,9 +762,9 @@ func _show_advice() -> void:
 				lack[good] = cost[good] - village.stock[good]
 		facts = {"type": tr("b." + what), "about": _unwrapped(what), "lack": goods_text(lack), "n": Data.buildings[what].get("crew", 1)}
 	if a.has("town"):
-		facts = {"town": tr("town." + a.town)}
+		facts = {"town": tr(play.realm.known_as(a.town))}
 	if a.has("of"):
-		facts = {"name": tr(Realm.called(a.of) if Data.peoples.has(a.of) or Data.tribes.has(a.of) else ("place." if Data.places.has(a.of) else "town.") + a.of)}
+		facts = {"name": tr(play.realm.known_as(a.of))}
 	if a.has("good"):
 		facts.good = tr("good." + a.good)
 	_advice_text.text = Game.say("advice." + a.key, facts)

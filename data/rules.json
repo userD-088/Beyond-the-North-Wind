@@ -40,6 +40,7 @@
 	"vote_spread":          0.06,
 	"day_seconds":          40,
 	"share":                {"every_seconds": 12, "load": 15, "food_per_family": 12},
+	"route":                {"load": 20},
 	"steward":              {"every_seconds": 4.0},
 	"journey":              {"most": 20, "pace": 2.2, "latest_minute": 17.6, "mood": 6},
 	"voyage":               {"load": 40, "harbour": 40, "birdship": 80, "latest_minute": 8.0, "most_men": 12, "wants": ["fur", "honey", "candle", "amber", "ermine", "sable", "ivory", "coat", "falcon", "linen", "caviar", "sword"], "brings": ["silk", "wine", "oil", "pepper", "gold"], "prices": [0.75, 1.4], "margin": 1.8, "danger": 0.15, "hostile": 0.35, "share": 0.33},
