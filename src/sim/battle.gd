@@ -16,6 +16,7 @@ const SAIL_SECONDS := 26.0
 const HOME := 1.6        # how much longer people stand fast behind their own stakes
 const BUCKET := 4.0      # metres; everybody is sorted into squares of this size, so nobody has to look at the whole field
 const WIDE := 130        # squares per side
+const CROWD := 60        # above this they go along with each other; a small band breaks in at several places, a shared way makes it too strong
 
 enum Order { FREE, MOVE, ATTACK, HOLD, RETREAT, FLEE }
 
@@ -784,7 +785,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	var outside := f.theirs != _storm       # whoever comes from outside has to break what the others climb over
 	var grid := land.riders if outside else land.walkers
 	if f.stale <= 0.0 or f.way_to.distance_to(goal) > 2.0:
-		var far := f.pos.distance_to(goal) > 40.0
+		var far := fighters.size() > CROWD and f.pos.distance_to(goal) > 40.0
 		f.stale = rng.randf_range(1.0, 1.6) * (4.0 if far else 1.0)
 		f.way_to = goal
 		f.way.clear()
