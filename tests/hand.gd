@@ -718,23 +718,40 @@ func ending() -> void:
 	print("\n== the end")
 	var r := Realm.begin(6)
 	await begin(r)
+	r.home().time = Village.season_start(4) - 0.1
+	play.paused = false
+	var last := await last_page()
+	await button(tr("end.go_on"), last)
+	await frames(10)
+	check(play.village.year() == 1 and play.world.light.minute < 1.0 and play.hud.visible, "after the first winter it is spring (minute %.1f)" % play.world.light.minute)
+	play.village.time += 400.0
+	await frames(3)
+	check(play.world.light.leaves == 1.0 and play.world.light.snow == 0.0, "and then summer")
+
+	r = Realm.begin(6)
+	await begin(r)
 	r.home()._fall()
-	Engine.time_scale = 6.0
-	for i in 600:
-		await get_tree().process_frame
-		if not play.find_children("*", "Ending", true, false).is_empty() or i > 500:
-			break
-	var last: Ending = play.get_children().filter(func(c: Node) -> bool: return c is Ending)[0]
-	for i in 3000:
-		await get_tree().process_frame
-		if last._page.get_child_count() == 2 and last._page.get_child(1).modulate.a > 0.95:
-			break
-	Engine.time_scale = 1.0
+	last = await last_page()
 	check(play.world.wolves and not play.hud.visible, "wolves come when the last fire is out")
 	await button(tr("end.again"), last)
 	await frames(6)
 	play = get_tree().current_scene
 	check(play is Play and play.village.over == "" and play.village.time < 2.0, "a new year can begin")
+
+
+## Waits until the last words of a year stand there and can be clicked.
+func last_page() -> Ending:
+	Engine.time_scale = 6.0
+	var last: Ending = null
+	for i in 3600:
+		await get_tree().process_frame
+		if last == null:
+			for c in play.get_children():
+				last = c as Ending if c is Ending else last
+		elif last._page.get_child_count() == 2 and last._page.get_child(1).modulate.a > 0.95:
+			break
+	Engine.time_scale = 1.0
+	return last
 
 
 ## The two test scenes open from the title and lead back to it.

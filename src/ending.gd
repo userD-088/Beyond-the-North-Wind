@@ -121,6 +121,7 @@ func _chronicle() -> void:
 
 ## The second spring begins where the first year ended.
 func _go_on() -> void:
+	set_process(false)      # or the last frame of this scene would hold the winter for good
 	play.world.show_at = -1.0
 	play.eye.free = true
 	play.eye.tilt = 0.0
