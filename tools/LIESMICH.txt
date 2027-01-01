@@ -1,5 +1,5 @@
 JENSEITS DES NORDWINDES
-Ein Reich in Hyperborea  -  Version 0.2: Vom Dorf zur Stammesburg
+Ein Reich in Hyperborea  -  Version 0.3: Das Fürstentum
 
 (English below)
 
@@ -31,8 +31,18 @@ Spielen
 Fünf Familien, 60 Holz, 40 Brote und ein Fluss. Ein Jahr dauert zwanzig Minuten.
 Verloren hat, wem das letzte Herdfeuer ausgeht. Der Rat der Alten oben links sagt,
 was als Nächstes hilft; ein Klick darauf öffnet die passende Tafel. F1 bis F4
-zeigen Erfindungen, Versammlung, Nachbarn und Reichskarte. Alle Tasten stehen im
-Menü unter Steuerung.
+zeigen Erfindungen, Versammlung, Nachbarn und Reichskarte, F6 den Hof. Alle Tasten
+stehen im Menü unter Steuerung.
+
+
+Neu in 0.3
+----------
+Das dritte Zeitalter: Ämter, Fraktionen und Verwalter, sechs Stämme mit eigenen
+Burgen, Rammböcke, Panzerreiter, Fahrten zu den Griechen und vier neue Großbauten.
+Häuser wachsen mit: Gebäude anklicken, dann Anbau, Giebeltier, Farbe oder Namen
+wählen.
+Wer das Fürstentum gleich sehen will: Im Menü unter "Neues Dorf" steht ein
+gewachsenes Reich zum Ausprobieren bereit.
 
 
 Zahlen und Texte ändern
@@ -41,13 +51,16 @@ Die Ordner "data" und "lang" enthalten einfache Textdateien. Mit dem Editor
 öffnen, ändern, speichern, Spiel neu starten:
 
    data/buildings.json    Kosten, Größe, Rezepte und Leistung der Gebäude
+   data/annexes.json      Anbauten und Giebeltiere
    data/goods.json        Waren und ihre Gruppen
    data/rules.json        Jahreszeiten, Vorräte am Anfang, Feste, Händler, Angriff
    data/units.json        alle Kämpfer
    data/inventions.json   Erfindungen
    data/laws.json         Gesetze der Versammlung
    data/gods.json         die alten Götter
+   data/court.json        Ämter und Fraktionen des Hofes
    data/peoples.json      Nachbarn
+   data/tribes.json       Stämme
    data/plots.json        Bauplätze auf der Reichskarte
    data/places.json       alte Orte auf der Reichskarte
    lang/de.json           alle deutschen Texte
@@ -60,13 +73,13 @@ Spielstände
 -----------
 %APPDATA%\BeyondTheNorthWind\saves   (eine Datei je Spielstand)
 
-Spielstände aus Version 0.1 passen nicht mehr: Die Karte ist mehr als viermal so groß.
+Spielstände aus Version 0.2 laufen weiter. Die aus Version 0.1 passen nicht mehr.
 
 
 --------------------------------------------------------------------------------
 
 BEYOND THE NORTH WIND
-A Realm in Hyperborea  -  version 0.2: From Village to Hillfort
+A Realm in Hyperborea  -  version 0.3: The Principality
 
 1. Unpack the whole ZIP file.
 2. Double-click "Jenseits des Nordwindes.exe". Nothing gets installed.
@@ -79,4 +92,9 @@ graphics to "Medium" or "Low" there, or let the game lower the sharpness when ne
 
 The folders "data" and "lang" hold all numbers and texts as plain text files. Edit
 them, save, restart the game. If a file is missing or broken, the game uses the
-built-in one. Saves from version 0.1 no longer fit: the map is more than four times as large.
+built-in one. Saves from version 0.2 go on, those from version 0.1 no longer fit.
+
+New in 0.3: the third age with its court, stewards, tribes, sieges and voyages to the
+Greeks, and houses that grow. Click a building to add a wing, a beast on the gable, a
+colour or a name. To see the principality at once, look under "New village" in the
+menu: a grown realm stands ready to try.

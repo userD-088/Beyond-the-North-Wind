@@ -85,6 +85,8 @@ func _ready() -> void:
 		eye.go(Village.FIRE, 70.0)
 		var card := "field.storm" if village.raid.get("way", "") == "fort" else "field.begin"
 		hud.card.call_deferred(card, card + ".d")
+	else:
+		eye.far = clampf(40.0 + village.families * 0.5, 62.0, 115.0)      # the bigger the town, the further one steps back to see it
 	if realm.abroad.fate != "" and not village.camp:
 		open_page.call_deferred("fate")
 	elif not realm.demand.is_empty():

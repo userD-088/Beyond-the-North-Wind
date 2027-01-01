@@ -3,6 +3,14 @@ class_name Advice extends RefCounted
 
 ## {"key": text key without "advice.", "type": building to place, "site": workshop to staff or to leave, "page": page to open, "town": town to visit}
 static func of(v: Village) -> Dictionary:
+	var counted := v.count_up()
+	var word := _word(v)
+	if counted:
+		v._sums = {}
+	return word
+
+
+static func _word(v: Village) -> Dictionary:
 	if v.quest != "":
 		return {"key": "none"}       # its own panel says what to do
 	var minute := v.clock() / 60.0
@@ -11,10 +19,11 @@ static func of(v: Village) -> Dictionary:
 		return _in_battle(v)
 	if v.under_arms():
 		return _on_guard(v)
+	var hands := _wants_hands(v)
 	for s in v.sites:
 		if s.note == "no_trees" or s.note == "little_game" and s.game < 0.2:
 			return {"key": "no_trees", "site": s.id}
-		if s.staffed and s.get("idle", 0.0) > 20.0 and _wants_hands(v):
+		if hands and s.staffed and s.get("idle", 0.0) > 20.0:
 			return {"key": "leave", "site": s.id}
 	var idle := _unstaffed(v)
 	if idle >= 0 and v.free_families() > 0:
@@ -76,9 +85,10 @@ static func _teacher(r: Realm) -> String:
 static func best_law(r: Realm) -> String:
 	var best := ""
 	var most := 0.55
+	var who := r.census()
 	for law: String in Data.laws:
-		if int(Data.laws[law].age) <= r.age and not r.laws.has(law) and r.yes_share(law) > most:
-			most = r.yes_share(law)
+		if int(Data.laws[law].age) <= r.age and not r.laws.has(law) and r.yes_share(law, false, who) > most:
+			most = r.yes_share(law, false, who)
 			best = law
 	return best
 
@@ -122,6 +132,9 @@ static func _beyond(v: Village) -> Dictionary:
 	var teacher := _teacher(r) if teachable(r).is_empty() else ""
 	if teacher != "":
 		return {"key": "befriend", "page": "talk", "of": teacher}
+	# whoever always pays is left alone, but never has peace
+	if r.age == 2 and r.goals().all(func(g: Array) -> bool: return g[1] or g[0] == "khazars") and r.why_no_gift("khazars") == "" and not r.gifts("khazars").is_empty():
+		return {"key": "peace", "page": "talk", "of": "khazars"}
 	if v.homes() <= v.families + 2 and v.clock() < Village.season_start(Village.AUTUMN):
 		for t: String in ["tallhouse", "clanhouse"]:
 			if v.unlocked(t) and v.can_pay(Village.price(t)) and v.put_by.is_empty():
@@ -177,12 +190,9 @@ static func _beyond(v: Village) -> Dictionary:
 					return {"key": "chain", "type": t}
 				first = t if first == "" else first
 	if v == r.home():
-		for great: String in ["highfort", "dragonyard", "suntower", "birdship"]:
-			if v.unlocked(great) and not r.deeds.has(great):
-				var next := _great_work(v, great)
-				if not next.is_empty():
-					return next
-				break
+		var next := _princely_work(v)
+		if not next.is_empty():
+			return next
 	if first == "":
 		return {}
 	for good: String in Village.price(first):
@@ -270,6 +280,16 @@ static func _out_there(r: Realm) -> Dictionary:
 	return {}
 
 
+## Of the four works of a prince the one that is begun, because the others have to wait for it, or else the next one.
+static func _princely_work(v: Village) -> Dictionary:
+	var r := v.realm
+	var begun := r.towns.any(func(t: Village) -> bool: return t.sites.any(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0))
+	for great: String in ["highfort", "dragonyard", "suntower", "birdship"]:
+		if v.unlocked(great) and not r.deeds.has(great) and (_planned(v, great) or not begun):
+			return _great_work(v, great)
+	return {}
+
+
 ## The great work wants its goods first, then hands. While something is lacking the town saves up, and builds who can make it.
 static func _great_work(v: Village, type: String) -> Dictionary:
 	var all := v.sites.filter(func(s: Dictionary) -> bool: return s.type == type)
@@ -352,6 +372,8 @@ static func _on_guard(v: Village) -> Dictionary:
 
 
 static func _planned_count(v: Village, type: String) -> int:
+	if not v._sums.is_empty():
+		return v._sums.planned.get(type, 0)
 	return v.sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + int(s.type == type), 0)
 
 

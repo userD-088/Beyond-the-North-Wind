@@ -1,6 +1,8 @@
 class_name Menu extends Control
 ## All pages with buttons: the title menu, the pause menu, saves, settings, controls.
 
+const GROWN := "res://assets/principality.save"      # a realm of the third age that comes with the game
+
 var play: Play            # null on the title screen
 var page := ""
 
@@ -136,7 +138,8 @@ func _new() -> Control:
 		Game.apply()
 		words.text = tr("mode.cozy.d" if v else "mode.hard.d"))
 	return Look.column([Look.title(tr("menu.new"), 34), Look.note(tr("new.text"), 560, 21), HSeparator.new(), Look.label(tr("mode"), 20, Look.HONEY, true), modes, words, Look.note(tr("mode.any_time"), 560, 18, Look.DIM),
-		Look.row([_go("new.start", Game.new_game, 260), _back()], 12)], 14)
+		Look.row([_go("new.start", Game.new_game, 260), _back()], 12),
+		HSeparator.new(), Look.note(tr("new.grown.d"), 560, 18), _go("new.grown", func() -> void: _load(GROWN), 400)], 14)
 
 
 # --- saves -------------------------------------------------------------------

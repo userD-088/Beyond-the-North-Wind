@@ -331,10 +331,10 @@ func trees_near(c: Vector2i, metres: float) -> Array[Vector2i]:
 	var found: Array[Vector2i] = []
 	var r := int(metres / CELL)
 	for y in range(maxi(c.y - r, 0), mini(c.y + r + 1, N)):
-		for x in range(maxi(c.x - r, 0), mini(c.x + r + 1, N)):
-			var t := Vector2i(x, y)
-			if trees[y * N + x] != Plant.NONE and (t - c).length_squared() <= r * r:
-				found.append(t)
+		var half := int(sqrt(float(r * r - (y - c.y) * (y - c.y))))
+		for x in range(maxi(c.x - half, 0), mini(c.x + half + 1, N)):
+			if trees[y * N + x] != Plant.NONE:
+				found.append(Vector2i(x, y))
 	return found
 
 

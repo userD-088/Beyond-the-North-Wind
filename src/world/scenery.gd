@@ -592,21 +592,22 @@ func tread(village: Village) -> void:
 	for s in village.sites:
 		var a := Village.area(s)
 		var field: bool = s.has("crop") and s.type != "orchard"
-		for y in range(a.position.y * 2 + int(field), a.end.y * 2 - int(field)):
-			for x in range(a.position.x * 2 + int(field), a.end.x * 2 - int(field)):
-				_mask.set_pixel(x, y, Color(0, 0, 1, 0) if field else Color(0, 1, 0, 0))
+		_mask.fill_rect(Rect2i(a.position * 2, a.size * 2).grow(-int(field)), Color(0, 0, 1, 0) if field else Color(0, 1, 0, 0))
 		var way: PackedVector2Array = _paths.get(s.id, PackedVector2Array())
 		if way.is_empty() or Array(way).any(func(p: Vector2) -> bool: return village.land.walkers.is_point_solid(Land.cell(p))):
 			var door := village.door(s)
 			way = PackedVector2Array([door]) + village.land.way(village.land.walkers, door, Village.FIRE + Vector2(0, 3))
 		ways[s.id] = way
 	_paths = ways
+	var trodden := {}      # near the fire most ways are the same
 	for id: int in ways:
 		var last: Vector2 = ways[id][0]
 		_dab(last, 2.2, 0.9, 0)
 		for p: Vector2 in ways[id]:
-			_dab(last.lerp(p, 0.5), 1.3, 0.75, 0)
-			_dab(p, 1.3, 0.75, 0)
+			for at: Vector2 in [last.lerp(p, 0.5), p]:
+				if not trodden.has(at):
+					trodden[at] = true
+					_dab(at, 1.3, 0.75, 0)
 			last = p
 	for c in village.cleared:
 		_dab(Land.centre(c), 1.9, 0.8, 0)

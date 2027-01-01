@@ -439,6 +439,7 @@ func game() -> void:
 		for s in town.sites.filter(func(o: Dictionary) -> bool: return o.has("stage")):
 			s.stage = 4
 			s.staffed = false
+			s.waiting = false
 		tests.stock_up(r)
 		Showcase.extend(town)
 		for i in 16:            # and what it puts in the way of riders, out in the west

@@ -310,6 +310,13 @@ func menus() -> void:
 	await frames(6)
 	play = get_tree().current_scene
 	check(play.village.stock.wood == 7, "F9 loads the last save")
+	Game.open_title()
+	await frames(8)
+	await button(tr("menu.new"))
+	await button(tr("new.grown"))
+	await frames(8)
+	play = get_tree().current_scene as Play
+	check(play != null and play.realm.age == 3, "the grown realm opens from the title")
 
 
 ## Every page about the whole people, by key and by button, and what one can do there.

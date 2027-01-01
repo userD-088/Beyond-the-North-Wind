@@ -120,10 +120,11 @@ func tick(dt: float) -> void:
 		for t in towns.duplicate():
 			if t != towns[mini(here, towns.size() - 1)]:
 				_run(t, _elsewhere)
+		_learn(_elsewhere / 60.0)
+		_sum()
 		_elsewhere = 0.0
 	if towns.is_empty():
 		return
-	_learn(dt / 60.0)
 	_travel(dt)
 	_share(dt)
 	court.tick(dt)
@@ -139,7 +140,6 @@ func tick(dt: float) -> void:
 			said.emit("law_ends", {"law": "law." + law}, Vector2.INF)
 	if not demand.is_empty() and now() >= demand.until:
 		answer("refuse")
-	_sum()
 
 
 ## A town nobody looks at follows the same rules in larger steps; in a fight it needs the small ones, and its captain leads.
@@ -292,25 +292,32 @@ func why_no_vote() -> String:
 	return ""
 
 
-## How each estate thinks about a law today: estate -> [families, share that says yes].
-func opinion(law: String, treat := false) -> Dictionary:
+## Who lives in the realm: estate -> [families, all their moods added up].
+func census() -> Dictionary:
 	var list := {}
-	for e: String in Village.ESTATES:
-		var heads := 0
-		var mood := 0.0
-		for t in towns:
-			var h: int = t.heads()[e]
-			heads += h
-			mood += t.moods[e] * h
-		if heads > 0:
-			list[e] = [heads, clampf(0.5 + 0.17 * float(Data.laws[law].votes[e]) + (mood / heads - 55.0) * 0.006 + (float(Data.rules.speech) if treat else 0.0), 0.0, 1.0)]
+	for t in towns:
+		var heads := t.heads()
+		for e: String in Village.ESTATES:
+			var of: Array = list.get_or_add(e, [0, 0.0])
+			of[0] += heads[e]
+			of[1] += t.moods[e] * heads[e]
 	return list
 
 
-func yes_share(law: String, treat := false) -> float:
+## How each estate thinks about a law today: estate -> [families, share that says yes].
+func opinion(law: String, treat := false, who := census()) -> Dictionary:
+	var list := {}
+	for e: String in Village.ESTATES:
+		var heads: int = who[e][0]
+		if heads > 0:
+			list[e] = [heads, clampf(0.5 + 0.17 * float(Data.laws[law].votes[e]) + (who[e][1] / heads - 55.0) * 0.006 + (float(Data.rules.speech) if treat else 0.0), 0.0, 1.0)]
+	return list
+
+
+func yes_share(law: String, treat := false, who := census()) -> float:
 	var yes := 0.0
 	var all := 0
-	var list := opinion(law, treat)
+	var list := opinion(law, treat, who)
 	for e: String in list:
 		yes += list[e][0] * list[e][1]
 		all += list[e][0]
@@ -886,16 +893,21 @@ func _share(dt: float) -> void:
 	var best := 0.3
 	var what := ""
 	var plenty := float(Data.rules.share.food_per_family)
+	var short := [a, b].map(func(t: Village) -> bool: return t.food() < t.families * plenty)
+	for t: Village in [a, b]:
+		t.count_up()
 	for good: String in a.stock:
 		var eaten: bool = Data.goods[good].has("eat")
-		if a.stock[good] < 10 or good in ["cart", "feast"] or a.put_by.has(good) or eaten and a.food() < a.families * plenty or good == "wood" and a.stock.wood < a.firewood():
+		if a.stock[good] < 10 or good in ["cart", "feast"] or a.put_by.has(good) or eaten and short[0] or good == "wood" and a.stock.wood < a.firewood():
 			continue
 		var gap: float = a.stock[good] / float(a.room(good)) - b.stock[good] / float(b.room(good))
-		if eaten and b.food() < b.families * plenty or good == "wood" and b.stock.wood < b.firewood():
+		if eaten and short[1] or good == "wood" and b.stock.wood < b.firewood():
 			gap += 1.0
 		if gap > best:
 			best = gap
 			what = good
+	for t: Village in [a, b]:
+		t._sums = {}
 	if what != "":
 		var pieces := mini(int(Data.rules.share.load), (a.stock[what] - b.stock[what]) / 2)
 		if pieces >= 3:

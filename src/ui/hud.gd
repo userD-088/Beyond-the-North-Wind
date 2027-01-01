@@ -41,9 +41,11 @@ var _hint_text := Look.label("", 18)
 var _card := VBoxContainer.new()
 var _card_run: Tween
 var _wait := 0.0
+var _round := 0
 var _war_shape := ""
 var _shown_advice := ""
 var _work_shape := ""
+var _crews := {}            # type -> all workshops of that kind, for the list of all work
 
 
 ## A thin bar with a value from 0 to 1.
@@ -670,18 +672,33 @@ func _process(dt: float) -> void:
 	_swing()
 	_wait -= dt
 	if _wait <= 0.0:
-		refresh()
+		_round = (_round + 1) % 5
+		refresh(_round == 0)      # the elders think about the whole town, so they are asked only once a second
 	if _hint.visible:
 		var room := _root.size - _hint.size - Vector2(8, 8)
 		_hint.position = (_root.get_local_mouse_position() + Vector2(24, 20)).min(room)
 
 
-func refresh() -> void:
+func refresh(elders := true) -> void:
 	_wait = 0.2
-	var shape := " ".join(village.sites.filter(func(s: Dictionary) -> bool: return s.built >= 1.0 and Data.buildings[s.type].get("work", false)).map(func(s: Dictionary) -> String: return str(s.id)))
-	if _work.visible and shape != _work_shape:
-		_work_shape = shape
-		_fill_work()
+	var counted := village.count_up()
+	_show_all()
+	if elders:
+		_show_advice()
+	if counted:
+		village._sums = {}
+
+
+func _show_all() -> void:
+	if _work.visible:
+		_crews = {}
+		for s in village.sites:
+			if s.built >= 1.0 and Data.buildings[s.type].get("work", false) and not s.has("stage"):
+				_crews.get_or_add(s.type, []).append(s)
+		var shape := " ".join(_crews.keys())
+		if shape != _work_shape or _work.get_child_count() == 0:
+			_work_shape = shape
+			_fill_work()
 	_refresh_war()
 	if _places.get_child_count() != realm.towns.size():
 		_fill_places()
@@ -690,10 +707,14 @@ func refresh() -> void:
 		_bar_shape = bar
 		_fill_bar()
 	for panel: String in _live:
-		for entry: Array in _live[panel]:
-			entry[1].call(entry[0])
+		if panel != "work" or _work.visible:
+			for entry: Array in _live[panel]:
+				entry[1].call(entry[0])
 	_bar.visible = not village.battle.raiding() and not village.camp
 	_fit()
+
+
+func _show_advice() -> void:
 	var a := Advice.of(village)
 	_advice_now = a
 	advice_key = a.key
@@ -778,7 +799,7 @@ func show_site() -> void:
 				elif s.waiting and s.staffed:
 					s.waiting = false
 				refresh()), func(b: Button) -> void:
-				b.visible = s.built >= 1.0 or def.has("stages")
+				b.visible = (s.built >= 1.0) != def.has("stages")      # great works are worked at only until they stand
 				b.text = tr("site.unstaff") if s.staffed else (tr("site.waiting_goods" if s.note.begins_with("lack:") else "site.waiting") if s.waiting else Game.say("site.staff_n" if Village.crew(s) > 1 else "site.staff", {"n": Village.crew(s)}))))
 		_add_annexes(box, s)
 		if def.has("forest"):
@@ -878,6 +899,9 @@ func _add_annexes(box: VBoxContainer, s: Dictionary) -> void:
 			b.custom_minimum_size = Vector2(34, 30)
 			pots.add_child(_keep("site", b, func(c: Button) -> void:
 				var on: bool = s.get("paint", -1) == i
+				if c.get_meta("on", not on) == on:
+					return
+				c.set_meta("on", on)
 				for state: String in ["normal", "hover", "pressed"]:
 					c.add_theme_stylebox_override(state, Look.flat(Kit.PAINTS[i].lightened(0.12 if state == "hover" else 0.0), Look.CREAM if on else Color(0, 0, 0, 0.5), 3 if on else 1, 15))))
 		box.add_child(Look.row([Look.title(tr("site.paint"), 17), pots], 12))
@@ -1025,12 +1049,8 @@ func _fill_work() -> void:
 	list.add_child(_keep("work", Look.label("", 18, Look.DIM), func(l: Label) -> void: l.text = Game.say("work.free", {"n": village.free_families()})))
 	var rows := VBoxContainer.new()
 	rows.add_theme_constant_override("separation", 4)
-	var types := []
-	for s in village.sites:
-		if s.built >= 1.0 and Data.buildings[s.type].has("work") and s.type not in types:
-			types.append(s.type)
-	for t: String in types:
-		var all := func() -> Array: return village.sites.filter(func(s: Dictionary) -> bool: return s.type == t and s.built >= 1.0)
+	for t: String in _crews:
+		var all := func() -> Array: return _crews.get(t, [])
 		var name := Look.button(tr("b." + t), func() -> void:
 			var list_of: Array = all.call()
 			var next: int = (list_of.find(play.chosen) + 1) % list_of.size()      # one after the other
@@ -1044,7 +1064,9 @@ func _fill_work() -> void:
 		_keep("work", name, func(b: Button) -> void:
 			var stuck: Array = all.call().filter(func(s: Dictionary) -> bool: return s.staffed and s.note not in ["", "sowing", "harvesting"])
 			b.tooltip_text = "\n".join(all.call().map(func(s: Dictionary) -> String: return note_text(s)))
-			b.add_theme_color_override("font_color", Look.HONEY if not stuck.is_empty() else Look.CREAM))
+			var ink := Look.HONEY if not stuck.is_empty() else Look.CREAM
+			if b.get_theme_color("font_color") != ink:      # or the whole list would be laid out anew every time
+				b.add_theme_color_override("font_color", ink))
 		var less := Look.button("–", func() -> void:
 			for s: Dictionary in all.call():
 				if s.staffed:
@@ -1066,7 +1088,7 @@ func _fill_work() -> void:
 		for b: Button in [less, more]:
 			b.custom_minimum_size.x = 34
 		rows.add_child(Look.row([name, less, number, more], 4))
-	if types.is_empty():
+	if _crews.is_empty():
 		rows.add_child(Look.label(tr("work.none"), 18, Look.DIM))
 	rows.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_work_frame = ScrollContainer.new()

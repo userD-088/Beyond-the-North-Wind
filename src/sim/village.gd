@@ -91,6 +91,8 @@ var _realm: WeakRef
 var _cozy := false
 var _used: Dictionary[Vector2i, int] = {}
 var _extra := {}                # what everything that was built on adds up to: homes, joy, saves, and room by group
+var _sums := {}                 # what all sites give together, kept only while it is asked for again and again, see count_up
+var _ways := {}                 # doors and their ways to the fire as far as somebody asked for them, until the ways change
 var _open := {}
 
 
@@ -118,6 +120,7 @@ func _init(from_seed: int, of: Realm = null, ground := "home") -> void:
 	battle.rng.seed = from_seed + 11
 	battle.over.connect(_on_raid_over)
 	battle.rallied.connect(_on_rallied)
+	ways_changed.connect(_forget_ways)
 	var middle := Land.cell(FIRE)
 	for c in _cells(Rect2i(middle - Vector2i.ONE, Vector2i(3, 3))):
 		_used[c] = -1
@@ -201,10 +204,12 @@ func tick(dt: float) -> void:
 		season_began.emit(season())
 	strike = maxf(strike - dt, 0.0)
 	_raise(dt)
+	count_up()
 	_work(dt)
 	_live(dt)
 	_calendar()
 	_trade(dt)
+	_sums = {}
 	_chop(dt)
 	battle.tick(dt)
 	_tend_fires(dt)
@@ -242,11 +247,38 @@ func _fall() -> void:
 
 func room(good: String) -> int:
 	var group: String = Data.goods[good].group
-	var sum := float(Data.rules.room[group])
+	return int((float(Data.rules.room[group]) + _together().get(group, 0.0) + _extra.get(group, 0.0)) * (1.0 + power("room") + power("room." + group)))
+
+
+## Every workshop asks in every step what all sites give together, and so do the elders and the panels. Whoever is about to ask
+## that often counts once before and empties _sums afterwards. Tells whether it had not been counted yet.
+func count_up() -> bool:
+	if not _sums.is_empty():
+		return false
+	_sums = _together()
+	return true
+
+
+## Room for each group of goods, help for each kind of work, joy, and how many there are of each building.
+func _together() -> Dictionary:
+	if not _sums.is_empty():
+		return _sums
+	var sums := {"joy": 0.0, "planned": {}, "standing": {}}
 	for s in sites:
-		if s.built >= 1.0 and Data.buildings[s.type].has("room"):
-			sum += float(Data.buildings[s.type].room[group])
-	return int((sum + _extra.get(group, 0.0)) * (1.0 + power("room") + power("room." + group)))
+		sums.planned[s.type] = sums.planned.get(s.type, 0) + 1
+		if s.built < 1.0:
+			continue
+		sums.standing[s.type] = sums.standing.get(s.type, 0) + 1
+		var def: Dictionary = Data.buildings[s.type]
+		var busy: bool = s.staffed and s.note == ""
+		for group: String in def.get("room", {}):
+			sums[group] = sums.get(group, 0.0) + float(def.room[group])
+		if busy and def.has("helps"):
+			for type: String in def.helps:
+				sums["help." + type] = sums.get("help." + type, 0.0) + float(def.helps[type])
+		if def.has("joy") and (busy or not def.get("work", false)):
+			sums.joy += float(def.joy)
+	return sums
 
 
 ## What can be eaten as it is.
@@ -367,6 +399,8 @@ func has(type: String) -> bool:
 
 
 func count(type: String) -> int:
+	if not _sums.is_empty():
+		return _sums.standing.get(type, 0)
 	return sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + int(s.type == type and s.built >= 1.0), 0)
 
 
@@ -650,24 +684,35 @@ func spot_for(s: Dictionary, id: String) -> String:
 	return at[0]
 
 
+func _forget_ways() -> void:
+	_ways = {}
+
+
 ## Would somebody lose the way to the fire, or the foes every way in, if these cells were built on?
 func _walls_in(cells: Array[Vector2i]) -> bool:
 	var fire := Land.cell(FIRE + Vector2(0, 3))
-	var outside := land.open_cell(land.riders, Land.cell(Vector2(Land.HALF - 6.0, 60.0)))
+	if _ways.is_empty():
+		_ways = {"doors": sites.map(doorstep), "outside": land.open_cell(land.riders, Land.cell(Vector2(Land.HALF - 6.0, 60.0)))}
 	var bounds := Rect2i(cells[0], Vector2i.ONE).expand(cells[-1]).grow(4)
-	var doors := sites.map(doorstep).filter(func(c: Vector2i) -> bool: return bounds.has_point(c))
+	var doors: Array = _ways.doors.filter(func(c: Vector2i) -> bool: return bounds.has_point(c))
 	if doors.any(func(c: Vector2i) -> bool: return c in cells):
 		return true
-	var closed := func(grid: AStarGrid2D, ways: Array) -> bool:
+	var closed := func(grid: AStarGrid2D, from: Array) -> bool:
+		for c: Vector2i in from:
+			if not _ways.has(c):
+				_ways[c] = grid.get_id_path(c, fire)
+		# only who walks over these cells today can lose the way
+		var over := from.filter(func(c: Vector2i) -> bool: return cells.any(func(t: Vector2i) -> bool: return t in _ways[c]))
+		if over.is_empty():
+			return false
 		var open := cells.filter(func(c: Vector2i) -> bool: return not grid.is_point_solid(c))
-		var had := ways.filter(func(c: Vector2i) -> bool: return not grid.get_id_path(c, fire).is_empty())
 		for c: Vector2i in open:
 			grid.set_point_solid(c, true)
-		var lost := had.any(func(c: Vector2i) -> bool: return grid.get_id_path(c, fire).is_empty())
+		var lost := over.any(func(c: Vector2i) -> bool: return grid.get_id_path(c, fire).is_empty())
 		for c: Vector2i in open:
 			grid.set_point_solid(c, false)
 		return lost
-	return closed.call(land.walkers, doors) or closed.call(land.riders, [outside])
+	return closed.call(land.walkers, doors) or closed.call(land.riders, [_ways.outside])
 
 
 ## A building gets a wing, a loft, a shed: whoever builds on makes it their own.
@@ -815,7 +860,7 @@ func free_families() -> int:
 
 ## Sends a family to work or calls it off. If none is free the site waits for the next one.
 func staff(s: Dictionary, on: bool) -> bool:
-	if not Data.buildings[s.type].get("work", false):
+	if not Data.buildings[s.type].get("work", false) or on and s.has("stage") and s.built >= 1.0:      # a finished great work needs nobody
 		return false
 	if on:
 		var ready: bool = not s.has("stage") or s.paid or can_pay(Data.buildings[s.type].stages[s.stage])
@@ -878,9 +923,10 @@ func pace(estate := "farm") -> float:
 
 
 func _work(dt: float) -> void:
+	var free := free_families()
 	for s in sites:
-		if s.waiting and (free_families() >= crew(s) or s.has("stage")):
-			staff(s, true)
+		if s.waiting and (free >= crew(s) or s.has("stage")) and staff(s, true):
+			free = free_families()
 		var def: Dictionary = Data.buildings[s.type]
 		if s.built < 1.0 or not def.get("work", false):
 			continue
@@ -904,10 +950,7 @@ func skill(type: String) -> float:
 	var extra := power("yield." + type) + power("yield.all") + float(gifts.get(type, 0.0))
 	if type == "field" and land.ground_kind == "steppe":
 		extra += power("steppe_field")
-	for s in sites:
-		if s.staffed and s.note == "" and Data.buildings[s.type].get("helps", {}).has(type):
-			extra += float(Data.buildings[s.type].helps[type])
-	return 1.0 + extra
+	return 1.0 + extra + _together().get("help." + type, 0.0)
 
 
 ## Yards and baths use something up while they are at it.
@@ -994,7 +1037,8 @@ func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 					s.note = "no_trees"
 					return
 		else:
-			if int(time) % 5 == 0 or not s.has("game"):
+			if time >= s.get("looks", 0.0) or not s.has("game"):      # counting trees takes long
+				s.looks = time + 5.0
 				s.game = clampf(land.trees_near(Land.cell(middle(s)), def.forest).size() / float(Data.rules.trees_for_full_hunt), 0.0, 1.0)
 			speed *= s.game
 			if s.game < 0.5:
@@ -1172,12 +1216,7 @@ func mood_parts(estate: String) -> Dictionary:
 	var parts := {"base": float(rules.base), "crowd": -(maxf(families - 12.0 - over_full, 0.0) * float(rules.crowd) + over_full * float(rules.crowd_more)) * (1.0 - power("uncrowded"))}
 	for n: String in needs_of(estate):
 		parts["need." + n] = float(Data.rules.needs[n].joy) * (2.0 * comfort[n] - 1.0)
-	var joy: float = _extra.get("joy", 0.0)
-	for s in sites:
-		var def: Dictionary = Data.buildings[s.type]
-		if s.built >= 1.0 and def.has("joy") and (s.staffed and s.note == "" or not def.get("work", false)):
-			joy += float(def.joy)
-	parts.places = minf(joy, float(Data.rules.mood.places))
+	parts.places = minf(_together().joy + _extra.get("joy", 0.0), float(Data.rules.mood.places))
 	parts.feast = cheer
 	parts.realm = power("mood") + power("mood." + estate)
 	parts.court = realm.court.feeling(estate) if realm else 0.0
@@ -1286,7 +1325,7 @@ func burning(id: int) -> bool:
 
 
 func hearths_burning() -> int:
-	return hearth_ids().filter(burning).size()
+	return int(hearth > 0.0) + sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + int(s.has("fire") and s.fire > 0.0 and s.built >= 1.0), 0)
 
 
 func hearth_centre(id: int) -> Vector2:
@@ -1337,8 +1376,12 @@ func _tend_fires(dt: float) -> void:
 	var seconds := float(Data.rules.relight_seconds)
 	if hearth < 1.0:
 		hearth = minf(hearth + dt / seconds, 1.0) if hearth > 0.0 else 0.01
+	var roofs := 0
 	for s in sites:
-		if s.has("fire") and s.built >= 1.0 and s.fire < 1.0 and _lived_in(s):
+		if not s.has("fire") or s.built < 1.0:
+			continue
+		roofs += 1
+		if s.fire < 1.0 and roofs <= families:      # whoever is _lived_in
 			var dark: bool = s.fire <= 0.0
 			s.fire = minf(s.fire + dt / seconds, 1.0)
 			if dark:

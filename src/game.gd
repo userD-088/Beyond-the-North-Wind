@@ -141,7 +141,7 @@ func list_saves() -> Array[Dictionary]:
 
 
 func load_game(file: String) -> Realm:
-	var f := FileAccess.open(saves + file, FileAccess.READ)
+	var f := FileAccess.open(file if file.begins_with("res://") else saves + file, FileAccess.READ)
 	if f == null:
 		return null
 	f.get_var()

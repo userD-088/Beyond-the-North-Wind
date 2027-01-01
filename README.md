@@ -1,21 +1,25 @@
 # Jenseits des Nordwindes
 
-**Ein Reich in Hyperborea.** Aufbauspiel mit selbst gelenkten Schlachten, Version 0.2: *Vom Dorf zur Stammesburg*. Deutsch und Englisch, für Windows.
+**Ein Reich in Hyperborea.** Aufbauspiel mit selbst gelenkten Schlachten, Version 0.3: *Das Fürstentum*. Deutsch und Englisch, für Windows.
 
 ![Titelbild: Elche ziehen Holz über das Eis zur Großen Halle](docs/titel.jpg)
 
-Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wird über viele Jahre eine Stammesburg mit Wall, Versammlung und Großer Halle, und aus der Stammesburg ein kleines Reich mit mehreren Städten. Ein Jahr dauert zwanzig Minuten, und jeder Winter will überstanden werden.
+Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wird über viele Jahre eine Stammesburg mit Wall, Versammlung und Großer Halle, und aus der Stammesburg ein Fürstentum mit Holzburg, Hof und Verwaltern, mit Städten bis ans Meer und Schiffen, die zu den Griechen fahren. Ein Jahr dauert zwanzig Minuten, und jeder Winter will überstanden werden. Wer das Fürstentum gleich sehen will, findet unter „Neues Dorf“ ein gewachsenes Reich zum Ausprobieren.
 
 | | |
 |---|---|
 | ![Die Stadt im Sommer](docs/sommer.jpg) | ![Winterabend zwischen den Häusern](docs/winter.jpg) |
-| ![Vierhundert gegen vierhundert auf dem Eis, aus der Belastungsprobe](docs/schlacht.jpg) | ![Das Uferheiligtum auf seiner Kuppe](docs/heiligtum.jpg) |
+| ![Die Holzburg des Fürstentums](docs/burg.jpg) | ![Rammböcke vor dem Wall](docs/belagerung.jpg) |
+| ![Nachtwache vor dem singenden Stein](docs/nachtwache.jpg) | ![Mit Netzen im Moor](docs/drache.jpg) |
+| ![Vierhundert gegen vierhundert auf dem Eis, aus der Belastungsprobe](docs/schlacht.jpg) | ![Der Hof mit seinen Fraktionen und Ämtern](docs/hof.jpg) |
 
-- **Wirtschaft:** 59 Gebäude und 51 Waren in geschlossenen Ketten, vom Flachs bis zum Mantel und vom Sumpferz bis zum Schwert. Eine Ware erscheint erst, wenn der passende Betrieb steht.
+- **Bauen:** 80 Gebäude, darunter fünf Großbauten, die in sichtbaren Abschnitten wachsen. Die meisten Häuser lassen sich erweitern: 22 Anbauten vom Seitenflügel bis zum Erkerturm, dazu Giebeltiere, Farben und eigene Namen.
+- **Wirtschaft:** 81 Waren in geschlossenen Ketten, vom Flachs bis zum gefärbten Tuch und vom Sumpferz bis zum Panzerhemd. Eine Ware erscheint erst, wenn der passende Betrieb steht.
 - **Volk:** vier Stände mit eigener Stimmung, eine Versammlung, die über Gesetze abstimmt, vier Feste im Jahr und sechs alte Götter.
-- **Wissen:** hundert Erfindungen für Meister, die daran arbeiten.
-- **Reich:** eine Karte mit sechzehn Bauplätzen, die alle anders aussehen, dazu Nachbarn, mit denen man handelt, streitet oder Hochzeit feiert. Zwei alte Orte warten darauf, dass jemand hingeht.
-- **Heer:** Speerträger, Bogenschützen, Schwertleute und Reiter. Gekämpft wird am Wall, auf dem Eis, gegen Schiffe und auf offenem Feld.
+- **Hof:** fünf Ämter, Fraktionen mit eigenen Wünschen und Verwalter, die andere Städte selbst weiterbauen.
+- **Wissen:** 154 Erfindungen für Meister, die daran arbeiten.
+- **Reich:** eine Karte mit 22 Bauplätzen, die alle anders aussehen, acht Nachbarvölker und sechs Stämme, mit denen man handelt, streitet oder Hochzeit feiert. Vier alte Orte warten darauf, dass jemand hingeht.
+- **Heer:** Speerträger, Bogenschützen, Schwertleute, Panzerreiter und Rammböcke. Gekämpft wird am Wall, auf dem Eis, gegen Schiffe, auf offenem Feld und vor den Burgen anderer.
 
 Dazu gehören ein **Stimmungstest** (Sommerabend und Winternacht) und eine **Belastungsprobe** mit 500 Häusern und 800 Figuren, die die Bilder pro Sekunde misst.
 
@@ -26,7 +30,7 @@ Das fertige Spiel ist ein Ordner ohne Installation: entpacken, `Jenseits des Nor
 | Eingabe | Wirkung |
 |---|---|
 | W A S D, Mausrad, Q und E | Kamera bewegen, näher und ferner, drehen |
-| F1 bis F4 | Erfindungen, Versammlung, Nachbarn, Reichskarte |
+| F1 bis F4, F6 | Erfindungen, Versammlung, Nachbarn, Reichskarte, Hof |
 | Linksklick, Rahmen ziehen | Gebäude oder Kämpfer auswählen |
 | Rechtsklick | hingehen oder angreifen |
 | rechte Maustaste ziehen | Reihe aufstellen |
@@ -45,11 +49,13 @@ Preise, Zeiten, Kampfwerte und alle Texte stehen in einfachen Textdateien. Sie l
 | Datei | Inhalt |
 |---|---|
 | `data/buildings.json` | Kosten, Größe, Rezepte und Leistung der Gebäude |
+| `data/annexes.json` | Anbauten und Giebeltiere |
 | `data/goods.json` | Waren und ihre Gruppen |
 | `data/rules.json` | Jahreszeiten, Vorräte am Anfang, Bedürfnisse, Feste, Händler, Angriff |
 | `data/units.json` | alle Kämpfer |
 | `data/inventions.json`, `data/laws.json`, `data/gods.json` | Erfindungen, Gesetze, Götter und was sie bewirken |
-| `data/peoples.json`, `data/plots.json`, `data/places.json` | Nachbarn, Bauplätze und alte Orte auf der Reichskarte |
+| `data/peoples.json`, `data/tribes.json`, `data/plots.json`, `data/places.json` | Nachbarn, Stämme, Bauplätze und alte Orte auf der Reichskarte |
+| `data/court.json` | Ämter, Fraktionen und was sie vom Fürsten wollen |
 | `lang/de.json`, `lang/en.json` | alle Texte, eine Datei je Sprache |
 
 ## Entwickeln

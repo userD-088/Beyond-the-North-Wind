@@ -19,18 +19,21 @@ static func tick(v: Village, dt: float) -> void:
 	if s.wait > 0.0:
 		return
 	s.wait = float(Data.rules.steward.every_seconds) * (1.6 - 0.2 * s.skill)
+	v.count_up()
 	_keep_busy(v)
 	var what := choose(v)
+	v._sums = {}
 	if what != "" and v.can_pay(Village.price(what)):
 		s.plan = {"type": what, "n": 0}
 
 
 ## Empty hands go where there is work.
 static func _keep_busy(v: Village) -> void:
-	for s in v.sites:
-		if s.staffed and s.get("idle", 0.0) > 20.0 and Advice._wants_hands(v):
-			v.staff(s, false)
-			return
+	if Advice._wants_hands(v):
+		for s in v.sites:
+			if s.staffed and s.get("idle", 0.0) > 20.0:
+				v.staff(s, false)
+				return
 	if v.free_families() > 0:
 		var idle := Advice._unstaffed(v)
 		if idle >= 0:
@@ -60,7 +63,11 @@ static func choose(v: Village) -> String:
 	var wants: Array = Data.court.goals[s.goal]
 	if int(s.built) % 4 == 3:
 		wants = Data.court.favourites[s.of] + wants
-	# the first of them that there are fewest of, measured by the size of the town
+	# the first of them that there are fewest of, measured by the size of the town; no second mill while the first one waits for rye
+	var waits := {}
+	for o in v.sites:
+		if not o.staffed or o.note != "":
+			waits[o.type] = true
 	var best := ""
 	var least := 1 + v.families / 12
 	for t: String in wants:
@@ -68,7 +75,7 @@ static func choose(v: Village) -> String:
 		if not v.unlocked(t) or def.has("crops") and late:
 			continue
 		var n: int = v.land.fences.size() / 25 if Village.is_wall(t) else count.call(t)
-		if n < least and (n == 0 or def.has("work") or Village.is_wall(t)) and (def.has("recipes") == false or v.recipes_of(t).any(v.can_use)):
+		if n < least and (n == 0 or Village.is_wall(t) or def.has("crops") or def.has("work") and not waits.has(t)) and (def.has("recipes") == false or v.recipes_of(t).any(v.can_use)):
 			least = n
 			best = t
 	return best
@@ -81,7 +88,9 @@ static func _look_further(v: Village, s: Dictionary) -> void:
 		s.erase("plan")
 		s.built += 1
 		return
-	var at := search(v, plan.type, start(v, plan.type), plan.n, LOOKS)
+	if not plan.has("from"):
+		plan.from = start(v, plan.type)      # the walk round the woods is long, once is enough
+	var at := search(v, plan.type, plan.from, plan.n, LOOKS)
 	plan.n += LOOKS
 	if not at.is_empty():
 		if v.build(plan.type, at[0], at[1]):

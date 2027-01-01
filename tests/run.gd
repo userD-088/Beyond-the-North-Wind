@@ -8,8 +8,8 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
-		if only.is_empty() or only[0] == test.get_method():
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
+		if only.is_empty() and test != grow or not only.is_empty() and only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
 			test.call()
@@ -381,7 +381,7 @@ func obey(v: Village, a: Dictionary) -> void:
 			var can := Advice.teachable(r)
 			can.sort_custom(func(x: String, y: String) -> bool: return (PATH.find(x) if x in PATH else 99) < (PATH.find(y) if y in PATH else 99))
 			r.learn(can[0])
-		"befriend": r.give(a.of, r.gifts(a.of)[0])
+		"befriend", "peace": r.give(a.of, r.gifts(a.of)[0])
 		"vote": r.propose(Advice.best_law(r))
 		"elect", "prince": r.elect()
 		"fate": r.abroad.decide("grow" if r.towns.size() < 5 else "tribute")
@@ -404,6 +404,60 @@ func obey(v: Village, a: Dictionary) -> void:
 		_:
 			if a.has("type"):
 				put(v, a.type)
+
+
+var _led := -1
+
+## Two seconds of somebody who does whatever the elders say.
+func follow(r: Realm, but := "") -> String:
+	var v := r.home()
+	for i in 20:
+		r.tick(STEP)
+	if not r.demand.is_empty():
+		r.answer("pay" if r.demand.has("voyage") or r.town(r.demand.town).can_pay(r.demand.takes) else "refuse")
+	var a := Advice.of(v)
+	if a.key != but:
+		obey(v, a)
+	if v.battle.raiding() and _led != v.year() and v.clock() > v.raid_at + 8.0:
+		_led = v.year()
+		v.battle.let_captain_lead()
+	return a.key
+
+
+## No check: lets the realm grow that comes with the game, in about three minutes. Needed again only if old saves no longer fit.
+##   godot --headless --path . res://tests/run.tscn -- grow seed=43 to=assets/principality.save
+func grow() -> void:
+	var r := Realm.begin(arg("seed", 43))
+	if word("load") != "":
+		r = Realm.restore(FileAccess.open(word("load"), FileAccess.READ).get_var())
+	var v := r.home()
+	var last := -1
+	var great := ["highfort", "suntower", "birdship"]
+	while v.over == "" and v.year() < 24 and not (r.deeds.has_all(great) and v.clock() > 390.0 and v.clock() < 410.0):
+		follow(r, "dragonyard")
+		if v.year() != last:
+			last = v.year()
+			print("   year %d: %d families, age %d, %s, great works %s" % [last + 1, v.families, r.age, v.record.get("raid", ""), v.sites.filter(func(s: Dictionary) -> bool: return s.has("stage")).map(func(s: Dictionary) -> String: return "%s %d %s" % [s.type, s.stage, s.note])])
+		for s in v.sites:
+			if s.has("stage") and s.stage < 4:      # its great works want for nothing
+				var lacks: Dictionary = Data.buildings[s.type].stages[s.stage]
+				for good: String in lacks:
+					v.stock[good] = maxi(v.stock[good], int(lacks[good]))
+		if r.deeds.has("highfort"):
+			for type: String in great:
+				if not r.deeds.has(type):
+					put(v, type)
+	for t in r.towns:
+		Showcase.extend(t)
+		for good: String in ["wood", "planks", "clay"]:      # so that the player can begin with something at once
+			t.stock[good] = maxi(t.stock[good], t.room(good) / 3)
+	r.found.erase("dragon_swamp")      # the hunt is left to the player
+	r.known.erase("dragon_taming")
+	print("   year %d, %s, %d families, deeds %s, bound %d" % [v.year() + 1, v.over, v.families, r.deeds.keys(), r.abroad.bound()])
+	var saves := Game.saves
+	Game.saves = ""
+	check(v.over == "" and Game.save_game("", r, word("to").trim_suffix(".save")), "the realm is kept")
+	Game.saves = saves
 
 
 ## The night at the stone head and the hunt in the swamp: lost by whoever does nothing, won by whoever knows how.
@@ -672,9 +726,19 @@ func great_test() -> void:
 		hall.work = 0.99
 		run(v, 8.0)
 	check(hall.built == 1.0 and not hall.staffed and v.staffed() == v.families, "the hall gets finished and everybody goes home (%s)" % [hall])
+	check(not v.staff(hall, true) and not hall.waiting, "and nobody can be sent there any more")
 	v.stock.merge({"iron": 20, "wood": 90, "spear": 30, "tools": 0}, true)
 	run(v, 90.0)
 	check(v.stock.tools > 0, "the smith makes what is scarcest (%s)" % [v.sites.filter(func(s: Dictionary) -> bool: return s.type == "smithy")])
+	# of four great works the elders speak of the one that is begun, because the others have to wait for it
+	var r := prince()
+	for type: String in ["store", "sawpit", "carpenter"]:
+		put(r.home(), type)
+		r.home().sites[-1].built = 1.0
+	var first := Advice._princely_work(r.home())
+	check(put(r.home(), "birdship"), "room for a ship")
+	var then := Advice._princely_work(r.home())
+	check(first.key == "highfort" and then.key == "great_hands" and then.site == r.home().sites[-1].id, "the elders want the castle first, but hands for the ship once that is begun (%s, %s)" % [first, then])
 
 
 ## The decisions about the whole people, one after the other.
@@ -754,6 +818,15 @@ func realm_test() -> void:
 		r.tick(STEP)
 	check(r.field.battle.raiding(), "the Khazars are there")
 	var bytes := var_to_bytes(r.save())
+	var payer := Realm.restore(bytes_to_var(bytes))
+	payer.field = null
+	payer.masters.fill("bows")      # everybody is busy
+	payer.deeds.greathall = true
+	payer.found.shore = true
+	for i in 20:
+		payer.home().land.ramparts[Vector2i(i, 0)] = true
+	give(payer.home(), {"honey": 30})
+	check(not payer.can_elect() and Advice._beyond(payer.home()).key == "peace", "whoever only ever pays the Khazars hears how to find peace with them")
 	var copy := Realm.restore(bytes_to_var(bytes))
 	check(copy.save() == r.save(), "a loaded realm equals the saved one (%d kB)" % [bytes.size() / 1024])
 	r.field.battle.let_captain_lead()
@@ -1082,27 +1155,17 @@ func years_test() -> void:
 				r.known.erase(id)
 	var v := r.home()
 	var last := -1
-	var led := -1
 	var heard := {}
 	var until := arg("years", 6) * 1200.0
 	while v.over == "" and v.time < until:
-		r.tick(STEP)
-		if int(v.time / STEP) % 20 != 0:
-			continue
-		if not r.demand.is_empty():
-			r.answer("pay" if r.demand.has("voyage") or r.town(r.demand.town).can_pay(r.demand.takes) else "refuse")
-		var a := Advice.of(v)
-		heard[a.key] = heard.get(a.key, 0) + 1
-		obey(v, a)
-		if v.battle.raiding() and led != v.year() and v.clock() > v.raid_at + 8.0:
-			led = v.year()
-			v.battle.let_captain_lead()
+		var key := follow(r)
+		heard[key] = heard.get(key, 0) + 1
 		if arg("great", 0) and int(v.time / STEP) % 1200 == 0:
 			for s in v.sites:
 				if s.has("stage"):
 					print("      %.0f great work %.2f %s, %s" % [v.time / 60.0, s.built, s.note, Data.buildings[s.type].stages[mini(s.stage, 3)].keys().map(func(g: String) -> String: return "%s %d" % [g, v.stock[g]])])
 		if arg("trace", 0) == v.year() + 1 and int(v.time / STEP) % 600 == 0:
-			print("      %.0f wood %d of %d, needs %d, %d families, free %d, advice %s, cutters %s" % [v.clock() / 60.0, v.stock.wood, v.room("wood"), v.firewood(), v.families, v.free_families(), a.key,
+			print("      %.0f wood %d of %d, needs %d, %d families, free %d, advice %s, cutters %s" % [v.clock() / 60.0, v.stock.wood, v.room("wood"), v.firewood(), v.families, v.free_families(), key,
 				v.sites.filter(func(s: Dictionary) -> bool: return s.type == "woodcutter").map(func(s: Dictionary) -> String: return "%s%d%s" % ["+" if s.staffed else "-", v.land.trees_near(Land.cell(Village.middle(s)), 26).size(), s.note])])
 		if v.year() != last:
 			last = v.year()
@@ -1127,6 +1190,11 @@ func save_test() -> void:
 	check(w.battle.raiding(), "the battle is still on after loading")
 	play_year(w, 3)
 	check(w.over != "" or w.done.has("raid_result"), "and the year goes on to its end: %s, raid %s" % [w.over, w.done.get("raid_result", "-")])
+	var r := Game.load_game(Menu.GROWN)
+	check(r != null and r.age == 3 and r.deeds.has_all(["highfort", "suntower", "birdship"]) and not r.known.has("dragon_taming"), "the grown realm opens")
+	for i in 600:
+		r.tick(STEP)
+	check(r.home().over == "" and r.towns.size() > 1, "and goes on: %d families, %d towns, %d at court" % [r.home().families, r.towns.size(), r.court.offices.size()])
 
 
 func cozy_test() -> void:
