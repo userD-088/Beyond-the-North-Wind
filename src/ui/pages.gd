@@ -10,7 +10,7 @@ const FACTIONS := {"farm": "rye", "craft": "tools", "war": "sword", "trade": "si
 const OFFICES := {"warleader": "banner", "treasurer": "treasury", "judge": "thing", "envoy": "map", "highpriest": "candle"}
 const STEWARD := {"food": "bread", "goods": "linen", "trade": "silver", "fort": "shield"}
 const TROUGH := Color(0.24, 0.15, 0.08, 0.34)
-const ALONE := ["age", "year", "field", "finish", "fate"]     # pages without the row of tabs
+const ALONE := ["age", "year", "field", "finish", "fate", "sleds"]     # pages without the row of tabs
 const SIGNS := {"perun": "axe", "weles": "horn", "mokosch": "wool", "daschbog": "loyalty", "stribog": "banner", "swarog": "tools"}
 
 var play: Play
@@ -25,6 +25,7 @@ var _treat := false
 var _picking := false      # somebody is being chosen to look after a town
 var _cargo := {}           # what the ships shall carry
 var _guards := 8
+var _sleds_out := 4
 
 
 ## A tribe, or what became of a town that has left us.
@@ -258,7 +259,7 @@ func _goals() -> Control:
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
 	right.add_child(Look.label(tr("goals.people"), 21, Look.RUST, true))
-	for line: Array in [["family", "goals.families", {"n": realm.families(), "towns": realm.towns.size()}], ["idea", "goals.known", {"n": realm.known.size(), "all": Data.inventions.size()}],
+	for line: Array in [["family", "goals.families", {"n": realm.families(), "towns": realm.towns.size()}], ["idea", "goals.known", {"n": realm.known.size(), "all": Data.inventions.keys().filter(func(id: String) -> bool: return Data.inventions[id].age <= Realm.LAST_AGE or realm.known.has(id)).size()}],
 			["banner", "goals.fame", {"n": int(realm.fame)}], ["loyalty", "goals.loyalty", {"n": int(realm.home().loyalty)}]]:
 		right.add_child(Look.row([Look.icon(line[0], 40), Look.label(Game.say(line[1], line[2]), 20)], 10))
 	right.add_child(HSeparator.new())
@@ -336,7 +337,7 @@ func _learn() -> Control:
 		flow.add_theme_constant_override("v_separation", 5)
 		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		for id: String in Data.inventions:
-			if Data.inventions[id].branch == branch and int(Data.inventions[id].age) <= realm.age:
+			if Data.inventions[id].branch == branch and (int(Data.inventions[id].age) <= realm.age or realm.known.has(id)):
 				flow.add_child(_invention(id))
 		if flow.get_child_count() > 0:
 			rows.add_child(Look.row([name, flow], 8))
@@ -1040,6 +1041,39 @@ func _field() -> Control:
 	if not loot.is_empty():
 		more.append(Look.note(Game.say("field.loot", {"what": Hud.goods_text(loot)}), 760, 20, Look.RUST))
 	return _tale(Game.say(title, facts), Game.say(title + ".d", facts), more, "field.home", realm.leave_field)
+
+
+## How many sleds go north, and what that takes.
+func _sleds() -> Control:
+	var o := realm.omens
+	var most := o.most_sleds()
+	_sleds_out = clampi(_sleds_out, mini(1, most), most)
+	var back := Look.button(tr("menu.back"), play.close_menu)
+	var box := [Look.title(tr("omen.rise"), 36), Look.note(tr("trek.plan.d"), 760, 21)]
+	if most == 0:
+		return Look.column(box + [Look.note(Game.say("trek.plan.none", Data.rules.trek.takes), 760, 20, Look.BLOOD), Look.row([back])], 16)
+	var row := Look.row([Look.icon("sled", 44), Look.label(tr("trek.plan.sleds"), 24)], 14)
+	for by: Array in [["–", -1], ["+", 1]]:
+		if by[1] > 0:
+			var n := Look.label(str(_sleds_out), 34, Look.RUST, true)
+			n.custom_minimum_size.x = 48
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			row.add_child(n)
+		var b := Look.button(by[0], func() -> void:
+			_sleds_out += by[1]
+			_again())
+		b.disabled = _sleds_out + by[1] < 1 or _sleds_out + by[1] > most
+		b.custom_minimum_size.x = 46
+		row.add_child(b)
+	var load := Look.row([Look.label(tr("trek.plan.takes"), 20, Look.FADED)], 18)
+	var gear := Omens.gear(_sleds_out)
+	for what: Array in [["elk", "good.elk", gear.elk], ["wood", "good.wood", gear.wood], ["bread", "group.food", gear.food], ["family", "trek.plan.families", _sleds_out]]:
+		load.add_child(Look.row([Look.icon(what[0], 30), Look.label("%d %s" % [what[2], tr(what[1])], 20)], 7))
+	var go := Look.button(tr("trek.plan.go"), func() -> void:
+		Sound.ui("horn")
+		o.set_out(_sleds_out))
+	go.add_theme_font_size_override("font_size", 24)
+	return Look.column(box + [row, load, Look.row([go, back], 12)], 18)
 
 
 func _finish() -> Control:

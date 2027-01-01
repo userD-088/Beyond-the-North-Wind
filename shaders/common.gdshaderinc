@@ -91,6 +91,21 @@ const vec4 WAGON[7] = {
 	vec4(-0.1143, 0.6867, -0.7179, 0.85),
 	vec4(-0.2408, 0.6244, -0.7430, 0.95) };
 
+// Another animal has seven stars as well. Where they are on its picture: antlers, forehead, shoulder, back and two hooves; x to the right, y up.
+const vec2 ELK[7] = { vec2(0.67, 0.92), vec2(0.93, 0.90), vec2(0.82, 0.69), vec2(0.60, 0.66), vec2(0.22, 0.58), vec2(0.645, 0.13), vec2(0.27, 0.12) };
+
+// p: a place on the picture, wide: how many radians the picture covers, awake: one bit for each star that burns, pixel: the angle of one pixel.
+vec3 elk_stars(vec2 p, vec2 wide, int awake, float pixel) {
+	float s = 0.0;
+	for (int i = 0; i < 7; i++) {
+		if (((awake >> i) & 1) == 1) {
+			float away = length((p - ELK[i]) * wide);
+			s += 5.0 * smoothstep(max(0.0042, pixel * 2.2), 0.0, away) + 0.34 * exp(-away * 85.0);
+		}
+	}
+	return vec3(0.80, 0.90, 1.0) * s * (0.86 + 0.14 * sin(world_time * 1.7));
+}
+
 float star_layer(vec2 uv, float cells, float share, float size) {
 	vec2 g = uv * cells;
 	vec2 c = floor(g);

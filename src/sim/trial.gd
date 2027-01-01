@@ -39,6 +39,13 @@ var prey := -1
 var _village: WeakRef
 
 
+static func make(of: Village, what: String) -> Trial:
+	match what:
+		"song": return Song.new(of, what)
+		"trek": return Trek.new(of, what)
+	return Trial.new(of, what)
+
+
 func _init(of: Village, what: String) -> void:
 	_village = weakref(of)
 	kind = what
@@ -349,15 +356,28 @@ func let_captain_lead() -> void:
 
 # --- saving ------------------------------------------------------------------
 
+func _kept() -> Array:
+	return SAVED
+
+
 func save() -> Dictionary:
 	var d := {"kind": kind}
-	for key: String in SAVED:
+	for key: String in _kept():
 		d[key] = get(key)
 	return d
 
 
 static func restore(of: Village, d: Dictionary) -> Trial:
-	var t := Trial.new(of, d.kind)
-	for key: String in SAVED:
-		t.set(key, d[key])
+	var t := make(of, d.kind)
+	for key: String in t._kept():
+		if t.get(key) is Array:
+			(t.get(key) as Array).assign(d[key])
+		else:
+			t.set(key, d[key])
+	t.settle()
 	return t
+
+
+## Makes the land ready for it, whenever it is shown.
+func settle() -> void:
+	pass

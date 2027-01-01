@@ -16,15 +16,18 @@ var _strides: Array[float] = []
 var _nets: Array[MeshInstance3D] = []        # one for each warband
 var _ropes: Array[MeshInstance3D] = []
 var _gone := 0.0                             # how deep it has gone back into the bog
+var _flares := PackedFloat32Array()          # how much each fire still leaps up from the last note
 
 
 func _init(of: World) -> void:
 	world = of
 	trial = of.village.trial
-	if trial.kind == "watch":
-		_raise_stone()
-	else:
-		_let_loose()
+	match trial.kind:
+		"watch", "song": _raise_stone()
+		"hunt": _let_loose()
+	if trial is Song:
+		_flares.resize(_fires.size())
+		trial.sounded.connect(func(note: int, _ours: bool) -> void: _flares[note] = 1.0)
 
 
 # --- the stone head ----------------------------------------------------------
@@ -179,7 +182,7 @@ func _strew() -> void:
 			if rng.randf() < 0.75:
 				var size := rng.randf_range(0.18, 0.55)
 				stones[rng.randi() % 3].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(size, size * 0.8, size)), land.ground(p)))
-			if rng.randf() < 0.30:
+			if rng.randf() < 0.30 and trial.kind != "song":
 				p += way.orthogonal() * s * rng.randf_range(0.5, 1.8)
 				herbs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.25)), land.ground(p)))
 	for i in 34:       # round the pool
@@ -191,7 +194,7 @@ func _strew() -> void:
 	for i in 46:       # at the foot of the rock
 		var a := rng.randf_range(0.0, TAU)
 		var p := _out_of(Vector2(cos(a) * rng.randf_range(6.4, 8.6), sin(a) * rng.randf_range(5.6, 7.6) - 0.6))
-		if sin(a) < 0.55:
+		if sin(a) < 0.55 and trial.kind != "song":       # nothing flowers in the longest night
 			herbs.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * rng.randf_range(0.8, 1.35)), land.ground(p)))
 	for i in 3:
 		_many(Models.building("boulder", i), stones[i], world.wood)
@@ -270,10 +273,10 @@ func _throw(b: int, holds: bool) -> void:
 # --- every frame -------------------------------------------------------------
 
 func show_frame(live: float) -> void:
-	if stone:
-		_show_watch(live)
-	else:
-		_show_hunt(live)
+	match trial.kind:
+		"watch": _show_watch(live)
+		"song": _show_song(live)
+		"hunt": _show_hunt(live)
 
 
 func _show_watch(live: float) -> void:
@@ -296,6 +299,25 @@ func _show_watch(live: float) -> void:
 		world.crowd.add("man", at, face, _strides[i], Crowd.Act.RUN if k.speed != 0.0 else (Crowd.Act.WORK if k.goes >= 0 else Crowd.Act.STAND), Crowd.Hand.TORCH, 3 + i * 7)
 		var side := face.orthogonal()
 		_brands[i].position = at + Vector3(-side.x * 0.30 + face.x * 0.34, 1.62, -side.y * 0.30 + face.y * 0.34)
+
+
+## With every note one of the fires leaps up, and the face in the rock is lit from that side.
+func _show_song(live: float) -> void:
+	var now := Time.get_ticks_msec() * 0.001
+	var loud := 0.0
+	for i in _fires.size():
+		_flares[i] = move_toward(_flares[i], 1.0 if trial.state == "won" else 0.0, live * 1.1)
+		loud = maxf(loud, _flares[i])
+		var burns := (0.24 + 0.14 * trial.fires[i] + 0.90 * _flares[i]) * (0.94 + 0.06 * sin(now * 9.0 + i * 2.0))
+		World.tell(_fires[i], "hearth", snappedf(minf(burns, 1.0), 0.02))
+		world._tend(_fires[i], burns, 1.0, 1.0)
+	var all := stone.get_meta("glow") as OmniLight3D
+	all.light_energy = all.get_meta("energy") * (0.25 + 0.20 * trial.verse + 0.45 * loud)
+	var land := world.village.land
+	var out := (world.village.foot_of_hill() - land.hill).normalized()
+	for i in 3:       # those who have come along; the first one plays
+		var p: Vector2 = land.hill + out * (float(trial.rules.metres) - 2.2 + i * 0.6) + out.orthogonal() * [0.0, -2.4, 2.1][i]
+		world.crowd.add(["man", "woman", "man"][i], land.ground(p), -out, 0.0, Crowd.Act.CHEER if trial.state == "won" and i else Crowd.Act.STAND, Crowd.Hand.NOTHING, [4, 9, 2][i])
 
 
 func _show_hunt(live: float) -> void:

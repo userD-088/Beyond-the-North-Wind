@@ -489,9 +489,52 @@ func game() -> void:
 				r.tick(0.1)
 	elif opts.has("raid"):      # so many seconds into the attack
 		tests.play_year(v, 3, v.raid_at + float(opts.raid))
+	elif opts.has("trek"):      # far from home:  trek=march way=0.4 sleds=5 at=camp|wolves|ice|stranger|gate|sunrise storm=1 clock=seconds
+		r = tests.trek(int(opts.get("sleds", "5")), 1)
+		var t: Trek = r.field.trial
+		t.march = int(opts.trek)
+		t.night = t.march + 2
+		for i: int in Trek.MEETS:
+			if i < t.march or i == t.march and opts.has("met"):
+				t.gave[Trek.MEETS[i]] = opts.get("met", "1") == "1"
+		if t.stage() > 0:
+			r.omens._next_land(t.stage(), t.save())
+			t = r.field.trial
+		t.way = float(opts.get("way", "0"))
+		t.storm = opts.has("storm")
+		t.phase = opts.get("at", "march" if t.way > 0.0 else "camp")
+		if t.phase == "sunrise":
+			t.phase = "gate"
+			t.decide(true)
+			t.clock = float(opts.get("clock", "20"))
+		t._set_sun()
+		opts.erase("clock")
+		v = r.place()
+	elif opts.has("song"):
+		r = tests.prince(8)
+		r.omens._show("stone", r.home())
+		r.omens.answer("give")
+		v = r.place()
 	tests.free()
 	if opts.has("clock") and not opts.has("visit"):      # shows a saved town at another minute of its year
 		v.time = v.year() * 1200.0 + float(opts.clock) * 60.0
+	if opts.has("stars"):
+		for id: String in Omens.SIGNS.slice(0, int(opts.stars)):
+			r.omens.wake(id)
+	if opts.has("omen"):
+		r.omens._show(opts.omen, v)
+		r.omens.now.until -= float(opts.get("since", "0"))       # seconds it has been there
+	if opts.has("trader"):     # somebody came to trade so many seconds ago:  trader=finns since=40
+		v.visit = {"by": opts.trader, "minute": (v.clock() - float(opts.get("since", "40"))) / 60.0, "sells": r._wares(v, opts.trader)}
+		v.done.merge({"trader": true, "trader_here": true, "docked": true}, true)
+	if opts.has("put"):        # one building more, turned so many quarters:  put=sungate,12,30,1
+		var w: PackedStringArray = opts.put.split(",")
+		var at := Land.cell(Vector2(float(w[1]), float(w[2])))
+		r.known[Data.buildings[w[0]].get("needs", "clearing")] = true
+		v.stock.merge(Data.buildings[w[0]].cost, true)
+		print("put ", w[0], " ", v.why_not(w[0], at, int(w[3])))
+		if v.build(w[0], at, int(w[3])):
+			v.sites[-1].built = 1.0
 	if opts.has("fate"):       # a fort of others has fallen
 		r.abroad.fate = opts.fate
 	if opts.has("request"):    # somebody stands in the hall
@@ -513,6 +556,10 @@ func game() -> void:
 	add_child(p)
 	if opts.has("bare"):       # without the surface
 		p.hud.hide()
+	if opts.get("at", "") == "sunrise":
+		p.see_it_rise()
+	elif opts.has("omen"):
+		p.look_at_it()
 	for key: String in ["far", "turn", "tilt"]:
 		if opts.has(key):
 			p.eye.set(key, float(opts[key]))

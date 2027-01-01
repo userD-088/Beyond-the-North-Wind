@@ -8,6 +8,7 @@
 	"bath":         {"cost": {"wood": 25}, "size": [3, 3], "seconds": 16, "tab": "home", "work": true, "estate": "craft", "joy": 5, "burns": 1.0, "needs": "baths"},
 	"thing":        {"cost": {"wood": 15}, "size": [5, 5], "seconds": 12, "tab": "home", "joy": 2},
 	"idol":         {"cost": {"wood": 10}, "size": [3, 3], "seconds": 10, "tab": "home", "joy": 1},
+	"sungate":      {"cost": {"planks": 40, "clay": 20, "silver": 8}, "size": [4, 3], "seconds": 40, "tab": "home", "joy": 3, "needs": "ice_building"},
 	"feasthall":    {"cost": {"wood": 60, "planks": 20}, "size": [5, 6], "seconds": 34, "tab": "home", "work": true, "estate": "craft", "after": "brewery", "recipes": [{"makes": {"feast": 2}, "per_minute": 3, "takes": {"meat": 1, "bread": 2, "mead": 1}}, {"makes": {"feast": 4}, "per_minute": 3, "takes": {"meat": 1, "whitebread": 2, "wine": 1}, "after": "fine_baking"}]},
 	"temple":       {"cost": {"planks": 80, "shingle": 40, "tools": 10, "silver": 5}, "size": [5, 6], "seconds": 50, "tab": "home", "joy": 6, "needs": "carved_gods"},
 	"pier":         {"cost": {"wood": 15}, "size": [2, 5], "seconds": 12, "work": true, "estate": "farm", "recipes": [{"makes": {"fish": 1}, "per_minute": 3}], "tab": "food", "shore": true, "seasons": [1, 1, 1, 0.3333], "needs": "nets"},

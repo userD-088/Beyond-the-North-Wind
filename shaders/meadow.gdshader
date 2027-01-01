@@ -27,6 +27,7 @@ void vertex() {
 	vec2 at = (p - map.xy) * map.zw;
 	vec4 r = INSTANCE_CUSTOM;
 	float size = 0.0;
+	float sunk = 0.0;
 	kind = 0;
 	dim = clouded(p);
 	vec4 l = vec4(0.0);
@@ -85,9 +86,15 @@ void vertex() {
 		size *= 1.0 - smoothstep(0.10, 0.38, trod + (r.y - 0.5) * 0.12);
 		size *= 1.0 - step(0.25, max(m.b, m.a));
 		bool stiff = kind == DRY || kind == REED || kind == REED + 1 || kind == HEATHER;      // these stand through the winter
-		size *= stiff ? mix(1.0, 0.72, cold) : 1.0 - cold;
-		if (stiff && kind == DRY) {
-			size *= (1.0 - cold * 0.45) * (1.0 - cold * step(0.22, r.w));         // only a few stalks reach through the snow
+		size *= stiff ? mix(1.0, 0.85, cold) : 1.0 - cold;
+		if (kind == DRY || kind == HEATHER) {
+			float blown = smoothstep(0.55, 0.85, textureLod(noise_tex, p * 0.05 + 0.6, 0.0).r);       // stalks only reach through where the wind has taken the snow
+			size *= 1.0 - cold * step((0.60 - 0.38 * looks.x) * blown, r.w);
+			sunk = cold * (0.48 + 0.24 * r.z);
+			kind = cold > 0.5 ? DRY : kind;
+		} else if (stiff) {       // reeds
+			size *= 1.0 - cold * step(0.65, r.w);
+			sunk = cold * (0.22 + 0.24 * r.z);
 		}
 		size *= mix(1.0, 0.55, step(leaf_amount, 0.35) * step(autumn_amount, 0.1) * (stiff ? 0.0 : 1.0));   // spring is still short
 		size *= 1.0 - smoothstep(fade.x, fade.y, distance(vec3(p.x, l.x, p.y), MAIN_CAM_INV_VIEW_MATRIX[3].xyz) + (r.z - 0.5) * 8.0);
@@ -109,7 +116,7 @@ void vertex() {
 		float gust = textureLod(noise_tex, p * 0.012 + world_time * vec2(0.021, 0.013), 0.0).r;
 		float bend = off.y * (0.10 + 0.30 * gust * gust) * (1.0 - tall);
 		off.xz += bend * vec2(0.8 + 0.5 * sin(world_time * 2.3 + p.x * 0.7 + r.x * 3.0), 0.45 + 0.4 * sin(world_time * 1.9 + p.y * 0.8 + r.y * 3.0));
-		VERTEX = vec3(p.x, l.x - 0.03, p.y) + off;
+		VERTEX = vec3(p.x, l.x - 0.03 - sunk * s.y, p.y) + off;
 	}
 	NORMAL = normalize(vec3(off.x * 0.25, 1.0, off.z * 0.25));
 	luck = r.zw;
@@ -132,7 +139,10 @@ void fragment() {
 	float own = reed || (kind >= FERN && kind < FIREWEED) || kind >= HEATHER ? 0.35 : 0.72;
 	vec3 grass = soil * clamp(light / 0.085, 0.35, 2.6) * (0.85 + 0.4 * luck.x);
 	c = mix(c * 1.35, grass * 1.12, own * (1.0 - clamp(petal, 0.0, 1.0)));
-	float fall = kind >= FERN && kind < FIREWEED ? autumn_amount : (reed ? smoothstep(0.7, 0.0, leaf_amount) + autumn_amount * 0.8 : 0.0);
+	if (kind == HEATHER) {       // the flowers are long gone
+		c = mix(c, linear(vec3(0.36, 0.27, 0.20)) * (0.5 + 0.5 * luck.x), smoothstep(0.3, 0.9, snow_amount));
+	}
+	float fall = kind == DRY ? smoothstep(0.3, 0.9, snow_amount) : kind >= FERN && kind < FIREWEED ? autumn_amount : (reed ? smoothstep(0.7, 0.0, leaf_amount) + autumn_amount * 0.8 : 0.0);
 	c = mix(c, linear(vec3(0.70, 0.52, 0.26)) * light * 4.2, clamp(fall, 0.0, 1.0) * 0.85);
 	c = mix(soil * 0.8, c, smoothstep(1.0, 0.72, tall));
 	c = mix(c, SNOW, smoothstep(0.3, 0.9, snow_amount) * (0.10 + 0.55 * smoothstep(0.55, 0.0, tall)));

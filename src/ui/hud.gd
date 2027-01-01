@@ -37,6 +37,7 @@ var _site := PanelContainer.new()
 var _work := PanelContainer.new()
 var _war := PanelContainer.new()
 var _hint := PanelContainer.new()
+var _question: Question
 var _hint_text := Look.label("", 18)
 var _card := VBoxContainer.new()
 var _card_run: Tween
@@ -129,6 +130,7 @@ func _init(of: Play) -> void:
 	play = of
 	village = of.village
 	realm = of.realm
+	_question = Question.new(of)
 	layer = 5
 
 
@@ -143,7 +145,10 @@ func _ready() -> void:
 	_make_left()
 	_make_news()
 	_make_bar()
-	if village.trial:
+	if village.trial is Trek:
+		_line.get_child(-2).hide()
+		_line.get_child(-3).hide()
+	elif village.trial:
 		_make_trial()
 	elif village.quest != "":
 		_make_visit()
@@ -154,6 +159,7 @@ func _ready() -> void:
 		panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
 		panel.grow_horizontal = Control.GROW_DIRECTION_BEGIN if p[2] < 0 else Control.GROW_DIRECTION_END
 		panel.hide()
+	_root.add_child(_question)
 	_make_hint_and_card()
 	_root.resized.connect(_fit)
 	_fit()
@@ -501,6 +507,8 @@ func _make_trial() -> void:
 	var stands := func() -> String:
 		if trial.state != "":
 			return tr("trial.%s.%s.d" % [trial.kind, trial.state]) if trial.state == "won" else tr("news.missed." + village.quest)
+		if trial is Song:
+			return Game.say("trial.song.stands", {"n": trial.verse + 1, "of": trial.rules.rounds.size()}) + ". " + (Game.say("trial.song.ours", {"n": trial.played, "of": trial.tune.size()}) if trial.listening() else tr("trial.song.listen"))
 		if trial.kind == "watch":
 			return Game.say("trial.watch.stands", {"n": trial.burning(), "of": trial.fires.size(), "least": trial.rules.least})
 		return Game.say("trial.hunt.stands", {"n": trial.nets.size(), "of": trial.ready.size()})
@@ -524,7 +532,7 @@ func _make_trial() -> void:
 		buttons.push_front(_keep("top", captain, func(b: Button) -> void:
 			b.set_pressed_no_signal(trial.led)
 			b.visible = trial.state == ""))
-	_place_panel([time, _keep("top", Look.note("", 620, 21), func(l: Label) -> void: l.text = stands.call()),
+	_place_panel(([] if trial is Song else [time]) + [_keep("top", Look.note("", 620, 21), func(l: Label) -> void: l.text = stands.call()),
 		_keep("top", Look.note(tr("trial.%s.how" % trial.kind), 620, 17), func(l: Label) -> void: l.visible = trial.state == "")], buttons)
 
 
@@ -710,7 +718,8 @@ func _show_all() -> void:
 		if panel != "work" or _work.visible:
 			for entry: Array in _live[panel]:
 				entry[1].call(entry[0])
-	_bar.visible = not village.battle.raiding() and not village.camp
+	_question.show_now()
+	_bar.visible = not village.battle.raiding() and not village.camp and not _question.visible
 	_fit()
 
 

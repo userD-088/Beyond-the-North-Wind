@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
 		if only.is_empty() and test != grow or not only.is_empty() and only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -81,7 +81,7 @@ func texts_test() -> void:
 				code += FileAccess.get_file_as_string("res://%s/%s" % [folder, file])
 	var word := RegEx.create_from_string("\"([a-z_]+(?:\\.[a-z_0-9]+)+)\"")
 	var wanted := {"title": 1, "subtitle": 1, "chapter": 1, "advice": 1, "mode": 1, "yes": 1, "no": 1, "cost": 1, "decimal": 1, "line_hint": 1, "chop_hint": 1, "clear_hint": 1, "pull_hint": 1, "add_hint": 1, "turn_hint": 1, "trees_near": 1}
-	for m in word.search_all(RegEx.create_from_string("power\\(\"[^\"]*\"").sub(code, "", true)):
+	for m in word.search_all(RegEx.create_from_string("(power|said\\.emit)\\(\"[^\"]*\"").sub(code, "", true)):
 		if de.keys().any(func(k: String) -> bool: return k.begins_with(m.get_string(1).get_slice(".", 0) + ".")):
 			wanted[m.get_string(1)] = 1
 	var want := func(key: String, ends: Array) -> void:
@@ -163,6 +163,20 @@ func texts_test() -> void:
 		want.call("field." + field, ["", ".d"])
 	for way: String in ["ice", "land", "ship"]:
 		want.call("news", [".scouts." + way, ".alarm." + way])
+	for id: String in Omens.SIGNS:
+		want.call("omen." + id, ["", ".d", ".give", ".keep"])
+		want.call("omen.line." + id, [""])
+	want.call("omen.line.riddle", [""])
+	want.call("omen.rise", ["", ".d", ".give", ".keep"])
+	want.call("omen.caravan", ["", ".d", ".honey", ".wood", ".keep"])
+	want.call("trial.song", [".begin", ".how"])
+	for i in int(Data.rules.trek.marches):
+		want.call("trek.camp.%d" % i, [""])
+	for what: String in Trek.MEETS.values():
+		want.call("trek." + what, ["", ".give", ".keep"])
+		want.call("trek.news." + what, [".give", ".keep"])
+	for end: String in ["hungry", "late", "lost", "kept", "shut", "home"]:
+		want.call("trek." + end, [""])
 	for age in range(1, Realm.LAST_AGE + 1):
 		var r := Realm.begin(1)
 		r.age = age
@@ -175,9 +189,9 @@ func texts_test() -> void:
 		want.call("stage.%d" % i, [""])
 		want.call("year.feast.%d" % i, [""])
 		want.call("news", [".feast.%d" % i, ".dance.%d" % i])
-	for m in RegEx.create_from_string("said\\.emit\\(\"(\\w*[a-z])\"").search_all(code):
+	for m in RegEx.create_from_string("said\\.emit\\(\"([\\w.]*[a-z])\"").search_all(code):
 		wanted["news." + m.get_string(1)] = 1
-	var missing := wanted.keys().filter(func(k: String) -> bool: return not de.has(k))
+	var missing := wanted.keys().filter(func(k: String) -> bool: return not de.has(k) and not de.has("news." + k))
 	check(missing.is_empty(), "every text the code names exists %s" % [missing])
 	# these are put together while playing; advice_test hears the ones about the village
 	var spare := de.keys().filter(func(k: String) -> bool: return not wanted.has(k) and k.get_slice(".", 0) not in ["quality", "set", "key", "do", "note", "tool", "side", "news", "advice", "chron", "bench"])
@@ -546,6 +560,7 @@ func chains_test() -> void:
 		bought[good] = 1
 	for tribe: String in Data.tribes:
 		bought.merge(Data.tribes[tribe].pays)
+	bought.merge(Data.rules.signs.caravan.brings)
 	check(used.keys().all(func(g: String) -> bool: return made.has(g) or bought.has(g)), "nothing is asked for that nobody makes or sells %s" % [used.keys().filter(func(g: String) -> bool: return not made.has(g) and not bought.has(g))])
 	check(Data.goods.keys().all(func(g: String) -> bool: return made.has(g) or bought.has(g)), "every good comes from somewhere %s" % [Data.goods.keys().filter(func(g: String) -> bool: return not made.has(g) and not bought.has(g))])
 	var silent := []
@@ -845,7 +860,8 @@ func prince(from_seed := 5) -> Realm:
 	var r := Realm.begin(from_seed)
 	r.age = 3
 	for id: String in Data.inventions:
-		r.known[id] = true
+		if Data.inventions[id].age <= r.age:
+			r.known[id] = true
 	var v := r.home()
 	v.time = 3.0 * 1200.0
 	v.visit = {}
@@ -1140,6 +1156,189 @@ func visit_test() -> void:
 		check(r.found.has("shore"), "and the signs are found")
 		r.leave_field()
 		check(r.place() == r.home() and r.reached() == "" and r.known.has("old_signs") == false and r.why_not_learn("old_signs") != "learn.place.shore", "at home the masters can learn to read them")
+
+
+## Whatever comes by wants to be let go: then it never has to come again. Whoever takes what it is worth sees it once more in another year.
+func omens_test() -> void:
+	var r := prince()
+	var v := r.home()
+	var o := r.omens
+	for id: String in Omens.SIGNS:
+		for how: String in ["keep", "give"]:
+			stock_up(r)
+			o._show(id, v)
+			var at: Vector2 = o.now.at
+			var before := v.stock.duplicate()
+			var people := v.families
+			r = Realm.restore(bytes_to_var(var_to_bytes(r.save())))
+			v = r.home()
+			o = r.omens
+			check(o.now.id == id and o.now.at == at and Land.inside(Land.cell(at), 4), "%s waits for an answer, in a saved game too" % id)
+			var choice: Array = o.choices()[0 if how == "give" else 1]
+			check(o.answer(how) and o.now.is_empty(), "%s: %s, for %s" % [id, how, choice[1] if how == "give" else choice[2]])
+			if id == "stone" and how == "give":
+				var song: Song = r.field.trial
+				check(not o.awake.has(id) and r.place() == r.field, "the stone wants to be heard first")
+				var wrong := 0
+				for i in 4000:
+					r.tick(STEP)
+					if song.listening():
+						if wrong == 1:
+							r.field = Village.restore(bytes_to_var(var_to_bytes(r.field.save())), r)
+							song = r.field.trial
+						wrong += int(not song.play((song.tune[song.played] + int(wrong < 2)) % song.fires.size()))
+					if song.state != "":
+						break
+				check(song.state == "won" and wrong == 2, "two wrong notes, and still it sings to the end (%d s)" % song.clock)
+				r.leave_field()
+				check(r.field == null and r.reached() == "" and v.done.has("feast3"), "then everybody goes home, and nobody has danced")
+			check(o.awake.has(id) == (how == "give"), "%s is %s" % [id, "done" if how == "give" else "still to come"])
+			for good: String in choice[2]:
+				check(v.stock[good] >= mini(before[good] + int(choice[2][good]), v.room(good)), "%s brings %s" % [id, good])
+			if how == "give" and id in ["embers", "singer"]:
+				check(v.stock.wood + v.food() + v.stock.planks < before.wood + before.planks + Village.edible().reduce(func(sum: int, g: String) -> int: return sum + before[g], 0), "%s costs something" % id)
+			if how == "give" and id == "birds":
+				check(v.families == people - 1 and o.scouts_gone(), "one family of scouts is gone")
+				v.time = (v.year() + 1) * 1200.0 + 60.0
+				for i in 20:
+					r.tick(STEP)
+				check(v.families == people and not o.scouts_gone(), "and back in spring")
+	check(o.stars() == 127 and o.waiting().is_empty(), "seven stars")
+
+	# merchants with sleds need no landing
+	r = prince(8)
+	v = r.home()
+	v.sites = v.sites.filter(func(s: Dictionary) -> bool: return s.type not in ["landing", "harbour"])
+	v.time = v.year() * 1200.0 + 16.1 * 60.0
+	v.land.freeze(true)
+	v.done.erase("docked")
+	for key: String in ["trader", "trader_here", "trader_left"]:
+		v.done.erase(key)
+	var load := {"ermine": 2}
+	v.visit = {"by": "finns", "minute": 16.2, "sells": load}
+	v.visits = []
+	v.buys = {"ermine": 9}
+	v.sells = {"honey": 0}
+	v.stock.merge({"honey": 60, "ermine": 0}, true)
+	for i in 900:
+		r.tick(STEP)
+	check(load.ermine == 0 and v.stock.ermine >= 2 and v.stock.honey < 60 and v.dock().is_empty(), "in winter the finns come over the ice and trade without a landing")
+
+	# years that nobody answers: everything comes again, at its own time, and nothing else in the realm is any different for it
+	var seen := {}
+	var lines := 0
+	r = prince(8)
+	var twin := prince(8)
+	twin.omens.planned = 99999
+	for who: Realm in [r, twin]:
+		who.home().cozy = true
+	var heard := func(key: String, _args: Dictionary, _at: Vector2) -> void: lines_heard.append(key)
+	lines_heard.clear()
+	r.said.connect(heard)
+	r.omens.came.connect(func() -> void:
+		seen[r.omens.now.id] = int(seen.get(r.omens.now.id, 0)) + 1
+		var minute := r.home().clock() / 60.0
+		var times: Array = Data.rules.signs.minutes[r.omens.now.id]
+		check(minute >= times[0] and minute < times[1] + Data.rules.signs.grace + 0.1, "year %d, minute %.1f: %s" % [r.year(), minute, r.omens.now.id]))
+	for y in 4:
+		for i in 12000:
+			for who: Realm in [r, twin]:
+				who.home().visit = {}
+				who.home().raid = {}
+				who.demand = {}
+				who.tick(STEP)
+		stock_up(r)
+		stock_up(twin)
+	lines = lines_heard.filter(func(k: String) -> bool: return k.begins_with("omen.")).size()
+	check(seen.size() >= 5 and lines >= 3, "in four years %s come by, and the fire tells %d lines" % [seen, lines])
+	check(r.rng.state == twin.rng.state and r.home().families == twin.home().families, "the same luck with and without them")
+
+
+var lines_heard: Array[String] = []
+
+
+## Nine marches in twelve nights, against the table of the concept paper: how many of a hundred get there, by sleds and by heart.
+func trek_test() -> void:
+	var rounds := arg("rounds", 300)
+	var near := trek(6, 0)
+	near.omens = Near.new(near)
+	for c: Array in [[3, true, 37], [4, true, 61], [5, true, 79], [6, true, 88], [6, false, 75]]:
+		var there := 0
+		var gates := 0
+		var ends := {}
+		for i in rounds:
+			var t: Trek = Trial.make(near.field, "trek")
+			near.field.trial = t
+			t.load_up(c[0])
+			while t.state == "" and t.phase != "gate" and t.phase != "shut":
+				if t.phase == "march" or t.phase == "rest":
+					t.tick(0.5)
+				elif not c[1] and t.phase != "camp":
+					t.answer(false)
+				else:
+					t._lead()
+			there += int(t.state == "")
+			gates += int(t.phase == "gate")
+			ends[t.state] = int(ends.get(t.state, 0)) + 1
+		check(absf(there * 100.0 / rounds - c[2]) < 9.0 and (gates == there if c[1] else gates == 0), "%d sleds, %s: %d of 100 reach the gate (%d expected), ends %s" % [c[0], "soft" if c[1] else "hard", there * 100 / rounds, c[2], ends])
+
+	# one of them from the longest night to the thaw, put away at every evening
+	var i := 0
+	var r := trek(6, i)
+	while true:
+		var t: Trek = r.field.trial
+		t.led = true
+		while t.state == "":
+			r.tick(STEP)
+			if r.field.trial != t:
+				t = r.field.trial
+				r = Realm.restore(bytes_to_var(var_to_bytes(r.save())))
+				t = r.field.trial
+				check(t.sleds > 0 and t.night > 0 and t.led, "into the land of march %d in night %d with %d sleds and %d loads" % [t.march + 1, t.night, t.sleds, t.loads])
+		if t.state == "given":
+			break
+		i += 1
+		r = trek(6, i)
+	var t: Trek = r.field.trial
+	while t.clock < float(Data.rules.trek.sunrise_seconds):
+		r.tick(STEP)
+	var v := r.home()
+	var people := v.families
+	r.omens.come_home(t)
+	check(r.field == null and r.omens.elk == "given" and r.known.has("ice_building") and v.unlocked("sungate"), "the embers stay there, and something new can be built")
+	v.time = (v.year() + 1) * 1200.0 + 60.0
+	for k in 20:
+		r.tick(STEP)
+	check(v.families == people + 6 and r.omens.back.is_empty(), "with the thaw everybody is back")
+	r.omens._plan()
+	check(r.omens.due.size() == 1 and r.omens.due[0][1] == "caravan", "from now on a caravan comes every winter")
+	stock_up(r)
+	r.omens._show("caravan", v)
+	v.stock.sable = 0
+	check(r.omens.answer("honey") and v.stock.sable > 0, "it brings sable for honey")
+	r = trek(1, 0)
+	(r.field.trial as Trek)._end("kept")
+	r.omens.come_home(r.field.trial)
+	check(r.omens.stars() == 0 and not r.known.has("ice_building"), "whoever keeps them sees no elk any more")
+
+
+## All lands of the way in one, for counting many journeys.
+class Near extends Omens:
+	func cross_over(_trek: Trek) -> void:
+		pass
+
+
+## A realm with all its stars on the first evening of the way.
+func trek(sleds: int, luck: int) -> Realm:
+	var r := prince()
+	r.rng.seed = 1000 + luck
+	for id: String in Omens.SIGNS:
+		r.omens.wake(id)
+	r.home().stock.elk = 40
+	r.omens._show("rise", r.home())
+	r.omens.answer("give")
+	assert(r.omens.set_out(sleds))
+	return r
 
 
 ## The elders lead a people through many years: how it grows and when it reaches the next age.

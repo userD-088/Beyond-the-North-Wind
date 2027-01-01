@@ -98,6 +98,31 @@ static func draw(k: Kit, what: String) -> bool:
 				k.blob(Vector3(0, -0.66, 0.02), Vector3(0.14, 0.28, 0.12), Color(0.07, 0.06, 0.06), Kit.Stuff.FUR, 0.04, 7, 9)
 				for s: float in [-1.0, 1.0]:
 					k.blob(Vector3(s * 0.045, 0.60, 0.075), Vector3.ONE * 0.04, Color(0.05, 0.04, 0.04), Kit.Stuff.IRON, 0.0, 4, 6))
+		"sable":       # three of them, hung up by the nose on one cord
+			var dark := Color(0.20, 0.125, 0.085)
+			for e: Array in [[-0.30, 0.16, -0.05], [0.30, -0.16, -0.05], [0.0, 0.0, 0.10]]:
+				k.inside(Transform3D(Basis(Z, e[1]), Vector3(e[0], 0.62, e[2])), func() -> void:
+					k.carve(PackedVector2Array([Vector2(-0.26, 0.40), Vector2(-0.11, 0.38), Vector2(-0.07, 0.64), Vector2(0.07, 0.64), Vector2(0.11, 0.38), Vector2(0.26, 0.40), Vector2(0.19, 0.08), Vector2(0.27, -0.34),
+						Vector2(0.11, -0.28), Vector2(-0.11, -0.28), Vector2(-0.27, -0.34), Vector2(-0.19, 0.08)]), 0.12, k.tint(dark, 0.12), 0.0, Kit.Stuff.FUR)
+					k.blob(Vector3(0, 0.26, 0.05), Vector3(0.17, 0.26, 0.10), Color(0.52, 0.34, 0.19), Kit.Stuff.FUR, 0.04, 6, 9)       # a light throat
+					k.blob(Vector3(0, -0.46, 0.02), Vector3(0.18, 0.50, 0.15), dark * 0.7, Kit.Stuff.FUR, 0.05, 7, 9))
+			k.beam(Vector3(-0.56, 1.20, 0.0), Vector3(0.56, 1.20, 0.0), 0.035, Color(0.62, 0.44, 0.26), 8, Kit.Stuff.LOG)
+			for s: float in [-0.20, 0.20, 0.0]:
+				k.beam(Vector3(s, 1.22, 0.05), Vector3(s, 1.12, 0.07), 0.05, RED, 8, Kit.Stuff.CLOTH)
+		"ivory":       # two tusks of the walrus, one of them carved
+			for s: float in [-1.0, 1.0]:
+				var points: Array[Vector3] = []
+				var radii: Array[float] = []
+				for i in 9:
+					var f := i / 8.0
+					points.append(Vector3(s * (0.34 - 0.86 * f + 0.20 * f * f), 1.02 - 0.94 * f, 0.10 * s + 0.16 * sin(f * PI)))
+					radii.append(lerpf(0.115, 0.022, pow(f, 1.5)))
+				k.tube(points, radii, Color(0.95, 0.91, 0.80), Kit.Stuff.PLANK, 12, Color(0.80, 0.66, 0.46), Z)
+				k.lathe(points[0] - Vector3(s * 0.02, 0.05, 0), [Vector2(0.12, 0), Vector2(0.145, 0.03), Vector2(0.145, 0.09), Vector2(0.0, 0.10)], GOLD, Kit.Stuff.IRON, 14)
+				for i in 4:
+					var at := points[1].lerp(points[3], i / 3.0)
+					C.disc(k, at + Vector3(0, 0, 0.105), 0.05, RED if i % 2 else BLUE, 0, 0.02)
+			k.blob(Vector3(0.0, 0.56, 0.20), Vector3(0.26, 0.17, 0.20), RED, Kit.Stuff.CLOTH, 0.04, 7, 10)
 		"carpet":
 			k.beam(Vector3(-0.62, 0.21, -0.12), Vector3(0.62, 0.21, -0.12), 0.21, RED, 18, Kit.Stuff.WOVEN)
 			k.quad(Vector3(-0.60, 0.03, 0.02), Vector3(0.60, 0.03, 0.02), Vector3(0.60, 0.03, 0.80), Vector3(-0.60, 0.03, 0.80), RED * 1.2, Kit.Stuff.WOVEN)

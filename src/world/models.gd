@@ -27,6 +27,8 @@ static func building(type: String, variant := 0, far := false, look := "") -> Ar
 			PrincePlans.PLANS[type].call(k, variant)
 		elif GreatPlans.PLANS.has(type):
 			GreatPlans.PLANS[type].call(k, variant)
+		elif NorthPlans.PLANS.has(type):
+			NorthPlans.PLANS[type].call(k, variant)
 		elif type in ["earthwall", "caltrops"]:       # a sample for the sign in the building bar
 			_made[key] = earthwall() if type == "earthwall" else caltrops()
 			_marks[key] = {}

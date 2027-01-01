@@ -4,6 +4,8 @@ render_mode depth_draw_always, diffuse_lambert, specular_schlick_ggx;
 
 uniform sampler2D holes : filter_linear, repeat_disable;       // chopped ice, one pixel per cell
 uniform sampler2D elk : filter_linear, repeat_disable;
+uniform int awake = 0;                                         // which of his stars burn
+uniform float sleeps = 1.0;                                    // 0 while he is not down there
 uniform sampler2D screen : hint_screen_texture, filter_linear, repeat_disable;
 uniform sampler2D depth : hint_depth_texture, filter_nearest, repeat_disable;
 uniform int steps = 26;
@@ -111,7 +113,10 @@ void fragment() {
 	// something stands behind the stars, but only the ice shows it
 	vec2 shadow = vec2(atan(r.x, -r.z) - 0.62, asin(r.y) - 0.62) / vec2(0.62, 0.52) + 0.5;
 	float seen = textureLod(elk, vec2(shadow.x, 1.0 - shadow.y), 2.0).r * step(0.0, shadow.x) * step(shadow.x, 1.0) * step(0.0, shadow.y) * step(shadow.y, 1.0);
-	sky *= 1.0 - 0.72 * seen * ice * star_amount;
+	sky *= 1.0 - 0.72 * seen * ice * star_amount * sleeps;
+	if (awake > 0) {
+		sky += elk_stars(shadow, vec2(0.62, 0.52), awake, pixel) * ice * star_amount * sleeps * smoothstep(64.0, 34.0, eye_reach);
+	}
 	vec4 hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
 	vec3 image = mix(sky, hit.rgb, hit.a) * mix(1.0, mix(0.78, 1.16, smoothstep(0.32, 0.66, n1 * 0.55 + n2 * 0.45)), 1.0 - ice);     // lanes of wind
 	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 5.0);

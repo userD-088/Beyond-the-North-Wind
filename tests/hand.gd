@@ -18,7 +18,7 @@ func _ready() -> void:
 	await frames()
 	get_tree().current_scene = null      # the game may change scenes, the hand stays
 	var only := OS.get_cmdline_user_args().slice(1)      # some of them by name, or all
-	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "extending", "ruling", "sizes", "fighting", "visiting", "ending", "testing"]:
+	for part: String in ["building", "fencing", "moving", "looking", "menus", "pages", "extending", "ruling", "sizes", "fighting", "visiting", "travelling", "ending", "testing"]:
 		if only.is_empty() or part in only:
 			await call(part)
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
@@ -609,6 +609,67 @@ func visiting() -> void:
 		await frames(10)
 		play = get_tree().current_scene
 		check(play.village == r.home() and not r.found.has(place) and r.reached() == place, "whoever leaves early may go back and try again")
+
+
+func travelling() -> void:
+	print("\n== something in the land, and a long way")
+	var tests: Node = preload("res://tests/run.gd").new()
+	var r: Realm = tests.prince(8)
+	tests.stock_up(r)
+	tests.free()
+	var o := r.omens
+	o._show("embers", r.home())
+	await begin(r)
+	check(play.hud._question.visible, "a few words at the lower edge")
+	await button(tr("omen.embers.give"))
+	check(o.awake.has("embers") and not play.hud._question.visible, "one click, and somebody stays awake")
+	for id: String in Omens.SIGNS:
+		o.wake(id)
+	r.home().stock.elk = 40
+	o._show("rise", r.home())
+	play.hud.refresh()
+	await frames()
+	await button(tr("omen.rise.give"))
+	check(play.menu and play.menu.page == "sleds", "the sleds can be loaded")
+	var most := o.most_sleds()
+	for i in 9:
+		if not play.menu.find_children("*", "Button", true, false).any(func(b: Button) -> bool: return b.text == "+" and not b.disabled):
+			break
+		await button("+", play.menu)
+	await button("–", play.menu)
+	await button(tr("trek.plan.go"), play.menu)
+	await frames(10)
+	play = get_tree().current_scene
+	var t := play.village.trial as Trek
+	check(t != null and t.sleds == most - 1, "off they go, with %d sleds" % (most - 1))
+	t.storm = false
+	play.hud.refresh()
+	await frames()
+	await button(tr("trek.go"))
+	check(t.phase == "march" and play.world.trial is TrekView, "on into the night")
+	t.march = 1
+	while t.phase == "march":
+		r.tick(0.1)
+	play.hud.refresh()
+	await frames()
+	var had := t.loads
+	await button(Game.say("trek.wolves.give", {"n": float(t.rules.gives.wolves)}))
+	check(t.gave.get("wolves", false) and t.loads < had and t.phase == "march", "the wolves get their share")
+	t.phase = "gate"
+	play.hud.refresh()
+	await frames()
+	await button(tr("trek.gate.give"))
+	check(t.state == "given" and not play.hud._question.visible, "nobody says anything while it comes up")
+	t.clock = 20.0
+	await frames(4)
+	check(play.eye.pace < 1.0 and absf(play.eye.turn) > 3.0, "and the eye turns round")
+	play.hud.refresh()
+	await frames()
+	await button(tr("trek.go_on"))
+	await button(tr("visit.home"))
+	await frames(10)
+	play = get_tree().current_scene
+	check(play.village == r.home() and o.elk == "given", "and home again")
 
 
 func ending() -> void:

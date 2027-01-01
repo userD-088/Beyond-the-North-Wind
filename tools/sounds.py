@@ -371,6 +371,44 @@ def wolves():
     return room(x, 3.4, 0.9, 1500)
 
 
+def hum():
+    """A stone that has a voice: one long tone that beats against itself."""
+    s = 2.9
+    t = clock(s)
+    tone = sum(a * (np.sin(TAU * f * t) + 0.8 * np.sin(TAU * (f + d) * t + 1.0)) * np.exp(-t / fall) for f, d, fall, a in
+        ((196, 0.9, 1.25, 1.0), (392, 1.3, 0.95, 0.46), (588, 1.1, 0.55, 0.20), (98, 0.4, 1.1, 0.55), (1084, 2.0, 0.30, 0.05)))
+    breath = shaped(white(s), bump(196 * 4, 0.35)) * np.exp(-t / 0.5) * 0.5
+    return room((tone + breath) * np.minimum(t / 0.07, 1) * np.minimum((s - t) / 0.2, 1), 2.8, 0.55, 1800)
+
+
+def star():
+    """It hisses down over the roofs, and then the ground answers."""
+    x = np.zeros((2, int(4.2 * SR)))
+    t = clock(1.55)
+    for i, c in enumerate(np.geomspace(500, 7000, 14)):
+        x[:, :len(t)] += shaped(white(1.55), bump(c, 0.20)) * np.exp(-0.5 * ((np.log2(c / 7000) + 0.2 + 3.0 * (t / 1.55) ** 1.5) / 0.55) ** 2) * (t / 1.55) ** 2.2 * np.minimum((1.55 - t) / 0.05, 1) * 4.5 * np.array([[np.cos(i)], [np.sin(i)]]) ** 2
+    n = clock(1.7)
+    thud = glide(44 + 70 * np.exp(-n / 0.05)) * np.exp(-n / 0.34) * 2.6 + burst(1.7, 0.16, 60, 700, 0.002) * 1.3 + burst(1.7, 0.5, 900, 5000, 0.02) * 0.12
+    put(x, thud, 1.5)
+    return room(x, 3.0, 0.5, 1100)
+
+
+def swans():
+    """A wedge of them goes by high up and talks all the way."""
+    x = np.zeros((2, int(6.2 * SR)))
+    for _ in range(17):
+        at, voice, side = 0.3 + 4.6 * rng.random(), rng.choice((520, 590, 655, 740)) * rng.uniform(0.98, 1.02), rng.uniform(-0.7, 0.7)
+        for k in range(rng.integers(1, 4)):
+            d = rng.uniform(0.15, 0.30)
+            w = np.linspace(0, 1, int(d * SR))
+            f = voice * (1.0 + 0.10 * np.sin(np.pi * np.minimum(w * 1.5, 1.0)) - 0.05 * w)
+            call = sum(g * glide(f * h) for h, g in ((1, 0.55), (2, 1.0), (3, 0.62), (4, 0.24), (5, 0.10))) * bell_curve(len(w), 0.22)
+            put(x, call, at + k * (d + 0.06), rng.uniform(0.35, 0.8) * np.sin(np.pi * (at + 0.4) / 6.0) ** 0.7, side)
+    t = clock(6.2)
+    x += shaped(white(6.2), bump(1900, 0.4)) * (0.5 + 0.5 * np.sin(TAU * 3.1 * t)) ** 3 * np.sin(np.pi * t / 6.2) ** 2 * 0.10
+    return room(x, 2.4, 0.9, 2600)
+
+
 def falls():
     """Water that drops from a man's height and more: a deep hum under it, a hiss above."""
     s = 12
@@ -419,7 +457,7 @@ def arrow():
 
 # --- writing them out --------------------------------------------------------
 
-ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar)}
+ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans)}
 
 
 def save(name, x):

@@ -14,6 +14,8 @@ var ground := ShaderMaterial.new()
 var water := ShaderMaterial.new()
 
 var _middle := ShaderMaterial.new()           # trees a little further off
+var bare: Array[Vector2] = []                  # where the bank has come down
+var _holed := false
 var _distant := ShaderMaterial.new()          # pictures of trees
 var _tufts: Array[ShaderMaterial] = [ShaderMaterial.new(), ShaderMaterial.new()]
 var _carpets: Array[MultiMeshInstance3D] = []
@@ -588,6 +590,8 @@ func tread(village: Village) -> void:
 	_mask.fill(Color(0, 0, 0, 0))
 	_dab(Village.FIRE, 5.5, 1.0, 0)
 	_dab(Village.FIRE, 1.9, 1.0, 3)
+	for p in bare:
+		_dab(p, 4.5, 0.9, 0)
 	var ways := {}
 	for s in village.sites:
 		var a := Village.area(s)
@@ -625,7 +629,24 @@ func _dab(p: Vector2, radius: float, strength: float, channel: int) -> void:
 				_mask.set_pixel(x, y, c)
 
 
+## Nothing but ice as far as one sees, and no shore anywhere.
+func drown() -> void:
+	for c: Node3D in get_children():
+		c.visible = c.name == "River"
+	var wide := Land.HALF + BEYOND
+	var v := PackedVector3Array()
+	var uv := PackedVector2Array()
+	for p: Vector2 in [Vector2(-1, -60), Vector2(1, -60), Vector2(1, wide), Vector2(-1, wide)]:
+		v.append(Vector3(p.x * wide, Land.WATER_Y, p.y))
+		uv.append(Vector2(p.x * wide, -50.0))
+	var flow := PackedVector2Array([Vector2(0.2, 0), Vector2(0.2, 0), Vector2(0.2, 0), Vector2(0.2, 0)])
+	_add("Ice", _surface(v, PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]), uv, PackedInt32Array([0, 1, 2, 0, 2, 3]), flow), water).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
 func show_holes() -> void:
+	if land.holes.is_empty() and not _holed:      # the trek has put something else there
+		return
+	_holed = not land.holes.is_empty()
 	_holes.fill(Color.BLACK)
 	for c in land.holes:
 		_holes.set_pixelv(c, Color.WHITE)

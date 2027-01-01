@@ -3,21 +3,23 @@ class_name Eye extends Node3D
 
 const NEAREST := 15.0
 const FARTHEST := 150.0
-const FROM := Vector2(-Land.HALF + 16.0, -52.0)        # the ground it may look at
-const TO := Vector2(Land.HALF - 16.0, Land.CORNER.y + Land.SIDE - 16.0)
 
 var land: Land
 var camera := Camera3D.new()
+var bounds := Rect2(-Land.HALF + 16.0, -52.0, Land.SIDE - 32.0, Land.CORNER.y + Land.SIDE + 36.0)        # the ground it may look at
 var free := true           # false while something else moves the camera or a menu is open
 var spot := Village.FIRE   # where it wants to look
 var turn := 0.0            # 0 looks north, radians clockwise
 var far := 62.0
 var tilt := 0.0            # added to the usual angle, radians
+var lift := 0.0            # raises the eyes from the ground to the sky, radians
+var pace := 1.0            # of gliding there; small when something is to be seen on the way
 
 var _spot := Village.FIRE
 var _turn := 0.0
 var _far := 62.0
 var _tilt := 0.0
+var _lift := 0.0
 
 
 func _init(over: Land) -> void:
@@ -36,11 +38,17 @@ func place() -> void:
 	_turn = turn
 	_far = far
 	_tilt = tilt
+	_lift = lift
 	_aim()
 
 
+## Turns there the short way round.
+func face(angle: float) -> void:
+	turn += wrapf(angle - turn, -PI, PI)
+
+
 func go(to: Vector2, distance := 0.0) -> void:
-	spot = to.clamp(FROM, TO)
+	spot = to.clamp(bounds.position, bounds.end)
 	if distance > 0.0:
 		far = distance
 
@@ -58,17 +66,18 @@ func _process(dt: float) -> void:
 			push = Vector2(float(m.x > s.x - 4.0) - float(m.x < 4.0), float(m.y > s.y - 4.0) - float(m.y < 4.0))
 		if push != Vector2.ZERO:
 			slide(push.limit_length(1.0) * dt * (12.0 + far * 0.75))
-	var k := 1.0 - exp(-dt * 9.0)
+	var k := 1.0 - exp(-dt * 9.0 * pace)
 	_spot = _spot.lerp(spot, k)
 	_turn = lerpf(_turn, turn, k)
 	_far = lerpf(_far, far, k)
 	_tilt = lerpf(_tilt, tilt, k)
+	_lift = lerpf(_lift, lift, 1.0 - exp(-dt * 1.6 * minf(pace * 4.0, 1.0)))
 	_aim()
 
 
 ## Moves over the ground as seen from the camera: x to the right, y towards the viewer.
 func slide(by: Vector2) -> void:
-	spot = (spot + by.rotated(_turn)).clamp(FROM, TO)
+	spot = (spot + by.rotated(_turn)).clamp(bounds.position, bounds.end)
 
 
 ## steps > 0 comes closer, towards what lies under the mouse.
@@ -77,7 +86,7 @@ func zoom(steps: float, mouse: Vector2) -> void:
 	far = clampf(far * pow(0.88, steps), NEAREST, FARTHEST)
 	if steps > 0.0:
 		var under := ground_at(mouse)
-		spot = (under + (spot - under) * (far / before)).clamp(FROM, TO)
+		spot = (under + (spot - under) * (far / before)).clamp(bounds.position, bounds.end)
 
 
 func _aim() -> void:
@@ -86,7 +95,7 @@ func _aim() -> void:
 	var look := land.ground(_spot) + Vector3(0, 1.2, 0)
 	var at := look + Vector3(back.x * cos(pitch), sin(pitch), back.y * cos(pitch)) * _far
 	at.y = maxf(at.y, land.height(at.x, at.z) + 2.5)
-	camera.transform = Transform3D(Basis.looking_at(look - at), at)
+	camera.transform = Transform3D(Basis.looking_at(look - at) * Basis(Vector3.RIGHT, _lift), at)
 	RenderingServer.global_shader_parameter_set("eye_reach", at.distance_to(look))
 	RenderingServer.global_shader_parameter_set("eye_spot", look)
 

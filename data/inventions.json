@@ -152,5 +152,6 @@
 	"seclusion":        {"branch": "healing", "age": 3, "minutes": 9, "after": ["home_remedies"], "from": "bulgars", "gives": {"uncrowded": 0.15}},
 	"priest_council":   {"branch": "faith", "age": 3, "minutes": 10, "after": ["holy_grove"], "gives": {"feast": 0.3, "piety": 0.3}},
 	"eternal_fire":     {"branch": "old", "age": 3, "minutes": 9, "after": ["old_signs"], "gives": {"less_fire": 0.4, "less_wood": 0.1}, "place": "golden_mountain"},
-	"dragon_taming":    {"branch": "old", "age": 3, "minutes": 11, "after": ["old_signs", "bloomery"], "place": "dragon_swamp"}
+	"dragon_taming":    {"branch": "old", "age": 3, "minutes": 11, "after": ["old_signs", "bloomery"], "place": "dragon_swamp"},
+	"ice_building":     {"branch": "old", "age": 99, "minutes": 9, "gives": {"blows": 0.3}}
 }

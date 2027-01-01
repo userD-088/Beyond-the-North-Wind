@@ -9,13 +9,15 @@ const WHOLE := AABB(Vector3(Land.CORNER.x, -10, Land.CORNER.y), Vector3(Land.SID
 var village: Village
 var scenery: Scenery
 var light := Daylight.new()
-var crowd := Crowd.new({"man": 420, "woman": 90, "child": 90, "horse": 150, "elk": 20, "wolf": 16, "dog": 16, "cow": 24, "sheep": 40, "pig": 20, "goose": 24, "hen": 48, "crane": 10})
+var crowd := Crowd.new({"man": 420, "woman": 90, "child": 90, "horse": 150, "elk": 24, "mammoth": 8, "wolf": 16, "dog": 16, "cow": 24, "sheep": 40, "pig": 20, "goose": 24, "hen": 48, "crane": 10})
 var folk: Folk
 var ear: Ear
 var wood := ShaderMaterial.new()
 
 var show_at := -1.0              # shows this minute of the year whatever the village's clock says
 var wolves := false              # when the last fire is out
+var trial: TrialView             # what an old place asks of us, or the way north
+var blaze := 1.0                 # how high the great fire burns tonight
 
 var _fire := ShaderMaterial.new()
 var _dirty := true
@@ -25,11 +27,12 @@ var _wheels: Array[Array] = []   # [water wheel, site]
 var _dragons := {}               # site id -> Dragon
 var _smoke := MultiMeshInstance3D.new()
 var _ship: MeshInstance3D
+var _convoy: Array[MeshInstance3D] = []     # sleds of merchants, in winter
 var _fleet: Array[MeshInstance3D] = []      # ships of raiders
 var _parted := INF               # seconds since the raiders pushed off again
 var _hearth: Node3D
 var _altar: MeshInstance3D       # the old sanctuary, while some of us are there
-var _trial: TrialView
+var _omens: OmenView
 var _torches: Array[Node3D] = []
 var _seen := {}                  # fighter id -> [shown position, stride]
 var _loose: Array[Array] = []    # riderless horses: [position, direction, seconds]
@@ -79,10 +82,13 @@ func _init(v: Village) -> void:
 		t.visible = false
 		_torches.append(t)
 	if v.trial:
-		_trial = TrialView.new(self)
-		add_child(_trial)
+		trial = TrekView.new(self) if v.trial is Trek else TrialView.new(self)
+		add_child(trial)
 	elif v.quest != "":
 		_uncover()
+	elif v.realm and v.realm.field != v:
+		_omens = OmenView.new(self)
+		add_child(_omens)
 	v.site_changed.connect(_on_change)
 	v.site_gone.connect(_on_change)
 	v.ways_changed.connect(_on_change)
@@ -393,7 +399,10 @@ func show_frame(dt: float, live: float) -> void:
 	light.show_minute(show_at if show_at >= 0.0 else village.clock() / 60.0)
 	var lamps: float = light.lamps
 	var flicker := 0.88 + 0.12 * sin(Time.get_ticks_msec() * 0.011) * sin(Time.get_ticks_msec() * 0.0067)
-	_tend(_hearth, village.hearth, flicker, 1.0)
+	_tend(_hearth, village.hearth * minf(blaze, 1.0), flicker * maxf(blaze, 1.0), 1.0)
+	for part in _hearth.get_children():
+		if part.name.begins_with("Flame"):
+			part.scale = Vector3.ONE * 1.35 * maxf(blaze, 1.0)
 	ear.burning = village.hearth
 	if _altar:
 		tell(_altar, "hearth", float(village.done.has("offered")))
@@ -451,8 +460,10 @@ func show_frame(dt: float, live: float) -> void:
 		for b in folk.blows:
 			Sound.at(self, b[0], b[1])
 		_draw_fighters(dt, live)
-	if _trial:
-		_trial.show_frame(live)
+	if trial:
+		trial.show_frame(live)
+	if _omens:
+		_omens.show_frame(live)
 	crowd.finish()
 
 
@@ -484,12 +495,30 @@ func _show_crop(s: Dictionary, crop: MultiMeshInstance3D) -> void:
 		crop.multimesh.visible_instance_count = int(crop.multimesh.instance_count * (1.0 - cut))
 
 
-## The merchant comes down the river from the east, lands if he can, and goes on west.
+## A sled behind its animals: a pair of elks or one mammoth.
+func team(sled: Node3D, beast: String, at: Vector2, way: Vector2, metres: float, act: Crowd.Act, dress: int, size := 1.0) -> void:
+	var land := village.land
+	var big := beast == "mammoth"
+	for s: float in [0.0] if big else [-0.85, 0.85]:
+		crowd.add(beast, land.ground(at + way.orthogonal() * s), way, metres + dress * 1.7 + s, act, Crowd.Hand.COLLAR, dress, 0.0, size)
+	sled.position = land.ground(at - way * (6.6 if big else 5.3)) + Vector3(0, 0.03, 0)
+	sled.rotation.y = atan2(-way.x, -way.y)
+
+
+## The merchant comes down the river from the east, lands if he can, and goes on west. Once it is frozen he comes on runners.
 func _sail(_live: float) -> void:
 	var t := village.trader_time()
 	var sails := float(Data.rules.trader.sails_seconds)
 	var stays := village.trader_stays() if village.done.has("docked") else 0.0
-	_ship.visible = t > 0.0 and t < sails * 2.0 + stays
+	var comes := t > 0.0 and t < sails * 2.0 + stays
+	_ship.visible = comes and not village.land.frozen
+	if comes and village.land.frozen:
+		if _convoy.is_empty():
+			for i in 3:
+				_convoy.append(_building("supplysled", 0, Vector2.ZERO, 0.0))
+		convoy(_convoy, ["elk", "elk", "elk"], village.on_ice(), t, sails, stays)
+	for s in _convoy:
+		s.visible = comes and village.land.frozen
 	if not _ship.visible:
 		return
 	var land := village.land
@@ -511,6 +540,23 @@ func _sail(_live: float) -> void:
 	var ahead := Vector2(-1.0, land.river_z(x - 1.0) - land.river_z(x)).normalized()
 	_ship.position = Vector3(p.x, Land.WATER_Y + 0.16 + 0.05 * sin(Time.get_ticks_msec() * 0.0013), p.y)
 	_ship.rotation = Vector3(0.012 * sin(Time.get_ticks_msec() * 0.0011), atan2(-ahead.x, -ahead.y), 0.02 * sin(Time.get_ticks_msec() * 0.0009))
+
+
+## Sleds from elsewhere drive up over the ice, stop at a place and go on west. t: seconds since they came into sight.
+func convoy(sleds: Array[MeshInstance3D], beasts: Array, stop: Vector2, t: float, drives: float, stays: float) -> void:
+	var land := village.land
+	var k := clampf(t / drives, 0.0, 1.0)
+	for i in sleds.size():
+		var on := clampf((t - drives - stays - i * 1.5) / drives, 0.0, 1.0)
+		var way := (Land.HALF + 20.0) * (1.0 - k * (2.0 - k)) - (Land.HALF + 40.0) * on * on      # metres left, and then metres gone
+		var x := stop.x + 13.0 * i + way
+		var at := Vector2(x, land.river_z(x) + (stop.y - land.river_z(stop.x)) * smoothstep(60.0, 0.0, absf(way)))
+		var ahead := Vector2(-1.0, land.river_z(x - 1.0) - land.river_z(x)).normalized()
+		var moves := k < 0.98 or on > 0.0
+		var act := Crowd.Act.WALK if moves else Crowd.Act.STAND
+		team(sleds[i], beasts[i], at, ahead, -way, act, i, 1.0 - 0.07 * i if beasts[i] == "mammoth" else 0.76)
+		crowd.add("stranger", land.ground(at + (Vector2(0.6, 2.1) if moves else Vector2(1.0, 3.8))), ahead if moves else Vector2(0.1, 1.0), -way + i,
+			act if moves or i != 1 else Crowd.Act.TALK, Crowd.Hand.NOTHING, 2 + i * 2)
 
 
 ## Raiders from the sea row up to the bank, leave their ships there and push off when all is over.

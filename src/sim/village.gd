@@ -1296,6 +1296,15 @@ func send_away(count: int) -> void:
 	_let_go()
 
 
+## Families come to live here, and the first fire burns in their homes.
+func welcome(count: int) -> void:
+	families += count
+	for s in sites:
+		if s.has("fire") and s.built >= 1.0 and s.fire <= 0.0 and _lived_in(s):
+			s.fire = 1.0
+			site_changed.emit(s)
+
+
 # --- hearths -----------------------------------------------------------------
 
 ## Families spread out before they share, so the first houses are the ones lived in.
@@ -1419,12 +1428,8 @@ func _calendar() -> void:
 		if arrived < due and minute >= float(rules.newcomers.from_minute) + arrived * minf(float(rules.newcomers.every_seconds), 270.0 / due) / 60.0:
 			if homes() > families:
 				done.newcomers = arrived + 1
-				families += 1
+				welcome(1)
 				said.emit("newcomers", {"n": families}, FIRE)
-				for s in sites:
-					if s.has("fire") and s.built >= 1.0 and s.fire <= 0.0 and _lived_in(s):
-						s.fire = 1.0
-						site_changed.emit(s)
 			elif _once("no_room"):
 				said.emit("no_room", {}, FIRE)
 	for i in 4:
@@ -1435,7 +1440,7 @@ func _calendar() -> void:
 		return
 	var early := power("warning")
 	var scouts: float = minf(float(rules.scouts_minute_cozy if cozy else rules.scouts_minute), raid_at / 60.0 - float(rules.raid.scouted_minutes)) - early / 60.0
-	if minute >= scouts and _once("scouts"):
+	if minute >= scouts and not (realm and realm.omens.scouts_gone()) and _once("scouts"):
 		said.emit("scouts." + _news_way(), {"side": east_or_west(), "by": Realm.called(raid.by)}, FIRE)
 		ways_changed.emit()
 	_freeze()
@@ -1476,6 +1481,11 @@ func trader_time() -> float:
 	return clock() - float(visit.minute) * 60.0 if not visit.is_empty() else -INF
 
 
+## Where sleds stop that come over the ice.
+func on_ice() -> Vector2:
+	return Vector2(4.0, land.river_z(4.0) + land.river_half(4.0) - 6.0)
+
+
 func trader_docked() -> bool:
 	var t := trader_time()
 	var sails := float(Data.rules.trader.sails_seconds)
@@ -1496,18 +1506,18 @@ func _trade(dt: float) -> void:
 				_market_day()
 	var sails := float(Data.rules.trader.sails_seconds)
 	if trader_time() >= 0.0 and trader_time() < sails and _once("trader"):
-		said.emit("trader_comes", {"by": Realm.called(visit.by)}, FIRE)
+		said.emit("trader_comes.ice" if land.frozen else "trader_comes", {"by": Realm.called(visit.by)}, FIRE)
 	if trader_time() >= sails and _once("trader_here"):
-		if not dock().is_empty() and battle.phase != "camp":
+		if (land.frozen or not dock().is_empty()) and battle.phase != "camp":
 			done.docked = true
 			gain("silver", maxi(int(power("toll")), 0))
-			said.emit("trader_docks", {"furs": stock.fur, "by": Realm.called(visit.by)}, middle(dock()))
+			said.emit("trader_docks.ice" if land.frozen else "trader_docks", {"furs": stock.fur, "by": Realm.called(visit.by)}, on_ice() if land.frozen else middle(dock()))
 		else:
 			said.emit("trader_passes", {}, FIRE)
 	if not trader_docked():
 		if done.has("docked") and trader_time() > sails and _once("trader_left"):
 			purse = 0.0
-			said.emit("trader_leaves", {"iron": tally.get("bought", 0)}, FIRE)
+			said.emit("trader_leaves.ice" if land.frozen else "trader_leaves", {"iron": tally.get("bought", 0)}, FIRE)
 			if realm:
 				realm.next_visit(self)
 		return
@@ -1641,16 +1651,16 @@ func overgrow(place: String) -> void:
 
 
 ## An old place that asks for more than an offering: the stone head on its hill, or the swamp with what lives in it.
-func stand_before(place: String) -> void:
+func stand_before(place: String, what: String = Data.places[place].trial) -> void:
 	quest = place
 	camp = true
 	visit = {}
 	raid = {}
-	trial = Trial.new(self, Data.places[place].trial)
+	trial = Trial.make(self, what)
 	var middle := trial.ground()
-	for c in land.trees_near(Land.cell(middle), 21.0 if trial.kind == "watch" else 48.0):
+	for c in land.trees_near(Land.cell(middle), 48.0 if what == "hunt" else 21.0):
 		land.fell(c)
-	if trial.kind == "watch":
+	if what != "hunt":
 		families = 4
 		for p in trial.brook():
 			for c in land.trees_near(Land.cell(p), 2.7):

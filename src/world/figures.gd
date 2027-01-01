@@ -20,7 +20,9 @@ const BEASTS := {
 	"pig": [[Color(0.45, 0.33, 0.26), Color(0.22, 0.17, 0.14), Color(0.62, 0.46, 0.39)]],
 	"goose": [[Color(0.80, 0.78, 0.74), Color(0.50, 0.47, 0.43), Color(0.9, 0.9, 0.88)]],
 	"hen": [[Color(0.52, 0.28, 0.13), Color(0.17, 0.13, 0.11), Color(0.9, 0.9, 0.88)], [Color(0.78, 0.74, 0.66), Color(0.40, 0.34, 0.28), Color(0.9, 0.9, 0.88)]],
-	"crane": [[Color(0.64, 0.66, 0.70), Color(0.13, 0.13, 0.15), Color(0.9, 0.9, 0.88)]]}
+	"crane": [[Color(0.64, 0.66, 0.70), Color(0.13, 0.13, 0.15), Color(0.9, 0.9, 0.88)]],
+	"mammoth": [[Color(0.30, 0.19, 0.12), Color(0.20, 0.12, 0.08), Color(0.34, 0.24, 0.17)], [Color(0.24, 0.16, 0.11), Color(0.15, 0.10, 0.07), Color(0.30, 0.22, 0.16)]]}
+const WHITE := [Color(0.90, 0.88, 0.84), Color(0.80, 0.78, 0.74), Color(0.74, 0.70, 0.66)]      # the one elk that is like no other
 
 static var _loaded := {}
 static var _rows := {}           # animal -> [first row, how many]
@@ -89,10 +91,11 @@ static func palette() -> ImageTexture:
 			rows.append([PLAIN, DYES[i % DYES.size()], DYES[(i * 7 + 1) % DYES.size()], WOOL[luck.randi() % 4], Color(0.74, 0.72, 0.69) if old else HAIRS[luck.randi() % HAIRS.size()], Color(0.30, 0.20, 0.13), DYES[(i * 3 + 2) % DYES.size()].darkened(0.25), Color8(1 if old else 0, 0, 0)])
 		for i in STRANGERS:
 			rows.append([PLAIN, [Color(0.42, 0.27, 0.18), Color(0.33, 0.30, 0.36), Color(0.48, 0.18, 0.13), Color(0.36, 0.35, 0.24)][i % 4], [Color(0.62, 0.46, 0.20), Color(0.44, 0.13, 0.10), Color(0.24, 0.28, 0.40)][i % 3], WOOL[i % 4], [Color(0.16, 0.12, 0.10), Color(0.28, 0.20, 0.14)][i % 2], Color(0.22, 0.15, 0.11), Color(0.24, 0.20, 0.19), Color8(i % 2, 0, 0)])
-		for kind: String in BEASTS:
-			_rows[kind] = [rows.size(), BEASTS[kind].size()]
-			for c: Array in BEASTS[kind]:
-				rows.append([Color.WHITE, c[0], c[1], Color(0.13, 0.11, 0.10) if kind not in ["goose", "hen", "crane"] else Color(0.5, 0.4, 0.2), c[2] if c.size() > 2 else c[0].darkened(0.35), Color(0.27, 0.17, 0.10), Color(0.60, 0.15, 0.11), {"goose": Color(0.85, 0.46, 0.14), "hen": Color(0.78, 0.58, 0.24), "crane": Color(0.35, 0.33, 0.28)}.get(kind, Color(0.68, 0.60, 0.46))])
+		for kind: String in BEASTS.keys() + ["white"]:
+			var coats: Array = BEASTS.get(kind, [WHITE])
+			_rows[kind] = [rows.size(), coats.size()]
+			for c: Array in coats:
+				rows.append([Color.WHITE, c[0], c[1], Color(0.13, 0.11, 0.10) if kind not in ["goose", "hen", "crane"] else Color(0.5, 0.4, 0.2), c[2] if c.size() > 2 else c[0].darkened(0.35), Color(0.27, 0.17, 0.10), Color(0.60, 0.15, 0.11), {"goose": Color(0.85, 0.46, 0.14), "hen": Color(0.78, 0.58, 0.24), "crane": Color(0.35, 0.33, 0.28), "mammoth": Color(0.84, 0.76, 0.60)}.get(kind, Color(0.68, 0.60, 0.46))])
 		var image := Image.create_empty(8, rows.size(), false, Image.FORMAT_RGBA8)
 		for y in rows.size():
 			for x in 8:
@@ -101,9 +104,9 @@ static func palette() -> ImageTexture:
 	return _palette
 
 
-## The row of the palette for one of a kind.
+## The row of the palette for one of a kind. Below zero it is white.
 static func row(kind: String, dress: int) -> int:
-	return _rows[kind][0] + dress % int(_rows[kind][1])
+	return _rows[kind][0] + dress % int(_rows[kind][1]) if dress >= 0 else _rows.white[0]
 
 
 static func stranger(dress: int) -> int:

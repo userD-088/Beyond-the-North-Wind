@@ -5,6 +5,7 @@ enum Tool { NONE, BUILD, PULL, CHOP, ADD }
 
 const STEP := 0.1
 const FIRE_SITE := {"id": -1, "type": "hearth"}
+const TONES := [0.667, 0.75, 0.889, 1.0, 1.125, 1.333, 1.5]      # the fires round the stone, five tones to the octave
 
 var realm: Realm
 var village: Village                       # the town or the battlefield that is shown
@@ -41,6 +42,7 @@ var _rest := 0.0                           # village time not played yet
 var _autosave := -1
 var _last_number := [-1, 0]
 var _hovered := {}
+var _along := Vector2.ZERO                 # where the sleds are
 
 
 func _init(r: Realm) -> void:
@@ -70,6 +72,7 @@ func _ready() -> void:
 	realm.ended.connect(_on_ended)
 	realm.place_changed.connect(func() -> void: Game.start.call_deferred(realm))
 	realm.asked.connect(func() -> void: hud.ask())
+	realm.omens.came.connect(_on_omen)
 	realm.age_began.connect(func(_index: int) -> void: open_page("age"))
 	village.site_gone.connect(func(s: Dictionary) -> void: if chosen.get("id", -9) == s.id: pick({}))
 	if village.trial:
@@ -113,6 +116,13 @@ func _process(dt: float) -> void:
 		autosave("auto%d" % _autosave)
 		_autosave = -1
 	world.show_frame(dt, live)
+	if village.trial is Trek:      # the eye goes along with the sleds
+		var now: Vector2 = world.trial.sleds_at()
+		eye.spot += now - _along
+		eye._spot += now - _along
+		_along = now
+		if village.trial.state == "given" and village.trial.clock > 5.0 and eye.pace == 1.0:
+			see_it_rise()
 	selected = selected.filter(func(f: Battle.Fighter) -> bool: return f.up() and f in village.battle.fighters)
 	if village.trial and not selected.is_empty():      # whoever is on their feet again belongs to it again
 		var on := {}
@@ -131,7 +141,24 @@ func _process(dt: float) -> void:
 ## Up the hill towards the face in the stone, or over the swamp from the sled.
 func _face_trial() -> void:
 	var trial := village.trial
-	if trial.kind == "watch":
+	if trial is Trek:
+		var way: Vector2 = trial.heading(trial.metres())
+		_along = world.trial.sleds_at()
+		eye.bounds = Rect2(-240, -520, 480, 860)
+		eye.turn = atan2(way.x, -way.y) + 0.30
+		eye.tilt = -0.30
+		eye.lift = 0.20
+		eye.go(_along, 38.0)
+		eye.place()
+		trial.turned.connect(func() -> void: hud.refresh())
+		return
+	if trial is Song:
+		trial.sounded.connect(func(note: int, _ours: bool) -> void: Sound.ui("hum", TONES[note]))
+		trial.wrong.connect(func() -> void: Sound.ui("creak"))
+		trial.over.connect(func() -> void:
+			Sound.ui("gusli")
+			hud.card("trial.song.won", "trial.song.won.d"))
+	if trial.kind != "hunt":
 		var out := (village.foot_of_hill() - village.land.hill).normalized()
 		eye.turn = atan2(-out.x, out.y) + 0.35
 		eye.tilt = -0.30
@@ -140,6 +167,35 @@ func _face_trial() -> void:
 		eye.go(trial.sled().lerp(trial.pos, 0.5), 52.0)
 	eye.place()
 	hud.card.call_deferred("place." + village.quest, "trial.%s.begin" % trial.kind)
+
+
+## The eye turns round slowly and looks back through the gate, over the fire and down the road.
+func see_it_rise() -> void:
+	eye.pace = 0.11
+	eye.face(PI)
+	eye.tilt = -0.42
+	eye.lift = 0.20
+	eye.go(village.trial.spot(village.trial.path().get_baked_length()) + Vector2(0, -17.0 - TrekView.GATE), 26.0)
+
+
+## Something has shown itself. Whoever has nothing in hand looks there.
+func _on_omen() -> void:
+	Sound.ui({"white": "owl", "birds": "swans", "tusk": "thaw", "iron": "star", "stone": "ice", "rise": "hum"}.get(realm.omens.now.id, "drum"))
+	if tool == Tool.NONE and chosen.is_empty() and menu == null and not _left and not _right:
+		look_at_it()
+	hud.refresh()
+
+
+func look_at_it() -> void:
+	var o: Dictionary = realm.omens.now
+	var out: Vector2 = o.at - Village.FIRE
+	if o.id == "rise":
+		eye.face(0.0)
+		eye.tilt = -0.21      # over the roofs
+		eye.lift = 0.55
+	elif o.id in ["white", "iron"]:      # from the houses towards the wood
+		eye.face(atan2(out.x, -out.y))
+	eye.go(o.at + (Vector2(12, 0) if o.id == "caravan" else Vector2.ZERO), {"white": 24.0, "tusk": 18.0, "caravan": 44.0, "birds": 78.0, "stone": 40.0, "rise": 46.0}.get(o.id, 30.0))
 
 
 # --- saving ------------------------------------------------------------------
@@ -418,6 +474,11 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 
 
 func _click(mouse: Vector2) -> void:
+	if village.trial is Song:
+		var i := _fire_at(mouse)
+		if i >= 0:
+			village.trial.play(i)
+		return
 	if village.trial and village.trial.kind == "watch":
 		var i := _fire_at(mouse)
 		if i >= 0:
@@ -618,6 +679,12 @@ func _show_hand(mouse: Vector2) -> void:
 func _mark_trial(mouse: Vector2) -> void:
 	var trial := village.trial
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
+	if trial is Trek:
+		return
+	if trial is Song:
+		if trial.listening() and _fire_at(mouse) >= 0:
+			marks.put(Marks.RING, trial.on_ring(trial.turn_of(_fire_at(mouse))), 1.4, Look.HONEY)
+		return
 	if trial.kind == "watch":
 		var over := _fire_at(mouse)
 		for i in trial.fires.size():
@@ -842,7 +909,10 @@ func retreat() -> void:
 # --- news --------------------------------------------------------------------
 
 func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
-	hud.tell("news." + key, args, at, key.get_slice(".", 0) in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied", "learned", "feast", "dance", "law_passed", "offered", "patron",
+	var words := "news." + key
+	if village.camp and key in ["raid_won", "raid_left"]:      # out in the field there is no town to hold
+		words = ("field.storm." if village.raid.get("way", "") == "fort" else "field.") + ("won.d" if key == "raid_won" else "lost.d")
+	hud.tell(words, args, at, key.get_slice(".", 0) in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied", "learned", "feast", "dance", "law_passed", "offered", "patron",
 		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "reached", "great_stage", "settlers_leave", "explorers_leave", "treaty", "joined", "appointed", "steward_sent", "request", "granted",
 		"journey_leaves", "journey_home", "voyage_leaves", "voyage_there", "voyage_home", "rapids_paid", "rapids_won"] or key in ["fate.settle", "fate.grow", "fate.tribute"])
 	match key:
@@ -871,7 +941,7 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 			selected.clear()
 			Sound.ui("gusli" if key == "raid_won" else "drum")
 			hud.card("news." + key, "", args)
-		"newcomers", "trader_docks", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3", "treaty", "joined", "journey_home", "voyage_home", "rapids_won": Sound.ui("gusli")
+		"newcomers", "trader_docks", "trader_docks.ice", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3", "treaty", "joined", "journey_home", "voyage_home", "rapids_won": Sound.ui("gusli")
 		"scouts.ice", "scouts.land", "scouts.ship", "scouts.siege", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost", "court_grumbles", "tribe_free", "rapids", "rapids_lost": Sound.ui("drum")
 		"request", "journey_leaves", "voyage_leaves": Sound.ui("horn")
 		_ when key.begins_with("rise."): Sound.ui("drum")

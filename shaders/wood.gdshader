@@ -110,9 +110,17 @@ void fragment() {
 		float glow = texture(noise_tex, vec2(at.x + at.z, at.y + at.z * 0.7) * 1.1 + vec2(0.0, world_time * 0.04)).r;
 		EMISSION = mix(linear(vec3(0.80, 0.10, 0.02)) * 0.5, linear(vec3(1.0, 0.48, 0.12)) * 5.0, smoothstep(0.42, 0.85, glow)) * hearth;
 		c = vec3(0.02);
-	} else {
+	} else if (COLOR.r > 0.9) {
 		c = vec3(0.75, 0.88, 0.97);
 		rough = 0.08;
+	} else {       // cut in blocks, with its depth and its cracks
+		vec2 on = vec2(at.x + at.z, at.y);
+		float deep = texture(noise_tex, on * 0.11 + own).r * 0.6 + texture(noise_tex, on * vec2(0.5, 0.9)).r * 0.4;
+		c = mix(linear(vec3(0.34, 0.60, 0.72)), linear(vec3(0.78, 0.90, 0.96)), smoothstep(0.38, 0.64, deep));
+		c = mix(c, vec3(0.85, 0.93, 0.97), 0.55 * smoothstep(0.06, 0.0, texture(noise_tex, on * 0.19).g));
+		float joint = smoothstep(0.035, 0.0, min(abs(fract(at.y / 0.62) - 0.5), abs(fract(on.x / 1.7 + 0.5 * step(0.5, fract(at.y / 1.24))) - 0.5)) * 1.0);
+		c *= 1.0 - 0.35 * joint;
+		rough = mix(0.12, 0.5, smoothstep(0.4, 0.7, deep));
 	}
 	if (stuff < GLASS) {
 		float cover = smoothstep(0.38, 0.72, lie.y + (cloud - 0.5) * 0.5) * smoothstep(0.05, 0.6, snow_amount);

@@ -38,6 +38,7 @@ var deeds := {}                        # goals reached
 var told_finish := false
 var court := Court.new(self)
 var abroad := Abroad.new(self)
+var omens := Omens.new(self)
 var rng := RandomNumberGenerator.new()
 
 var _powers := {}
@@ -128,6 +129,7 @@ func tick(dt: float) -> void:
 	_travel(dt)
 	_share(dt)
 	court.tick(dt)
+	omens.tick(dt)
 	for t in towns:
 		if not t.steward.is_empty():
 			Steward.tick(t, dt)
@@ -986,7 +988,7 @@ func all_done() -> bool:
 
 func save() -> Dictionary:
 	var d := {"version": VERSION, "towns": towns.map(func(t: Village) -> Dictionary: return t.save()), "field": field.save() if field else {}, "rng": rng.state,
-		"court": court.save(), "abroad": abroad.save()}
+		"court": court.save(), "abroad": abroad.save(), "omens": omens.save()}
 	for key: String in SAVED:
 		d[key] = get(key)
 	return d
@@ -1012,4 +1014,5 @@ static func restore(d: Dictionary) -> Realm:
 		r._listen(r.field)
 	r.court.restore(d.get("court", {}))
 	r.abroad.restore(d.get("abroad", {}))
+	r.omens.restore(d.get("omens", {}))
 	return r

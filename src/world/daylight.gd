@@ -37,6 +37,7 @@ var ice := 0.0
 var thaw := 0.0
 var after_winter := false       # the river is still full of ice when this spring begins
 var sun_from := -1.0            # set for the title picture, where the sun stands where it looks best
+var storm := 0.0
 var flakes := GPUParticles3D.new()
 
 
@@ -225,7 +226,20 @@ func show_minute(m: float) -> void:
 	g.call("thaw_amount", thaw)
 	fog.set_shader_parameter("amount", mix[10])
 	# it snows until the ice bears, then the sky clears for the long night
-	show_snowfall(_curve([[14.5, 0.0], [15.0, 1.0], [15.9, 0.8], [16.5, 0.0]], m))
+	show_snowfall(maxf(_curve([[14.5, 0.0], [15.0, 1.0], [15.9, 0.8], [16.5, 0.0]], m), storm))
+
+
+## A storm hides the sky and everything beyond a stone's throw. Comes after show_minute().
+func show_storm(share: float) -> void:
+	env.fog_depth_begin = lerpf(90.0, 3.0, share)
+	env.fog_depth_end = lerpf(900.0, 95.0, sqrt(share))
+	env.fog_density = lerpf(env.fog_density, 1.0, smoothstep(0.0, 0.9, share))
+	env.fog_sky_affect = share
+	env.fog_light_color = env.fog_light_color.lerp(Color(0.30, 0.34, 0.46), share)
+	stars *= 1.0 - share
+	RenderingServer.global_shader_parameter_set("star_amount", stars)
+	storm = share                  # show_minute() lets it snow
+	flakes.speed_scale = 1.0 + 2.2 * share
 
 
 func show_snowfall(share: float) -> void:
