@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, build_test, roads_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, build_test, roads_test, people_test, books_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
 		if only.is_empty() and test != grow or not only.is_empty() and only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -136,6 +136,11 @@ func texts_test() -> void:
 	want.call("site.road.", ["none", "path", "planks", "mud"])
 	for page: String in Hud.PAGES:
 		want.call("page." + page, ["", ".d"])
+	for tile: String in ["heads", "houses", "born", "died", "life", "age"]:
+		want.call("people." + tile, ["", ".n", ".more", ".d"])
+	want.call("flows.for.", ["found", "eat", "fire", "need", "build", "trade", "town", "army", "gift", "feast", "lost", "loot", "journey", "court"])
+	for cause: String in ["infancy", "childbed", "sickness", "age", "hunger", "cold", "battle"]:
+		want.call("people.dead." + cause, [""])
 	for list: String in ["sell", "buy"]:
 		want.call("stores." + list, [".on", ".off"])
 	for page: String in ["goals", "learn", "thing", "talk", "court"]:
@@ -1502,6 +1507,121 @@ func years_test() -> void:
 	print("   end: ", v.sites.map(func(s: Dictionary) -> String: return s.type), " ", r.goals())
 	check(v.over == "", "the people live through %d years" % arg("years", 6))
 	check(r.age >= mini(arg("age", 2), Realm.LAST_AGE), "and reach age %d" % r.age)
+
+
+## Nothing comes into the stores or leaves them without a line in the books.
+func books_test() -> void:
+	var wrong := func(v: Village, before: Dictionary) -> Array:
+		var flows := v.flows(20)
+		return v.stock.keys().filter(func(g: String) -> bool: return v.stock[g] != before.get(g, 0) + flows.get(g, {"in": 0}).in - flows.get(g, {"out": 0}).out)
+	var v := Village.new(42)
+	var before := v.stock.duplicate()
+	play_year(v, 3, 1140.0)
+	check(wrong.call(v, before).is_empty(), "the books of the first year are right %s" % [wrong.call(v, before)])
+	var wood: Dictionary = v.flows(20).wood
+	check(wood.by.get("woodcutter", 0) > 100 and wood.by.get("build", 0) < -50 and wood.by.get("fire", 0) < 0, "wood comes from the cutters and goes into houses and hearths: %s" % [wood])
+	check(v.flows(5).wood.in < wood.in and v.books.size() <= 20, "the last minutes are only a part of it")
+	# a whole realm with court, caravans and traders
+	var r := prince(8)
+	stock_up(r)
+	var h := r.home()
+	h.books.clear()
+	before = h.stock.duplicate()
+	for i in 500 * 10:
+		if i % 50 == 0:
+			follow(r)
+		else:
+			r.tick(STEP)
+		if i == 3000:
+			for good: String in r.gifts("heron"):
+				r.abroad.give("heron", good)
+	check(wrong.call(h, before).is_empty(), "and so are those of a principality %s" % [wrong.call(h, before)])
+	var back := Village.restore(bytes_to_var(var_to_bytes(h.save())))
+	check(back.flows(20) == h.flows(20), "they are kept in the save")
+	run(back, 1300.0)
+	check(back.books.size() <= 20, "and forgotten after a year")
+
+
+## Households: who is born, who marries, who is left alone, and that the rules never lose count of them.
+func people_test() -> void:
+	var life := func(v: Village, years: float, hungry := false) -> void:
+		for i in int(years * 1200.0):
+			v.time += 1.0
+			v.want.food = 30.0 if hungry else 0.0
+			v.people.tick(1.0)
+			if int(v.clock()) in [480, 830]:
+				v._keep_weddings()
+			if i % 1200 == 1199:
+				v.people.close_year()
+	var town := func(families: int, roofs: int, seed := 3) -> Village:
+		var v := Village.new(seed)
+		v.families = families
+		v._extra["homes"] = roofs - v.homes()
+		return v
+	var v: Village = town.call(20, 999)
+	var p := v.people
+	check(p.houses.size() == 20 and p.houses.all(func(h: People.House) -> bool: return h.pair.size() == 2 and h.pair[1].woman and not h.pair[0].woman), "twenty families are twenty couples, %d people" % p.count().heads)
+	life.call(v, 8.0)
+	check(v.families > 32 and v.families < 75 and p.houses.size() == v.families, "fed and with roofs enough they become %d families and %d people in eight years" % [v.families, p.count().heads])
+	check(p.years.size() == 8 and p.years.all(func(y: Dictionary) -> bool: return y.born > People.deaths(y)) and p.curve.size() == 3 * 65, "every year is in the book")
+	var full: Village = town.call(20, 22)
+	life.call(full, 8.0)
+	check(full.families <= 22 and full.people.waiting > 5, "without roofs %d couples wait" % full.people.waiting)
+	check(full.people.count().children < p.count().children / 2, "and there are few children: %d" % full.people.count().children)
+	full._extra["homes"] = 99
+	full._keep_weddings()
+	check(full.families > 25 and full.people.waiting == 0, "new houses are filled at the next feast: %d families" % full.families)
+	var poor: Village = town.call(20, 999)
+	life.call(poor, 3.0, true)
+	check(poor.people.count().heads < 80 and poor.people.years[0].get("dead.hunger", 0) > 5, "hunger takes many: %d are left" % poor.people.count().heads)
+	# what helps
+	var before := p.expected()
+	p._health = 0.4
+	check(before > 30.0 and before < 45.0 and p.expected() > before + 6.0, "whoever is healed gets older: %.0f years, then %.0f" % [before, p.expected()])
+	# nobody is lost when a hearth goes out
+	var w: Village = town.call(9, 99)
+	var h: People.House = w.people.houses[4]
+	var all: int = w.people.count().heads
+	var orphans := h.kin.size()
+	w.people._die(h, h.pair[0], "sickness")
+	w.people._die(h, h.pair[0], "sickness")
+	check(w.people.count().heads == all - 2 and w.families == w.people.houses.size() and (orphans == 0 or w.families == 9 or not w.people.houses.has(h)), "orphans find a home with others")
+	while w.families > 1:
+		w.people._die(w.people.houses[0], w.people.houses[0].all()[0], "sickness")
+	check(w.families == 1 and w.people.count().heads > 0, "whatever happens the others take them in")
+	w.people.mourn(40)
+	check(w.people.houses.all(func(o: People.House) -> bool: return o.all().all(func(q: People.Person) -> bool: return q.woman or w.people.now() - q.born < 16.0 or w.people.now() - q.born >= 55.0)) or w.families == 0, "only men fall")
+	# the numbers of the rules win
+	v.families += 5
+	check(p.houses.size() == v.families, "newcomers are people too")
+	var gone := v.send_away(3)
+	var names := gone.map(func(l: PackedFloat32Array) -> float: return l[5])
+	v.welcome(3, gone)
+	check(p.houses.size() == v.families and p.pack(v.families - 3).map(func(l: PackedFloat32Array) -> float: return l[5]) == names, "whoever comes back is still the same")
+	# the same people after loading, and the same future
+	var twin := Village.restore(bytes_to_var(var_to_bytes(v.save())))
+	check(twin.people.pack() == p.pack() and twin.people.count() == p.count() and twin.people.years.size() == 8, "%d people come back from the save" % p.count().heads)
+	twin._extra["homes"] = v._extra.homes
+	life.call(v, 1.0)
+	life.call(twin, 1.0)
+	check(twin.people.pack() == p.pack(), "and live the same life")
+	var old := v.save()
+	old.erase("people")
+	var made := Village.restore(old)
+	check(made.people.houses.size() == v.families and made.people.ages().age > 55 and made.people.count().children > made.families, "a town from an older save gets people of all ages, the oldest is %d" % made.people.ages().age)
+	# who lives where
+	var built := Village.new(8)
+	built.stock.wood = 400
+	for i in 5:
+		put(built, "house")
+	for s in built.sites:
+		s.built = 1.0
+	built.families = 8
+	var seen := []
+	for s in built.sites:
+		seen.append_array(built.residents(s))
+	check(seen.size() == 8 and seen.all(func(o: People.House) -> bool: return seen.count(o) == 1), "every family has its house (%d in %d)" % [seen.size(), built.sites.size()])
+	check("(" in built.people.tell(built.people.houses[0]), "and a name: " + built.people.tell(built.people.houses[0]))
 
 
 func save_test() -> void:

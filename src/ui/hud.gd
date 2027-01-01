@@ -5,7 +5,7 @@ class_name Hud extends CanvasLayer
 const CHIPS := ["wood", "planks", "food", "fur", "clothes", "mead", "tools", "iron", "silver", "spear"]
 const TABS := {"home": "house", "food": "bread", "wood": "axe", "craft": "linen", "metal": "iron", "trade": "silver", "war": "shield", "great": "greathall"}
 ## The large pages with their pictures; F1 to F4 and F6 open the most important ones. Only a prince holds court.
-const PAGES := {"goals": "banner", "learn": "idea", "thing": "thing", "court": "highfort", "gods": "idol", "talk": "horn", "realm": "map", "stores": "store"}
+const PAGES := {"goals": "banner", "people": "family", "learn": "idea", "thing": "thing", "court": "highfort", "gods": "idol", "talk": "horn", "realm": "map", "stores": "store"}
 ## What each kind of warrior is known by.
 const ARMS := {"ram": "ram", "mailed": "mail", "lancer": "lamellar", "guard": "armour", "horsebow": "hornbow", "horseman": "horse", "axeman": "axe", "shield": "shield", "spear": "spear", "bow": "bow", "archer": "tower"}
 
@@ -53,6 +53,7 @@ var _crews := {}            # type -> all workshops of that kind, for the list o
 class Bar extends Control:
 	var value := 1.0
 	var color := Color.WHITE
+	var trough := Color(0, 0, 0, 0.5)
 
 	func _init(c: Color, wide := 120.0) -> void:
 		color = c
@@ -66,7 +67,7 @@ class Bar extends Control:
 		queue_redraw()
 
 	func _draw() -> void:
-		draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.5))
+		draw_rect(Rect2(Vector2.ZERO, size), trough)
 		draw_rect(Rect2(Vector2(1, 1), Vector2((size.x - 2) * value, size.y - 2)), color)
 
 
@@ -229,7 +230,7 @@ func _make_top() -> void:
 	line.add_child(_keep("top", families, func(b: Button) -> void:
 		b.text = "%d / %d" % [village.families, village.homes()]
 		var short := village.homes() < village.families and village.season() >= Village.AUTUMN
-		b.tooltip_text = Game.say("families.tip", {"n": village.families, "homes": village.homes(), "free": village.free_families()}) + ("\n" + tr("families.no_homes") if short else "")
+		b.tooltip_text = Game.say("families.tip", {"heads": village.people.count().heads, "n": village.families, "homes": village.homes(), "free": village.free_families()}) + ("\n" + tr("families.no_homes") if short else "")
 		b.add_theme_color_override("font_color", Look.ALARM if short else (Look.GREEN if village.free_families() > 0 else Look.CREAM))))
 	var loyalty := Look.row([Look.icon("loyalty"), Look.label("", 22, Look.CREAM, true)], 6)
 	line.add_child(_keep("top", loyalty, func(r: HBoxContainer) -> void:
@@ -278,7 +279,7 @@ func _chip(good: String) -> Control:
 		l.add_theme_color_override("font_color", Look.HONEY if full else (Look.ALARM if amount == 0 and good in ["wood", "food"] else Look.CREAM))
 		var tip := ""
 		if good == "food":
-			tip = tr("group.food") + "\n" + _group_list("food") + "\n" + Game.say("good.lasts", {"n": village.food() / maxf(village.families * (1.0 - village.power("less_food")), 1.0)})
+			tip = tr("group.food") + "\n" + _group_list("food") + "\n" + Game.say("good.lasts", {"n": village.food() / maxf(village.people.mouths() * (1.0 - village.power("less_food")), 1.0)})
 		else:
 			tip = tr("good." + good) + "\n" + _wrap(tr("good." + good + ".d")) + "\n" + Game.say("good.room", {"held": amount, "room": village.room(good)})
 			if good == "wood" and village.season() == Village.WINTER:
@@ -287,7 +288,7 @@ func _chip(good: String) -> Control:
 		r.tooltip_text = tip + "\n" + tr("good.click"))
 	chip.gui_input.connect(func(e: InputEvent) -> void:
 		if e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT:
-			play.open_page("stores"))
+			play.open_page("stores", "" if good == "food" else good))
 	return chip
 
 
@@ -822,6 +823,10 @@ func show_site() -> void:
 			box.add_child(_recipes(s, def))
 		if def.has("spread"):
 			box.add_child(Look.label(plot_text(s), 17, Look.DIM))
+		if def.has("homes"):
+			box.add_child(_keep("site", Look.note("", 350, 17), func(l: Label) -> void:
+				l.text = "\n".join(village.residents(s).slice(0, 5).map(village.people.tell))
+				l.visible = l.text != ""))
 		if def.has("crops") or def.has("recipes") and not def.recipes.is_empty():
 			box.add_child(_keep("site", Look.note("", 350, 17, Look.DIM), func(l: Label) -> void:
 				var road: String = ["none", "path", "planks"][village.road_of(s)]
@@ -840,7 +845,7 @@ func show_site() -> void:
 		if def.has("forest"):
 			box.add_child(Look.button(tr("site.move"), func() -> void: play.move_building(s)))
 		for link: Array in [["thing", "thing"], ["idol", "gods"], ["temple", "gods"], ["store", "stores"], ["landing", "stores"], ["market", "stores"], ["markethall", "stores"], ["harbour", "stores"],
-				["shipyard", "realm"], ["chancery", "realm"], ["tollhouse", "talk"], ["highfort", "court"], ["boyarcourt", "court"]]:
+				["shipyard", "realm"], ["chancery", "realm"], ["tollhouse", "talk"], ["house", "people"], ["clanhouse", "people"], ["tallhouse", "people"], ["highfort", "court"], ["boyarcourt", "court"]]:
 			if link[0] == s.type and (link[1] != "court" or realm.age >= 3):
 				box.add_child(Look.button(tr("page." + link[1]), func() -> void: play.open_page(link[1])))
 		box.add_child(_keep("site", Look.button("", func() -> void:

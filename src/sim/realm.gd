@@ -341,7 +341,7 @@ func propose(law: String, treat := false) -> bool:
 	if why_no_vote() != "" or treat and not home().can_pay(treat_cost()):
 		return false
 	if treat:
-		home().pay(treat_cost())
+		home().pay(treat_cost(), 1.0, "gift")
 	voted = season_count()
 	var spread := float(Data.rules.vote_spread)
 	var fine := yes_share(law, treat) + rng.randf_range(-spread, spread) > 0.5
@@ -367,7 +367,7 @@ func offering_cost(good: String) -> int:
 func offer(v: Village, god: String, good: String) -> bool:
 	if not (v.has("idol") or v.has("temple")) or v.stock[good] < offering_cost(good):
 		return false
-	v.stock[good] -= offering_cost(good)
+	v.use(good, offering_cost(good), "gift")
 	favour[god] = minf(favour[god] + float(Data.rules.offering.favour) * (1.5 if v.has("temple") else 1.0) * (1.0 + power("piety")), 100.0)
 	v.please(2.0)
 	_sum()
@@ -424,7 +424,7 @@ func give(people: String, good: String) -> bool:
 	var v := home()
 	if why_no_gift(people) != "" or v.stock[good] < gift_cost(good):
 		return false
-	v.stock[good] -= gift_cost(good)
+	v.use(good, gift_cost(good), "gift")
 	pacts.get_or_add(people, {}).gift = season_count()
 	_warm(people, float(Data.rules.gift.relation) * (1.5 if good in Data.peoples[people].likes else 1.0) * (1.0 + 0.2 * power("envoy")))
 	said.emit("gift_sent", {"by": called(people)}, Vector2.INF)
@@ -443,7 +443,7 @@ func marry(people: String) -> bool:
 	if why_no_wedding(people) != "":
 		return false
 	var v := home()
-	v.stock.feast -= ceili(v.families / 4.0)
+	v.use("feast", ceili(v.families / 4.0), "feast")
 	pacts.get_or_add(people, {}).married = true
 	pacts[people].calm = year() + 5
 	_warm(people, 25.0)
@@ -572,7 +572,7 @@ func answer(how: String) -> bool:
 		"pay":
 			if not v.can_pay(demand.takes):
 				return false
-			v.pay(demand.takes)
+			v.pay(demand.takes, 1.0, "gift")
 			_warm(by, 6.0)
 			v.please(-6.0, "war")
 			pacts.get_or_add(by, {}).calm = year()
@@ -660,7 +660,7 @@ func march(v: Village, against: String) -> void:
 	army.erase("archer")
 	for kind: String in army:
 		for good: String in Data.units[kind].get("takes", {}):
-			v.stock[good] -= army[kind] * int(Data.units[kind].takes[good])
+			v.use(good, army[kind] * int(Data.units[kind].takes[good]), "army")
 	campaign = {"by": against, "army": army, "town": v.plot}
 	field = abroad.build(against) if fort else Village.new(rng.randi() % 1000000, self, "stream" if Data.peoples[against].band.has("rider") else "river")
 	field.camp = true
@@ -708,10 +708,11 @@ func leave_field() -> void:
 	if campaign.has("army"):
 		for f in field.battle.ours():
 			for good: String in Data.units[f.kind].get("takes", {}):
-				v.gain(good, int(Data.units[f.kind].takes[good]))
+				v.gain(good, int(Data.units[f.kind].takes[good]), "army")
 		for good: String in field.stock:
-			v.gain(good, field.stock[good])
+			v.gain(good, field.stock[good], "loot")
 		v.drill = minf(v.drill + 0.25, 1.0)
+		v.people.mourn(field.tally.get("fallen", 0))
 		if campaign.get("won", false):
 			v.please(8.0, "war")
 			v.please(4.0)
@@ -744,9 +745,9 @@ static func _spot(id: String) -> Vector2:
 	return Vector2(at[0], at[1])
 
 
-func _send(kind: String, from: String, to: String, load := {}, count := 0) -> void:
+func _send(kind: String, from: String, to: String, load := {}, count := 0, who := []) -> void:
 	var whole := days_to(from, to) * float(Data.rules.day_seconds)
-	parties.append({"kind": kind, "from": from, "to": to, "left": whole, "whole": whole, "load": load, "families": count})
+	parties.append({"kind": kind, "from": from, "to": to, "left": whole, "whole": whole, "load": load, "families": count, "who": who})
 
 
 func why_not_found(plot: String) -> String:
@@ -769,9 +770,9 @@ func why_not_found(plot: String) -> String:
 func settle(plot: String) -> bool:
 	if why_not_found(plot) != "":
 		return false
-	home().pay(Data.rules.found.stock)
-	home().send_away(int(Data.rules.found.families))
-	_send("settlers", home().plot, plot, Data.rules.found.stock.duplicate(), int(Data.rules.found.families))
+	home().pay(Data.rules.found.stock, 1.0, "town")
+	var who := home().send_away(int(Data.rules.found.families))
+	_send("settlers", home().plot, plot, Data.rules.found.stock.duplicate(), int(Data.rules.found.families), who)
 	said.emit("settlers_leave", {"town": "plot." + plot}, Vector2.INF)
 	return true
 
@@ -792,7 +793,7 @@ func why_not_explore(place_id: String) -> String:
 func explore(place_id: String) -> bool:
 	if why_not_explore(place_id) != "":
 		return false
-	home().pay(Data.places[place_id].takes)
+	home().pay(Data.places[place_id].takes, 1.0, "journey")
 	_send("explorers", home().plot, place_id, Data.places[place_id].takes.duplicate())
 	said.emit("explorers_leave", {"place": "place." + place_id}, Vector2.INF)
 	return true
@@ -819,7 +820,7 @@ func _travel(dt: float) -> void:
 				var t := town(p.to)
 				for good: String in p.load:
 					if t:
-						t.gain(good, mini(p.load[good], maxi(t.room(good) - t.stock[good], 0)))
+						t.gain(good, mini(p.load[good], maxi(t.room(good) - t.stock[good], 0)), "town")
 
 
 ## A mystic place gives its gift.
@@ -859,10 +860,11 @@ func _arrive(p: Dictionary) -> void:
 	var v := Village.new(rng.randi() % 1000000, self, p.to)
 	v.time = now()
 	v.families = p.families
+	v.people.unpack(p.get("who", []))
 	for good: String in v.stock:
 		v.stock[good] = 0
 	for good: String in p.load:
-		v.gain(good, int(p.load[good]))
+		v.gain(good, int(p.load[good]), "town")
 	v.loyalty = home().loyalty
 	for e: String in Village.ESTATES:
 		v.moods[e] = 75.0
@@ -914,7 +916,7 @@ func _share(dt: float) -> void:
 	if what != "":
 		var pieces := mini(int(Data.rules.share.load), (a.stock[what] - b.stock[what]) / 2)
 		if pieces >= 3:
-			a.stock[what] -= pieces
+			a.use(what, pieces, "town")
 			_send("caravan", a.plot, b.plot, {what: pieces})
 
 
@@ -923,7 +925,7 @@ func _share(dt: float) -> void:
 func newcomers(v: Village) -> int:
 	if v.loyalty < 35.0:
 		return 0
-	return int(2.0 + v.loyalty / 25.0 + v.families * 0.1 + fame / 25.0 + power("growth"))
+	return int(2.0 + v.loyalty / 25.0 + fame / 25.0 + power("growth"))
 
 
 func great_work_done(v: Village, type: String) -> void:

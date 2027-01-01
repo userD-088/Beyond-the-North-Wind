@@ -24,7 +24,7 @@ const ESTATES := ["farm", "craft", "war", "trade"]
 const DEPOTS := ["store", "market", "markethall", "landing", "harbour"]      # where goods go
 const SAVED := ["time", "name", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
 	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared",
-	"steward", "away", "strike"]
+	"steward", "away", "strike", "books"]
 
 var land: Land
 var battle: Battle
@@ -46,7 +46,12 @@ var trial: Trial                # and what it asks of them, null if that is only
 var cleared: Array[Vector2i] = []   # the way that has been cut up to it, from the foot of the hill
 var stock := {}
 var seen := {}                  # goods that ever lay in the stores
-var families := 0
+var books := {}                 # what came into the stores and what left them in the last year: minute -> good -> what for -> pieces
+var people := People.new(self)
+var families := 0:             # households, see People
+	set(count):
+		families = maxi(count, 0)
+		people.fit(families)
 var loyalty := 0.0              # of everybody together
 var moods := {}                 # loyalty of each estate
 var comfort := {}               # need -> 0..1, how well it was met lately
@@ -107,6 +112,7 @@ func _init(from_seed: int, of: Realm = null, ground := "home", narrow := false) 
 	var rules := Data.rules
 	var rng := RandomNumberGenerator.new()
 	rng.seed = from_seed + 7
+	people.rng.seed = from_seed + 13
 	families = rules.start.families
 	loyalty = rules.start.loyalty
 	for e: String in ESTATES:
@@ -123,7 +129,7 @@ func _init(from_seed: int, of: Realm = null, ground := "home", narrow := false) 
 	battle.over.connect(_on_raid_over)
 	battle.rallied.connect(_on_rallied)
 	ways_changed.connect(_forget_ways)
-	site_changed.connect(func(_s: Dictionary) -> void: _hauls = {})
+	site_changed.connect(_forget_hauls)      # no lambda here: it would hold the village for ever
 	var middle := Land.cell(FIRE)
 	for c in _cells(Rect2i(middle - Vector2i.ONE, Vector2i(3, 3))):
 		_used[c] = -1
@@ -153,7 +159,11 @@ func year() -> int:
 
 
 func season() -> int:
-	var t := clock()
+	return season_at(time)
+
+
+static func season_at(t: float) -> int:
+	t = fmod(t, season_start(4))
 	for i in 4:
 		t -= Data.rules.season_minutes[i] * 60.0
 		if t < 0.0:
@@ -230,6 +240,7 @@ func _new_year() -> void:
 	for s in sites:
 		if s.has("crop") and s.ripe <= 0.0:      # nothing was sown: the ground had a year to itself
 			s.soil = minf(s.soil + float(Data.rules.soil.rests), 1.0)
+	record.merge(people.close_year(), true)
 	record.merge({"year": year(), "families": families, "loyalty": int(loyalty), "raid": done.get("raid_result", ""), "by": raid.get("by", "")}, true)
 	tally = {}
 	done = {}
@@ -302,19 +313,55 @@ func _plenty(goods: Array) -> String:
 	return best
 
 
-func _store(good: String, amount: int) -> bool:
+func _store(good: String, amount: int, by: String) -> bool:
 	if stock[good] + amount > room(good):
 		return false
-	gain(good, amount)
+	gain(good, amount, by)
 	tally[good] = tally.get(good, 0) + amount
 	return true
 
 
 ## Puts something into the stores, however full they are.
-func gain(good: String, amount: int) -> void:
+func gain(good: String, amount: int, by := "found") -> void:
 	stock[good] += amount
 	if amount > 0:
 		seen[good] = true
+	_book(good, amount, by)
+
+
+## Takes something out of the stores.
+func use(good: String, pieces: int, what_for: String) -> void:
+	stock[good] -= pieces
+	_book(good, -pieces, what_for)
+
+
+func _book(good: String, pieces: int, why: String) -> void:
+	if pieces == 0:
+		return
+	var minute := int(time / 60.0)
+	if not books.has(minute):
+		books[minute] = {}
+		for old: int in books.keys():
+			if old <= minute - int(season_start(4) / 60.0):
+				books.erase(old)
+	var page: Dictionary = books[minute].get_or_add(good, {})
+	page[why] = page.get(why, 0) + pieces
+
+
+## What the books say about the last minutes. good -> {"in", "out", "by": {what for: pieces, less than none for what was used}}
+func flows(minutes: int) -> Dictionary:
+	var list := {}
+	for minute: int in books:
+		if minute <= int(time / 60.0) - minutes:
+			continue
+		for good: String in books[minute]:
+			var f: Dictionary = list.get_or_add(good, {"in": 0, "out": 0, "by": {}})
+			for why: String in books[minute][good]:
+				f.by[why] = f.by.get(why, 0) + books[minute][good][why]
+	for f: Dictionary in list.values():
+		for why: String in f.by:
+			f["in" if f.by[why] > 0 else "out"] += absi(f.by[why])
+	return list
 
 
 ## What it takes, for a plot so many times as large as the usual one.
@@ -335,9 +382,9 @@ func can_pay(cost: Dictionary, share := 1.0) -> bool:
 	return true
 
 
-func pay(cost: Dictionary, share := 1.0) -> void:
+func pay(cost: Dictionary, share := 1.0, what_for := "build") -> void:
 	for good: String in cost:
-		stock[good] -= ceili(cost[good] * share)
+		use(good, ceili(cost[good] * share), what_for)
 
 
 # --- building ----------------------------------------------------------------
@@ -666,7 +713,7 @@ static func _half(cost: Dictionary, built: float) -> Dictionary:
 
 func _give_back(back: Dictionary) -> void:
 	for good: String in back:
-		stock[good] = maxi(stock[good], mini(stock[good] + back[good], room(good)))
+		gain(good, clampi(room(good) - stock[good], 0, back[good]), "build")
 
 
 func demolish(s: Dictionary) -> void:
@@ -750,6 +797,10 @@ func spot_for(s: Dictionary, id: String) -> String:
 		if why_not_add(s, id, where) in ["", "why.goods"]:
 			return where
 	return at[0]
+
+
+func _forget_hauls(_s: Dictionary) -> void:
+	_hauls = {}
 
 
 func _forget_ways() -> void:
@@ -888,7 +939,7 @@ func _glean() -> void:
 		for good: String in brings:
 			sheaf[good] = sheaf.get(good, 0) + int(brings[good]) * annexes(id)
 	for good: String in sheaf:
-		_store(good, clampi(room(good) - stock[good], 0, sheaf[good]))
+		_store(good, clampi(room(good) - stock[good], 0, sheaf[good]), "found")
 	if sheaf.values().any(func(n: int) -> bool: return n > 0):
 		said.emit("gleaned", {}, FIRE)
 
@@ -899,11 +950,11 @@ func pull_fence(c: Vector2i) -> void:
 		ways_changed.emit()
 	if land.traps.has(c) and not battle.raiding():
 		land.traps.erase(c)
-		gain("caltrop", 1)
+		gain("caltrop", 1, "build")
 		ways_changed.emit()
 	if land.fences.has(c) and not battle.raiding() and not _used.has(c):
 		land.set_fence(c, 0)
-		stock.wood = maxi(stock.wood, mini(stock.wood + 1, room("wood")))
+		gain("wood", clampi(room("wood") - stock.wood, 0, 1), "build")
 		ways_changed.emit()
 
 
@@ -1086,7 +1137,7 @@ func _consume(s: Dictionary, def: Dictionary, minutes: float) -> void:
 		for good: String in uses:
 			s[good] = s.get(good, 0.0) + float(uses[good])
 			var whole := mini(int(s[good]), stock[good])
-			stock[good] -= whole
+			use(good, whole, s.type)
 			s[good] -= whole
 
 
@@ -1171,7 +1222,7 @@ func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 		if s.load < 0:
 			return
 		for good: String in def.recipes[s.load].get("takes", {}):
-			stock[good] -= int(def.recipes[s.load].takes[good])
+			use(good, int(def.recipes[s.load].takes[good]), s.type)
 	var r: Dictionary = def.recipes[s.load]
 	s.work += minutes * float(r.per_minute) * speed
 	if s.work < 1.0:
@@ -1179,12 +1230,12 @@ func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 	if not _fits(r):
 		s.note = "full"      # the material goes back, next time there may be something else to make
 		for good: String in r.get("takes", {}):
-			stock[good] += int(r.takes[good])
+			gain(good, int(r.takes[good]), s.type)
 		s.load = -1
 		s.work = 0.0
 		return
 	for good: String in r.makes:
-		_store(good, int(r.makes[good]))
+		_store(good, int(r.makes[good]), s.type)
 	s.work -= 1.0
 	s.load = -1
 	if s.type == "woodcutter":
@@ -1232,7 +1283,7 @@ func _till(s: Dictionary, def: Dictionary, labour: float) -> void:
 		var before := int(s.work)
 		s.work = minf(s.work + bring, crop * s.ripe)
 		for i in int(s.work) - before:
-			if not _store(s.crop, 1):
+			if not _store(s.crop, 1, s.type):
 				s.work = before + i
 				s.note = "full"
 				return
@@ -1264,16 +1315,42 @@ func fires() -> float:
 	return maxf(families - _extra.get("saves", 0.0), families * 0.6)
 
 
+## The households under this roof. Families spread out before they share.
+func residents(s: Dictionary) -> Array[People.House]:
+	var list: Array[People.House] = []
+	var k := 0
+	var floor := 0
+	while k < families:
+		var before := k
+		for h in sites:
+			if h.has("fire") and h.built >= 1.0 and _homes_in(h) > floor:
+				if h.id == s.id and k < families:
+					list.append(people.houses[k])
+				k += 1
+		if k == before:
+			break       # the others have no roof
+		floor += 1
+	return list
+
+
+static func _homes_in(s: Dictionary) -> int:
+	return s.get("add", []).reduce(func(sum: int, a: Dictionary) -> int: return sum + (int(Data.annexes[a.id].get("homes", 0)) if a.built >= 1.0 else 0), int(Data.buildings[s.type].get("homes", 0)))
+
+
 func homes() -> int:
 	return sites.reduce(func(sum: int, s: Dictionary) -> int: return sum + (int(Data.buildings[s.type].get("homes", 0)) if s.built >= 1.0 else 0), int(_extra.get("homes", 0)))
 
 
 func _live(dt: float) -> void:
 	var minutes := dt / 60.0
-	appetite += families * minutes * float(Data.rules.eats_per_minute) * (1.0 - power("less_food"))
+	people.tick(dt)
+	if families == 0:
+		hearth = 0.0
+		_fall()
+	appetite += people.mouths() * minutes * float(Data.rules.eats_per_minute) * (1.0 - power("less_food"))
 	while appetite >= 1.0 and food() > 0:
 		appetite -= 1.0
-		stock[_plenty(edible())] -= 1
+		use(_plenty(edible()), 1, "eat")
 	appetite = minf(appetite, 1.0)
 	var hungry := appetite >= 1.0
 	var freezing := false
@@ -1281,7 +1358,7 @@ func _live(dt: float) -> void:
 		warmth += fires() * minutes * float(Data.rules.burns_per_minute) * (1.0 - power("less_wood"))
 		while warmth >= 1.0 and stock.wood > 0:
 			warmth -= 1.0
-			stock.wood -= 1
+			use("wood", 1, "fire")
 		warmth = minf(warmth, 1.0)
 		freezing = warmth >= 1.0 or families > homes()
 	_suffer("food", hungry, dt)
@@ -1326,7 +1403,7 @@ func _meet_needs(here: Dictionary, minutes: float) -> void:
 				var good := _plenty(need.goods)
 				if good == "":
 					break
-				stock[good] -= 1
+				use(good, 1, "need")
 				thirst[n] -= 1.0
 			met = 1.0 if thirst[n] < 1.0 else 0.0
 			thirst[n] = minf(thirst[n], 1.0)
@@ -1371,14 +1448,26 @@ func _keep_feast(kind: int) -> void:
 	var pieces := ceili(families / float(Data.rules.feast.families_per_piece))
 	if battle.raiding() or want.food > 0.0:
 		return
+	if kind in Data.rules.people.weddings.feasts.map(func(i: float) -> int: return int(i)):
+		_keep_weddings()
 	if stock.feast >= pieces:
-		stock.feast -= pieces
+		use("feast", pieces, "feast")
 		tally.feasts = tally.get("feasts", 0) + 1
 		celebrate(float(Data.rules.feast.cheer) * (1.0 + power("feast")), kind)
 		said.emit("feast.%d" % kind, {}, FIRE)
 	elif loyalty >= 40.0:
 		celebrate(4.0, kind)
 		said.emit("dance.%d" % kind, {}, FIRE)
+
+
+## Whoever has found somebody lights a hearth of their own, if there is a roof for it.
+func _keep_weddings() -> void:
+	var couples := people.wed()
+	if couples > 0:
+		welcome(0)
+		said.emit("weddings", {"n": couples}, FIRE)
+	if people.waiting > 0:
+		said.emit("weddings_wait", {"n": people.waiting}, FIRE)
 
 
 func _suffer(what: String, now: bool, dt: float) -> void:
@@ -1416,15 +1505,18 @@ func _let_go() -> void:
 			site_changed.emit(s)
 
 
-## Families go away with everything they need for a new hearth.
-func send_away(count: int) -> void:
+## Families go away with everything they need for a new hearth. Returns who they are.
+func send_away(count: int) -> Array:
+	var who := people.pack(families - count)
 	families -= count
 	_let_go()
+	return who
 
 
-## Families come to live here, and the first fire burns in their homes.
-func welcome(count: int) -> void:
+## Families come to live here, those one knows or others, and the first fire burns in their homes.
+func welcome(count: int, who := []) -> void:
 	families += count
+	people.unpack(who, families - count)
 	for s in sites:
 		if s.has("fire") and s.built >= 1.0 and s.fire <= 0.0 and _lived_in(s):
 			s.fire = 1.0
@@ -1493,7 +1585,7 @@ func quench(id: int, dt: float) -> void:
 	var share := float(Data.rules.plunder.share) * minf(float(Data.rules.plunder.hearths) / hearth_ids().size(), 1.0) * (1.0 - power("less_plunder"))
 	for good: String in stock:
 		var gone := ceili(stock[good] * share)
-		stock[good] -= gone
+		use(good, gone, "lost")
 		tally.plundered = tally.get("plundered", 0) + gone
 	said.emit("hearth_out", {"left": hearths_burning()}, hearth_centre(id))
 	battle.prizes += 1
@@ -1636,7 +1728,7 @@ func _trade(dt: float) -> void:
 	if trader_time() >= sails and _once("trader_here"):
 		if (land.frozen or not dock().is_empty()) and battle.phase != "camp":
 			done.docked = true
-			gain("silver", maxi(int(power("toll")), 0))
+			gain("silver", maxi(int(power("toll")), 0), "trade")
 			said.emit("trader_docks.ice" if land.frozen else "trader_docks", {"furs": stock.fur, "by": Realm.called(visit.by)}, on_ice() if land.frozen else middle(dock()))
 		else:
 			said.emit("trader_passes", {}, FIRE)
@@ -1675,12 +1767,12 @@ func barter(offer: Dictionary) -> bool:
 				most = good
 		if most == "":
 			return false
-		stock[most] -= 1
+		use(most, 1, "trade")
 		purse += worth(most, false)
 		tally.sold = tally.get("sold", 0) + 1
 	purse -= worth(wish, true)
 	offer[wish] -= 1
-	gain(wish, 1)
+	gain(wish, 1, "trade")
 	tally[wish] = tally.get(wish, 0) + 1
 	tally.bought = tally.get("bought", 0) + 1
 	return true
@@ -1694,17 +1786,17 @@ func _market_day() -> void:
 			most = good
 	if most != "":
 		var pieces := mini(stock[most] - sells[most], 3)
-		stock[most] -= pieces
+		use(most, pieces, "trade")
 		purse += worth(most, false) * pieces * float(Data.rules.market.share)
 		tally.sold = tally.get("sold", 0) + pieces
 	while purse >= worth("silver", true) and stock.silver < room("silver"):
 		purse -= worth("silver", true)
-		gain("silver", 1)
+		gain("silver", 1, "trade")
 	for good: String in buys:
 		var cost := ceili(worth(good, true) / worth("silver", true) * 1.5)
 		if good != "silver" and stock[good] < mini(buys[good], room(good)) and stock.silver >= cost + sells.get("silver", 0):
-			stock.silver -= cost
-			gain(good, 1)
+			use("silver", cost, "trade")
+			gain(good, 1, "trade")
 			tally.bought = tally.get("bought", 0) + 1
 			break
 
@@ -1897,7 +1989,7 @@ func muster(plan := {}) -> void:
 	for kind: String in list:
 		for i in mini(list[kind], plan.get(kind, 999)):
 			for good: String in Data.units[kind].get("takes", {}):
-				stock[good] -= int(Data.units[kind].takes[good])
+				use(good, int(Data.units[kind].takes[good]), "army")
 			if kind == "archer":
 				for s in sites:
 					if s.built >= 1.0 and battle.fighters.filter(func(f: Battle.Fighter) -> bool: return f.post == s.id and f.up()).size() < posts_of(s):
@@ -1914,7 +2006,7 @@ func dismiss() -> void:
 		return
 	for f in battle.ours():
 		for good: String in Data.units[f.kind].get("takes", {}):
-			stock[good] += int(Data.units[f.kind].takes[good])
+			gain(good, int(Data.units[f.kind].takes[good]), "army")
 	battle.disband()
 	_call_up()
 
@@ -1936,13 +2028,15 @@ func _on_rallied() -> void:
 func _on_raid_over(driven_off: bool) -> void:
 	done.raid_result = "won" if driven_off else "left"
 	var facts := {"fallen": tally.get("fallen", 0), "riders": tally.get("foes", 0), "by": Realm.called(raid.get("by", "avars"))}
+	if not camp:
+		people.mourn(facts.fallen)
 	if year() > 0 or camp:          # the first winter is about staying alive, later ones have more to win and to lose
 		please(-1.0 * facts.fallen * (1.0 - power("wounded")))
 		if driven_off:
 			var share := 1.0 + power("loot")
-			gain("iron", int(facts.riders * 0.4 * share))
-			gain("horse", int(tally.get("horses", 0) * 0.25 * share))
-			gain("silver", int(facts.riders * 0.3 * share))
+			gain("iron", int(facts.riders * 0.4 * share), "loot")
+			gain("horse", int(tally.get("horses", 0) * 0.25 * share), "loot")
+			gain("silver", int(facts.riders * 0.3 * share), "loot")
 	said.emit("raid_won" if driven_off else "raid_left", facts, FIRE)
 	drill = minf(drill + 0.2, 1.0)
 	if realm:
@@ -1958,6 +2052,7 @@ func save() -> Dictionary:
 		"trees": Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD)), "battle": battle.save(), "trial": trial.save() if trial else {}}
 	for key: String in SAVED:
 		d[key] = get(key)
+	d.people = people.save()
 	return d
 
 
@@ -1968,6 +2063,7 @@ static func restore(d: Dictionary, of: Realm = null) -> Village:
 	for key: String in SAVED:
 		if d.has(key):               # a save from before there was such a thing
 			v.set(key, d[key])
+	v.people.restore(d.get("people", {}))
 	for good: String in Data.goods:         # and the goods and needs that came later
 		v.stock.get_or_add(good, 0)
 	for need: String in Data.rules.needs:

@@ -42,7 +42,7 @@ func give(plot: String, good: String) -> bool:
 	var home := realm.home()
 	if tribes[plot].gift == realm.season_count() or home.stock[good] < realm.gift_cost(good):
 		return false
-	home.stock[good] -= realm.gift_cost(good)
+	home.use(good, realm.gift_cost(good), "gift")
 	tribes[plot].gift = realm.season_count()
 	trust(plot, float(Data.rules.tribe.gift) * (1.5 if good in folk(plot).likes else 1.0) * (1.0 + 0.2 * realm.power("envoy")))
 	_say("gift_sent", {"by": Realm.called(plot)})
@@ -69,7 +69,7 @@ func why_no_treaty(plot: String) -> String:
 func treaty(plot: String) -> bool:
 	if tribes[plot].bond != "" or why_no_treaty(plot) != "":
 		return false
-	realm.home().stock.seal -= 1
+	realm.home().use("seal", 1, "gift")
 	tribes[plot].bond = "treaty"
 	_say("treaty", {"by": Realm.called(plot)})
 	return true
@@ -90,7 +90,7 @@ func wed(plot: String) -> bool:
 	if why_no_wedding(plot) != "":
 		return false
 	var home := realm.home()
-	home.stock.feast -= ceili(home.families / 6.0)
+	home.use("feast", ceili(home.families / 6.0), "feast")
 	home.celebrate(8.0)
 	join(plot, 78.0)
 	_say("joined", {"by": Realm.called(plot), "town": "town." + plot})
@@ -114,7 +114,7 @@ func join(plot: String, mood: float) -> void:
 		for good: String in {"wood": 80, "bread": 40, "fish": 30, "spear": 8} :
 			v.gain(good, {"wood": 80, "bread": 40, "fish": 30, "spear": 8}[good])
 		for good: String in folk(plot).pays:
-			v.gain(good, int(folk(plot).pays[good]))
+			v.gain(good, int(folk(plot).pays[good]), "gift")
 	for e: String in Village.ESTATES:
 		v.moods[e] = mood
 	v.loyalty = mood
@@ -166,7 +166,7 @@ func decide(how: String) -> bool:
 			tribes.erase(plot)
 			realm.court.settled += people / 2
 			home.families += mini(people / 2, maxi(home.homes() - home.families, 2))
-			home.gain("horse", 5)
+			home.gain("horse", 5, "loot")
 			realm.court.touch("farm", -9.0)
 			_others(plot, -7.0)
 		"grow":
@@ -260,7 +260,7 @@ func _leave(men: Dictionary) -> void:
 	for kind: String in men:
 		home.away += men[kind]
 		for good: String in Data.units[kind].get("takes", {}):
-			home.stock[good] -= men[kind] * int(Data.units[kind].takes[good])
+			home.use(good, men[kind] * int(Data.units[kind].takes[good]), "army")
 
 
 func _return(men: Dictionary) -> void:
@@ -268,7 +268,7 @@ func _return(men: Dictionary) -> void:
 	for kind: String in men:
 		home.away = maxi(home.away - men[kind], 0)
 		for good: String in Data.units[kind].get("takes", {}):
-			home.gain(good, men[kind] * int(Data.units[kind].takes[good]))
+			home.gain(good, men[kind] * int(Data.units[kind].takes[good]), "army")
 
 
 func set_out() -> bool:
@@ -296,7 +296,7 @@ func _next_stop(p: Dictionary) -> void:
 	if at == home.plot:
 		_return(p.men)
 		for good: String in p.load:
-			home.gain(good, p.load[good])
+			home.gain(good, p.load[good], "trade")
 		realm.deeds.journey = true
 		realm.court.touch("war", 6.0)
 		_say("journey_home", {"load": p.load})
@@ -366,7 +366,7 @@ func sail(cargo: Dictionary, guards: int) -> bool:
 	var pieces: int = cargo.values().reduce(func(sum: int, n: int) -> int: return sum + n, 0)
 	if why_no_voyage() != "" or pieces == 0 or pieces > hold() or not home.can_pay(cargo):
 		return false
-	home.pay(cargo)
+	home.pay(cargo, 1.0, "trade")
 	var men := riders(mini(guards, int(Data.rules.voyage.most_men)))
 	_leave(men)
 	realm._send("voyage", home.plot, "greeks", cargo.duplicate())
@@ -447,7 +447,7 @@ func _reach_port(p: Dictionary) -> void:
 	var home := realm.home()
 	if p.has("back"):
 		for good: String in p.load:
-			home.gain(good, p.load[good])
+			home.gain(good, p.load[good], "trade")
 		_return(p.men)
 		if p.has("sold"):
 			realm.deeds.voyage = true

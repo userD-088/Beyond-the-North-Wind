@@ -103,8 +103,12 @@ func say(key: String, args := {}) -> String:
 	for k: String in args:
 		facts[k] = args[k]
 		if args[k] is float:
-			facts[k] = str(snappedf(args[k], 0.1)).trim_suffix(".0").replace(".", tr("decimal"))
+			facts[k] = number(args[k])
 	return tr(key).format(facts)
+
+
+func number(x: float) -> String:
+	return str(snappedf(x, 0.1)).trim_suffix(".0").replace(".", tr("decimal"))
 
 
 # --- saved games: one file each ----------------------------------------------

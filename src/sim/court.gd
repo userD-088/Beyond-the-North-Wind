@@ -43,7 +43,7 @@ func tick(dt: float) -> void:
 		paid_in = realm.season_count()
 		for post: String in offices:
 			for good: String in Data.court.offices[post].get("brings", {}):
-				home.gain(good, int(Data.court.offices[post].brings[good]) * offices[post].skill)
+				home.gain(good, int(Data.court.offices[post].brings[good]) * offices[post].skill, "court")
 	if not request.is_empty():
 		if realm.now() >= request.until:
 			answer(false)
@@ -160,11 +160,11 @@ func _rise(f: String) -> void:
 		"war":
 			for good: String in home.stock:
 				if Data.goods[good].group == "arms":
-					home.stock[good] -= home.stock[good] / 3
+					home.use(good, home.stock[good] / 3, "lost")
 			realm.fame = maxf(realm.fame - 10.0, 0.0)
 		"trade":
 			for t in realm.towns:
-				t.stock.silver /= 2
+				t.use("silver", ceili(t.stock.silver / 2.0), "lost")
 				t.visits.clear()
 		"priests":
 			touch("farm", -14.0)
@@ -174,10 +174,10 @@ func _rise(f: String) -> void:
 			if not realm.abroad.fall_away():
 				for good: String in ["planks", "fur", "silver", "cloth"]:
 					if home.stock.has(good):
-						home.stock[good] -= home.stock[good] / 3
+						home.use(good, home.stock[good] / 3, "lost")
 		"settled":
 			settled = settled / 2
-			home.stock.horse /= 2
+			home.use("horse", ceili(home.stock.horse / 2.0), "lost")
 			if not home.raid.is_empty() and not home.done.has("raid"):
 				for c: Vector2i in home.land.gates:
 					home.land.set_fence(c, 1, false, true)
@@ -301,7 +301,7 @@ func answer(yes: bool) -> bool:
 		return false
 	var def: Dictionary = Data.court.requests[request.id]
 	if yes:
-		realm.home().pay(cost())
+		realm.home().pay(cost(), 1.0, "court")
 		for people: String in def.get("relations", {}):
 			realm._warm(people, float(def.relations[people]))
 		if def.has("gives"):
@@ -311,7 +311,7 @@ func answer(yes: bool) -> bool:
 			_say("ride_lost")
 		else:
 			for good: String in def.get("gain", {}):
-				realm.home().gain(good, int(def.gain[good]))
+				realm.home().gain(good, int(def.gain[good]), "court")
 	var hearts: Dictionary = def.yes if yes else def.no
 	for f: String in hearts:
 		touch(f, float(hearts[f]))

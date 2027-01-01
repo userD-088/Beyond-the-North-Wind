@@ -574,6 +574,8 @@ func game() -> void:
 	p.world.ways.at_once = true
 	if opts.has("bare"):       # without the surface
 		p.hud.hide()
+	if opts.has("flat"):       # nothing but the surface, which is quick
+		get_viewport().disable_3d = true
 	if opts.get("at", "") == "sunrise":
 		p.see_it_rise()
 	elif opts.has("omen"):
@@ -641,11 +643,14 @@ func game() -> void:
 	if opts.has("bare"):
 		p.selected.clear()
 	RenderingServer.render_loop_enabled = true
-	for page: String in opts.get("pages", "").split(",", false):       # several of them in one go:  pages=goals,learn:bows
+	for page: String in opts.get("pages", "").split(",", false):       # several of them in one go:  pages=goals,learn:bows,stores:_flowing:_good.rye
 		p.open_page(page.get_slice(":", 0))
-		if ":" in page:
-			p.menu._chosen = page.get_slice(":", 1)
-			p.menu.open(page.get_slice(":", 0))
+		for part: String in page.split(":").slice(1):
+			if part.begins_with("_"):
+				p.menu.set(part.get_slice(".", 0), part.get_slice(".", 1) if "." in part else true)
+			else:
+				p.menu._chosen = part
+		p.menu.open(page.get_slice(":", 0))
 		await snap("_" + page.replace(":", "-"), 3)
 	if not opts.has("pages"):
 		await snap("", 3)

@@ -26,6 +26,10 @@ var _picking := false      # somebody is being chosen to look after a town
 var _cargo := {}           # what the ships shall carry
 var _guards := 8
 var _sleds_out := 4
+var _numbers := false      # the charts as tables
+var _flowing := false      # the stores as what was made and used
+var _span := 20            # and of how many minutes
+var _good := ""            # the one whose details are shown
 
 
 ## A tribe, or what became of a town that has left us.
@@ -96,6 +100,9 @@ func _init(of: Play, what: String, about := "") -> void:
 	realm = of.realm
 	village = of.village
 	page = what
+	if what == "stores" and about != "":
+		_good = about
+		_flowing = true
 
 
 func _ready() -> void:
@@ -228,6 +235,103 @@ func _buy(text: String, good: String, pieces: int, action: Callable, tip := "") 
 	b.add_theme_constant_override("icon_max_width", 26)
 	b.disabled = village.stock[good] < pieces if village else true
 	return b
+
+
+# --- the people --------------------------------------------------------------
+
+func _people() -> Control:
+	var p := village.people
+	var c := p.count()
+	var r := p.rates()
+	var a := p.ages()
+	var tiles := HBoxContainer.new()
+	tiles.add_theme_constant_override("separation", 12)
+	var facts := {"heads": c.heads, "children": c.children, "grown": c.grown, "old": c.old, "growth": "%+d" % roundi(p.growth()), "houses": village.families, "homes": village.homes(), "size": c.heads / maxf(village.families, 1.0),
+		"born": int(r.born), "died": int(r.died), "life": int(p.expected()), "grownup": int(p.expected(16)), "age": int(a.middle), "oldest": a.oldest, "years": a.age, "saved": roundi(p.health() * 100.0), "pace": int(Data.rules.people.pace)}
+	for tile: String in ["heads", "houses", "born", "died", "life", "age"]:
+		var card := _card(Look.column([_wide(Look.label(tr("people." + tile), 17, Look.FADED)), Look.title(Game.say("people.%s.n" % tile, facts), 34), _wide(Look.note(Game.say("people.%s.more" % tile, facts), 0, 17))], 0), true)
+		card.tooltip_text = Hud._wrap(Game.say("people.%s.d" % tile, facts), 54)
+		tiles.add_child(card)
+	var list: Array[Control] = [_wide(Look.note(Game.say("people.how", facts), 0, 18, Look.FADED)), tiles]
+	if p.waiting > 0:
+		list.append(_wide(Look.note(Game.say("people.waiting", {"n": p.waiting}), 0, 20, Look.BLOOD)))
+	if _numbers:
+		list.append(_years_table())
+	else:
+		var names: Array[String] = [tr("people.children"), tr("people.grown"), tr("people.old")]
+		var colors: Array[Color] = [Charts.YOUNG, Charts.PLUS, Charts.MINUS]
+		var layers := Charts.Layers.new(300, p.curve, int(village.time / People.BEAT) + 1 - p.curve.size() / 3, names, colors)
+		var who := {}
+		for i in [2, 1, 0]:
+			who[names[i]] = colors[i]
+		var books: Array = p.years.slice(-11) + [p.book]
+		var moves := [[], []]
+		for i in books.size():
+			var n := village.year() + 2 - books.size() + i
+			var head := Game.say("chart.year", {"n": n}) if i < books.size() - 1 else Game.say("chart.so_far", {"n": n})
+			moves[0].append([str(n), head, books[i].get("born", 0), People.deaths(books[i])])
+			moves[1].append([str(n), head, books[i].get("came", 0), books[i].get("left", 0)])
+		var above := Look.row([_chart(tr("people.curve"), who, layers, 1.5), _chart(tr("people.pyramid"), {tr("people.men"): Charts.PLUS, tr("people.women"): Charts.MINUS}, Charts.Pyramid.new(300, p.pyramid()))], 12)
+		var below := Look.row([_chart(tr("people.births"), {tr("people.came_to_life"): Charts.PLUS, tr("people.dead"): Charts.MINUS}, Charts.UpDown.new(190, moves[0], tr("people.came_to_life"), tr("people.dead"))),
+			_chart(tr("people.moves"), {tr("people.came"): Charts.PLUS, tr("people.left"): Charts.MINUS}, Charts.UpDown.new(190, moves[1], tr("people.came"), tr("people.left"))), _causes(p)], 12)
+		list.append_array([above, below])
+	var turn := Look.button(tr("chart.pictures" if _numbers else "chart.numbers"), func() -> void:
+		_numbers = not _numbers
+		_again())
+	turn.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	list.append(turn)
+	return _scroll(Look.column(list, 12))
+
+
+static func _chart(title: String, colors: Dictionary, plot: Control, wide := 1.0) -> Control:
+	var card := _card(Look.column([Look.row([Look.label(title, 20, Look.RUST, true), _gap(), Charts.legend(colors)], 10), plot], 4), true)
+	card.size_flags_stretch_ratio = wide
+	return card
+
+
+## What took most of them, all years together.
+func _causes(p: People) -> Control:
+	var all := {}
+	for b: Dictionary in p.years + [p.book]:
+		for key: String in b:
+			if key.begins_with("dead."):
+				all[key] = all.get(key, 0) + b[key]
+	var keys := all.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool: return all[a] > all[b])
+	var list: Array[Control] = [Look.label(tr("people.causes"), 20, Look.RUST, true)]
+	for key: String in keys:
+		var name := Look.label(tr("people." + key), 17)
+		name.custom_minimum_size.x = 168
+		var bar := Hud.Bar.new(Charts.MINUS)
+		bar.trough = TROUGH
+		bar.show_value(all[key] / float(all[keys[0]]))
+		var n := Look.label(str(all[key]), 17, Look.INK, true)
+		n.custom_minimum_size.x = 40
+		n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		list.append(Look.row([name, bar, n], 8))
+	if keys.is_empty():
+		list.append(_wide(Look.note(tr("people.nobody_died"), 0, 18)))
+	return _card(Look.column(list, 6), true)
+
+
+## The same as numbers, one line for every year.
+func _years_table() -> Control:
+	var g := GridContainer.new()
+	g.columns = 9
+	g.add_theme_constant_override("h_separation", 34)
+	g.add_theme_constant_override("v_separation", 5)
+	for head: String in ["chart.year.head", "people.heads", "people.houses", "people.came_to_life", "people.dead", "people.came", "people.left", "people.weddings", "people.lived"]:
+		g.add_child(Look.label(tr(head), 18, Look.RUST, true))
+	var p := village.people
+	var books: Array = [p.book.merged({"year": village.year() + 1, "heads": p.count().heads, "houses": village.families})] + p.years.duplicate()
+	books.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.year > b.year)
+	for b: Dictionary in books:
+		var dead := People.deaths(b)
+		for text: String in [str(b.year), str(b.heads), str(b.houses), str(b.get("born", 0)), str(dead), str(b.get("came", 0)), str(b.get("left", 0)), str(b.get("weddings", 0)), str(b.get("lived", 0) / dead) if dead > 0 else "–"]:
+			var l := Look.label(text, 19)
+			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			g.add_child(l)
+	return _card(g, true)
 
 
 # --- goals -------------------------------------------------------------------
@@ -953,6 +1057,155 @@ func _voyage(side: VBoxContainer) -> void:
 # --- the stores --------------------------------------------------------------
 
 func _stores() -> Control:
+	var sides := Look.row([], 8)
+	for side: Array in [["stores.stock", false], ["stores.flows", true]]:
+		var b := Look.button(tr(side[0]), func() -> void:
+			_flowing = side[1]
+			_again())
+		b.toggle_mode = true
+		b.set_pressed_no_signal(_flowing == side[1])
+		sides.add_child(b)
+	var body := _flows() if _flowing else _stock()
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return Look.column([sides, body], 10)
+
+
+## What was made of every good and what was used, and how long it lasts that way. Beside it where one good comes from and where it goes.
+func _flows() -> Control:
+	var year := int(Village.season_start(4) / 60.0)
+	var span := clampf(village.time / 60.0 - (village.books.keys().min() if not village.books.is_empty() else 0), 1.0, _span)
+	var flows := village.flows(_span)
+	var choice := Look.row([Look.label(tr("flows.span"), 18, Look.FADED)], 8)
+	for n: int in [5, year]:
+		var b := Look.button(Game.say("flows.minutes", {"n": n}) if n < year else tr("flows.year"), func() -> void:
+			_span = n
+			_again())
+		b.toggle_mode = true
+		b.set_pressed_no_signal(_span == n)
+		choice.add_child(b)
+	choice.add_child(_gap())
+	choice.add_child(Charts.legend({tr("flows.made"): Charts.PLUS, tr("flows.used"): Charts.MINUS}))
+	var wide := get_viewport_rect().size.x > 1560.0
+	var columns := HBoxContainer.new()
+	columns.add_theme_constant_override("separation", 20)
+	var lists: Array[VBoxContainer] = []
+	for i in 2 if wide else 1:
+		lists.append(VBoxContainer.new())
+		lists[i].size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		lists[i].add_theme_constant_override("separation", 2)
+		columns.add_child(lists[i])
+	var at := {"timber": 0, "food": 0, "cloth": 1, "ware": 1, "metal": 1, "arms": 1}
+	for group: String in at:
+		var goods := Data.goods.keys().filter(func(g: String) -> bool: return Data.goods[g].group == group and village.seen.has(g))
+		if goods.is_empty():
+			continue
+		var list := lists[at[group] if wide else 0]
+		list.add_child(Look.label(tr("group." + group), 20, Look.RUST, true))
+		for good: String in goods:
+			if _good == "":
+				_good = good
+			list.add_child(_flow_row(good, flows.get(good, {"in": 0, "out": 0}), span))
+	var left := Look.column([choice, _scroll(columns)], 8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return Look.row([left, _flow_details(flows.get(_good, {"in": 0, "out": 0, "by": {}}), span)], 20)
+
+
+func _flow_row(good: String, f: Dictionary, span: float) -> Control:
+	var b := Look.button("", func() -> void:
+		_good = good
+		_again(), Hud._wrap(tr("good.%s.d" % good)))
+	b.custom_minimum_size.y = 36
+	for state: Array in [["normal", 0.0], ["hover", 0.10], ["pressed", 0.18]]:
+		b.add_theme_stylebox_override(state[0], Look.flat(Color(Look.HONEY, 0.45) if good == _good else Color(Look.INK, state[1]), Color.TRANSPARENT, 0, 6, Vector2(4, 2)))
+	var name := Look.label(tr("good." + good), 18)
+	name.custom_minimum_size.x = 130
+	var row := Look.row([Look.icon(good, 30), name, Charts.Pair.new(f.in, f.out)], 7)
+	for cell: Array in [["+%d" % f.in if f.in else "–", 50, Look.INK], ["−%d" % f.out if f.out else "–", 50, Look.INK], [_runs(good, f, span), 150, Look.BLOOD if f.out > 0 and village.stock[good] == 0 or f.out > f.in and village.stock[good] / float(f.out - f.in) * span < 5.0 else Look.FADED]]:
+		var l := Look.label(cell[0], 17, cell[2], cell[1] < 100)
+		l.custom_minimum_size.x = cell[1]
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		row.add_child(l)
+	row.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT, Control.PRESET_MODE_MINSIZE, 3)
+	row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	for c: Control in row.get_children():
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	b.add_child(row)
+	return b
+
+
+## When the stores will be empty or full if everything goes on like this.
+func _runs(good: String, f: Dictionary, span: float) -> String:
+	if village.stock[good] == 0:
+		return tr("flows.gone")
+	if f.in == 0 and f.out == 0:
+		return tr("flows.still")
+	if village.stock[good] >= village.room(good):
+		return tr("flows.is_full")
+	var more: float = (f.in - f.out) / span
+	var minutes := ceili((village.room(good) - village.stock[good] if more > 0.0 else village.stock[good]) / maxf(absf(more), 0.01))
+	return Game.say("flows.full" if more > 0.0 else "flows.empty", {"n": minutes}) if minutes <= 100 else tr("flows.even")
+
+
+func _flow_details(f: Dictionary, span: float) -> Control:
+	var box := VBoxContainer.new()
+	box.custom_minimum_size.x = 400
+	box.add_theme_constant_override("separation", 8)
+	if _good == "":
+		return box
+	box.add_child(Look.row([Look.icon(_good, 54), Look.column([Look.title(tr("good." + _good), 25), Look.label(Game.say("flows.stock", {"n": village.stock[_good], "room": village.room(_good)}), 18, Look.FADED)], 0)], 12))
+	var facts := {"made": f.in / span, "used": f.out / span}
+	box.add_child(Look.note(Game.say("flows.rate", facts), 400, 19))
+	var minutes := []
+	var now := int(village.time / 60.0)
+	var year := int(Village.season_start(4) / 60.0)
+	for minute in range(now - year + 1, now + 1):
+		var day := {"in": 0, "out": 0}
+		var by: Dictionary = village.books.get(minute, {}).get(_good, {})
+		for why: String in by:
+			day["in" if by[why] > 0 else "out"] += absi(by[why])
+		if minute >= 0:
+			var season := Village.season_at(minute * 60.0)
+			var middle := int((Village.season_start(season) + Village.season_start(season + 1)) / 120.0) == minute % year
+			minutes.append([tr("season.%d" % season) if middle else "", Game.say("flows.when", {"season": tr("season.%d" % Village.season_at(minute * 60.0)), "n": minute % year + 1}), day.in, day.out])
+	box.add_child(Charts.UpDown.new(170, minutes, tr("flows.made"), tr("flows.used")))
+	for side: Array in [["flows.from", 1, Charts.PLUS, f.in], ["flows.to", -1, Charts.MINUS, f.out]]:
+		var keys: Array = f.by.keys().filter(func(why: String) -> bool: return f.by[why] * side[1] > 0)
+		keys.sort_custom(func(a: String, b: String) -> bool: return absi(f.by[a]) > absi(f.by[b]))
+		if keys.is_empty():
+			continue
+		box.add_child(Look.label(tr(side[0]), 18, Look.RUST, true))
+		for why: String in keys.slice(0, 7):
+			var name := Look.label(tr(("b." if Data.buildings.has(why) else "flows.for.") + why), 17)
+			name.custom_minimum_size.x = 190
+			var bar := Hud.Bar.new(side[2])
+			bar.trough = TROUGH
+			bar.show_value(absi(f.by[why]) / float(side[3]))
+			var n := Look.label(str(absi(f.by[why])), 17, Look.INK, true)
+			n.custom_minimum_size.x = 44
+			n.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+			box.add_child(Look.row([name, bar, n], 8))
+	# who could make it, and what keeps them from it
+	var idle := village.sites.filter(func(s: Dictionary) -> bool: return s.built >= 1.0 and (Data.buildings[s.type].get("crops", {}).has(_good) and s.get("crop", "") == _good
+			or Data.buildings[s.type].get("recipes", []).any(func(r: Dictionary) -> bool: return r.makes.has(_good) and village.can_use(r))))
+	if not idle.is_empty():
+		box.add_child(Look.label(tr("flows.makers"), 18, Look.RUST, true))
+		var states := {}
+		for s: Dictionary in idle:
+			var state := "%s: %s" % [play.hud.called(s), Hud.note_text(s) if s.staffed else tr("flows.nobody")]
+			states[state] = states.get(state, 0) + 1
+		for state: String in states:
+			box.add_child(Look.note(("%d × " % states[state] if states[state] > 1 else "") + state, 400, 17))
+	return _scroll_narrow(box)
+
+
+static func _scroll_narrow(inside: Control) -> ScrollContainer:
+	var s := _scroll(inside)
+	s.size_flags_horizontal = Control.SIZE_FILL
+	s.custom_minimum_size.x = inside.custom_minimum_size.x + 14
+	return s
+
+
+func _stock() -> Control:
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 14)
 	var lists := []

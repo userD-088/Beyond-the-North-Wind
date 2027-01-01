@@ -147,6 +147,9 @@ static func lines(v: Village) -> Array[String]:
 		elif good not in ["wood", "spear"] and t.get(good, 0) > t.get(best, 0):
 			best = good
 	var list: Array[String] = ["families" if lived else "nobody"]
+	if t.has("heads"):
+		facts.merge({"born": t.born, "died": t.died, "heads": t.heads})
+		list.append("people")
 	if facts.lost > 0:
 		list.append("lost")
 	list.append("trees")

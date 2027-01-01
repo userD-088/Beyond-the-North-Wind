@@ -167,7 +167,7 @@ func answer(how: String) -> bool:
 		return true              # whoever goes still has to choose the sleds: set_out()
 	now = {}
 	take_food(v, choice[1].get("food", 0))
-	v.pay(_without_food(choice[1]))
+	v.pay(_without_food(choice[1]), 1.0, "gift")
 	for good: String in choice[2]:
 		v.gain(good, int(choice[2][good]))
 	if id == "caravan":
@@ -180,8 +180,7 @@ func answer(how: String) -> bool:
 	match id:
 		"embers": v.celebrate(4.0, 3)
 		"birds":
-			v.send_away(1)
-			back.append({"year": realm.year(), "town": v.plot, "families": 1, "elk": 0, "news": "omen.birds.back"})
+			back.append({"year": realm.year(), "town": v.plot, "families": 1, "who": v.send_away(1), "elk": 0, "news": "omen.birds.back"})
 		"stone":
 			v.done["feast3"] = true      # nobody dances tonight
 			_go_to_the_stone()
@@ -213,7 +212,7 @@ static func _without_food(cost: Dictionary) -> Dictionary:
 ## So many pieces of whatever there is most of.
 static func take_food(v: Village, pieces: int) -> void:
 	for i in pieces:
-		v.stock[v._plenty(Village.edible())] -= 1
+		v.use(v._plenty(Village.edible()), 1, "journey")
 
 
 func _say(key: String, v: Village) -> void:
@@ -243,8 +242,8 @@ func _welcome_back() -> void:
 		var v := realm.town(b.town)
 		if v == null:
 			v = realm.home()
-		v.welcome(b.families)
-		v.gain("elk", b.elk)
+		v.welcome(b.families, b.get("who", []))
+		v.gain("elk", b.elk, "journey")
 		_say(b.news, v)
 
 
@@ -283,9 +282,8 @@ func set_out(sleds: int) -> bool:
 		return false
 	var v := _town()
 	take_food(v, gear(sleds).food)
-	v.pay(_without_food(gear(sleds)))
-	v.send_away(sleds)
-	realm.campaign = {"trek": true, "town": v.plot, "families": sleds}
+	v.pay(_without_food(gear(sleds)), 1.0, "journey")
+	realm.campaign = {"trek": true, "town": v.plot, "families": sleds, "who": v.send_away(sleds)}
 	now = {}
 	var trek: Trek = _next_land(0).trial
 	trek.load_up(sleds)
@@ -320,7 +318,7 @@ func come_home(trek: Trek) -> void:
 	var v := realm.town(realm.campaign.get("town", ""))
 	if v == null:
 		v = realm.home()
-	back.append({"year": realm.year(), "town": v.plot, "families": int(realm.campaign.get("families", trek.sleds)), "elk": trek.sleds * int(Data.rules.trek.takes.elk), "news": "omen.trek.back"})
+	back.append({"year": realm.year(), "town": v.plot, "families": int(realm.campaign.get("families", trek.sleds)), "who": realm.campaign.get("who", []), "elk": trek.sleds * int(Data.rules.trek.takes.elk), "news": "omen.trek.back"})
 	if trek.state in ["given", "kept"]:
 		elk = trek.state
 	if elk == "given":

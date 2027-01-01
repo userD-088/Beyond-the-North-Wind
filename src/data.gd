@@ -14,6 +14,7 @@ static var plots: Dictionary = read("data/plots.json")
 static var places: Dictionary = read("data/places.json")
 static var court: Dictionary = read("data/court.json")
 static var tribes: Dictionary = read("data/tribes.json")
+static var names: Dictionary = read("data/names.json")
 
 
 ## The finished game also has these files lying next to the program, and those win: anyone can try other numbers
