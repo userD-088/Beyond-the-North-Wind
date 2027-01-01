@@ -1398,6 +1398,14 @@ func save_test() -> void:
 	for i in 600:
 		r.tick(STEP)
 	check(r.home().over == "" and r.towns.size() > 1, "and goes on: %d families, %d towns, %d at court" % [r.home().families, r.towns.size(), r.court.offices.size()])
+	var stored: Dictionary = FileAccess.open("res://tests/realm_0_2.var", FileAccess.READ).get_var()      # kept by version 0.2.0 in the middle of a raid
+	var old := Realm.restore(stored)
+	check(stored.version == Realm.VERSION and old.home().families == stored.towns[0].families and old.home().battle.raiding(), "a realm from version 0.2 opens")
+	old.home().battle.let_captain_lead()
+	for i in 3000:
+		if old.home().battle.raiding():
+			old.tick(STEP)
+	check(old.home().over == "" and old.home().done.has("raid_result"), "and its raid is fought to the end: %s, %d families" % [old.home().done.get("raid_result", "-"), old.home().families])
 
 
 func cozy_test() -> void:
