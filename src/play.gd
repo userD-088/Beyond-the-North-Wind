@@ -146,7 +146,7 @@ func _face_trial() -> void:
 		_along = world.trial.sleds_at()
 		eye.bounds = Rect2(-240, -520, 480, 860)
 		eye.turn = atan2(way.x, -way.y) + 0.30
-		eye.tilt = -0.30
+		eye.tilt = -0.25
 		eye.lift = 0.20
 		eye.go(_along, 38.0)
 		eye.place()
@@ -161,7 +161,7 @@ func _face_trial() -> void:
 	if trial.kind != "hunt":
 		var out := (village.foot_of_hill() - village.land.hill).normalized()
 		eye.turn = atan2(-out.x, out.y) + 0.35
-		eye.tilt = -0.30
+		eye.tilt = -0.26
 		eye.go(village.land.hill + out * 2.0, 36.0)
 	else:
 		eye.go(trial.sled().lerp(trial.pos, 0.5), 52.0)
@@ -173,7 +173,7 @@ func _face_trial() -> void:
 func see_it_rise() -> void:
 	eye.pace = 0.11
 	eye.face(PI)
-	eye.tilt = -0.42
+	eye.tilt = -0.40
 	eye.lift = 0.20
 	eye.go(village.trial.spot(village.trial.path().get_baked_length()) + Vector2(0, -17.0 - TrekView.GATE), 26.0)
 
@@ -189,7 +189,7 @@ func _on_omen() -> void:
 func look_at_it() -> void:
 	var o: Dictionary = realm.omens.now
 	var out: Vector2 = o.at - Village.FIRE
-	eye.lean = {"rise": -0.21, "embers": 0.42, "singer": 0.42}.get(o.id, 0.0)      # over the roofs, or down between them
+	eye.lean = {"rise": -0.13, "embers": 0.45, "singer": 0.45}.get(o.id, 0.0)      # over the roofs, or down between them
 	if o.id == "rise":
 		eye.face(0.0)
 		eye.lift = 0.55
@@ -370,8 +370,7 @@ func _unhandled_input(e: InputEvent) -> void:
 		_button(e)
 	elif e is InputEventMouseMotion:
 		if _turning:
-			eye.turn += e.relative.x * 0.006
-			eye.tilt = clampf(eye.tilt + e.relative.y * 0.004, -0.35, 0.5)
+			eye.swing(e.relative)
 		elif _right and selected.is_empty():
 			eye.slide(-e.relative * eye.far * 0.0012)
 

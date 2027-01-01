@@ -32,7 +32,7 @@ void vertex() {
 	dim = clouded(p);
 	vec4 l = vec4(0.0);
 	if (at.x > 0.01 && at.y > 0.01 && at.x < 0.99 && at.y < 0.99) {
-		l = textureLod(lie, at * (256.0 / 257.0) + 0.5 / 257.0, 0.0);
+		l = textureLod(lie, (at * vec2(textureSize(lie, 0) - 1) + 0.5) / vec2(textureSize(lie, 0)), 0.0);
 		vec4 m = textureLod(mask, at, 0.0);
 		float patch_a = textureLod(noise_tex, p * 0.017 + 0.2, 0.0).r;
 		float patch_b = textureLod(noise_tex, p * 0.043, 0.0).r;

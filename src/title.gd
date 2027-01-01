@@ -4,7 +4,7 @@ extends Node3D
 const PACE := 1.15
 const GAP := 23.0
 
-var land := Land.new(3)
+var land := Land.new(3, "river", true)
 var light := Daylight.new()
 var crowd := Crowd.new({"man": 16, "woman": 8, "elk": 8})
 var wood := ShaderMaterial.new()

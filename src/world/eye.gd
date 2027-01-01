@@ -2,11 +2,12 @@ class_name Eye extends Node3D
 ## The camera: looks at a spot on the ground, turns round it and comes closer. The closer, the flatter it looks.
 
 const NEAREST := 15.0
-const FARTHEST := 150.0
+const FARTHEST := 420.0
+const FIELD := 36.0          # degrees from the lower to the upper edge of the picture
 
 var land: Land
 var camera := Camera3D.new()
-var bounds := Rect2(-Land.HALF + 16.0, -52.0, Land.SIDE - 32.0, Land.CORNER.y + Land.SIDE + 36.0)        # the ground it may look at
+var bounds := Rect2(-Land.HALF + 16.0, -110.0, Land.SIDE - 32.0, Land.CORNER.y + Land.SIDE + 94.0)       # the ground it may look at
 var free := true           # false while something else moves the camera or a menu is open
 var spot := Village.FIRE   # where it wants to look
 var turn := 0.0            # 0 looks north, radians clockwise
@@ -25,9 +26,9 @@ var _lift := 0.0
 
 func _init(over: Land) -> void:
 	land = over
-	camera.fov = 36.0
+	camera.fov = FIELD
 	camera.near = 0.5
-	camera.far = 1500.0
+	camera.far = 2600.0
 	add_child(camera)
 	camera.make_current()
 	place()
@@ -84,24 +85,32 @@ func slide(by: Vector2) -> void:
 ## steps > 0 comes closer, towards what lies under the mouse.
 func zoom(steps: float, mouse: Vector2) -> void:
 	var before := far
-	far = clampf(far * pow(0.88, steps), NEAREST, FARTHEST)
+	far = clampf(far * pow(0.87, steps), NEAREST, FARTHEST)
 	if steps > 0.0:
 		var under := ground_at(mouse)
 		spot = (under + (spot - under) * (far / before)).clamp(bounds.position, bounds.end)
 
 
+## Turns with the mouse: x round the spot, y steeper or flatter.
+func swing(by: Vector2) -> void:
+	turn += by.x * 0.006
+	tilt = clampf(tilt + by.y * 0.004, -0.6, 0.8)
+
+
 func _aim() -> void:
-	var pitch := clampf(lerpf(deg_to_rad(23.0), deg_to_rad(50.0), smoothstep(NEAREST, 115.0, _far)) + _tilt, deg_to_rad(9.0), deg_to_rad(80.0))
+	var pitch := clampf(deg_to_rad(19.0 + 21.0 * sqrt(maxf(_far - NEAREST, 0.0) / (FARTHEST - NEAREST))) + _tilt, deg_to_rad(6.0), deg_to_rad(80.0))
 	var back := Vector2(0, 1).rotated(_turn)
 	var look := land.ground(_spot) + Vector3(0, 1.2, 0)
 	var at := look + Vector3(back.x * cos(pitch), sin(pitch), back.y * cos(pitch)) * _far
 	at.y = maxf(at.y, land.height(at.x, at.z) + 2.5)
 	camera.transform = Transform3D(Basis.looking_at(look - at) * Basis(Vector3.RIGHT, _lift), at)
+	Daylight.reach = _far
 	RenderingServer.global_shader_parameter_set("eye_reach", at.distance_to(look))
 	RenderingServer.global_shader_parameter_set("eye_spot", look)
 
 
 func _exit_tree() -> void:
+	Daylight.reach = Daylight.USUAL
 	RenderingServer.global_shader_parameter_set("eye_reach", 0.0)
 
 

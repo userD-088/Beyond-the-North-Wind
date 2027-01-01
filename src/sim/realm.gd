@@ -9,7 +9,8 @@ signal age_began(index: int)
 signal ended                                               # the last fire of the last town is out
 signal finished                                            # everything this version has to offer is done
 
-const VERSION := 4
+const VERSION := 5
+const OLDEST := 4                      # whose saves still open
 const LAST_AGE := 3
 const SAVED := ["here", "cozy", "age", "age_year", "known", "masters", "studied", "patron", "favour", "laws", "voted", "relations", "pacts", "fame",
 	"found", "parties", "demand", "campaign", "deeds", "told_finish"]
@@ -992,6 +993,11 @@ func save() -> Dictionary:
 	for key: String in SAVED:
 		d[key] = get(key)
 	return d
+
+
+## True if a save or the note about it is of a kind that this version reads.
+static func opens(d: Dictionary) -> bool:
+	return d.get("version", 0) >= OLDEST and d.get("version", 0) <= VERSION
 
 
 static func restore(d: Dictionary) -> Realm:

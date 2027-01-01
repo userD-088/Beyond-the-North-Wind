@@ -61,7 +61,6 @@ func _unhandled_input(e: InputEvent) -> void:
 		elif e.pressed and e.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_eye.zoom(-1.0, e.position)
 	elif e is InputEventMouseMotion and _turning:
-		_eye.turn += e.relative.x * 0.006
-		_eye.tilt = clampf(_eye.tilt + e.relative.y * 0.004, -0.35, 0.5)
+		_eye.swing(e.relative)
 	elif e is InputEventKey and e.pressed and e.keycode == KEY_ESCAPE:
 		Game.open_title()

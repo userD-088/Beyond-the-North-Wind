@@ -41,7 +41,7 @@ void fragment() {
 	vec4 m = texture(mask, at);
 	vec4 l = vec4(world.y, UV.x, UV.y, UV2.x);          // beyond the map the mesh knows
 	if (at.x > 0.0 && at.y > 0.0 && at.x < 1.0 && at.y < 1.0) {
-		l = texture(lie, at * (256.0 / 257.0) + 0.5 / 257.0);
+		l = texture(lie, (at * vec2(textureSize(lie, 0) - 1) + 0.5) / vec2(textureSize(lie, 0)));
 	} else {
 		m = vec4(0.0);
 	}

@@ -14,7 +14,7 @@ signal ended(won: bool)
 
 enum { SPRING, SUMMER, AUTUMN, WINTER }
 
-const VERSION := 3
+const VERSION := 4
 const FIRE := Vector2(1, 7)     # the fire the first families brought with them
 const SHORE_FAULTS := 3         # cells of a pier that may lie wrong
 const STEEPEST := 2.6           # metres a plot may rise from one corner to the other
@@ -96,12 +96,12 @@ var _ways := {}                 # doors and their ways to the fire as far as som
 var _open := {}
 
 
-func _init(from_seed: int, of: Realm = null, ground := "home") -> void:
+func _init(from_seed: int, of: Realm = null, ground := "home", narrow := false) -> void:
 	if of:
 		_realm = weakref(of)
 	plot = ground
 	gifts = Data.plots[plot].gifts
-	land = Land.new(from_seed, Data.plots[plot].ground)
+	land = Land.new(from_seed, Data.plots[plot].ground, narrow)
 	var rules := Data.rules
 	var rng := RandomNumberGenerator.new()
 	rng.seed = from_seed + 7
@@ -1828,7 +1828,7 @@ func _on_raid_over(driven_off: bool) -> void:
 # --- saving ------------------------------------------------------------------
 
 func save() -> Dictionary:
-	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "fences": land.fences, "ramparts": land.ramparts, "holes": land.holes, "traps": land.traps, "frozen": land.frozen, "cuts": land.cuts,
+	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "narrow": land.narrow, "fences": land.fences, "ramparts": land.ramparts, "holes": land.holes, "traps": land.traps, "frozen": land.frozen, "cuts": land.cuts,
 		"trees": Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD)), "battle": battle.save(), "trial": trial.save() if trial else {}}
 	for key: String in SAVED:
 		d[key] = get(key)
@@ -1836,7 +1836,9 @@ func save() -> Dictionary:
 
 
 static func restore(d: Dictionary, of: Realm = null) -> Village:
-	var v := Village.new(d.seed, of, d.plot)
+	var v := Village.new(d.seed, of, d.plot, d.get("narrow", true))
+	if d.version < 4:
+		d = _moved(d, v.land)
 	for key: String in SAVED:
 		if d.has(key):               # a save from before there was such a thing
 			v.set(key, d[key])
@@ -1859,6 +1861,30 @@ static func restore(d: Dictionary, of: Realm = null) -> Village:
 	if d.get("trial", {}):
 		v.trial = Trial.restore(v, d.trial)
 	v.land.frozen = d.frozen
-	for i in Land.N * Land.N:
-		v.land._weigh(Vector2i(i % Land.N, i / Land.N))
+	v.land.forget_ways()
 	return v
+
+
+## A valley from before the map grew: everything it says about cells, moved to where they lie today, and its woods set into the larger ones.
+static func _moved(old: Dictionary, land: Land) -> Dictionary:
+	var d := old.duplicate(true)
+	var by := Land.ONCE.position
+	for key: String in ["fences", "ramparts", "holes", "traps"]:
+		d[key] = {}
+		for c: Vector2i in old.get(key, {}):
+			d[key][c + by] = old[key][c]
+	for cut: Array in d.cuts:
+		cut[0] = Rect2i(cut[0].position + by, cut[0].size)
+	for s: Dictionary in d.sites:
+		s.cell += by
+		if s.has("tree"):
+			s.tree += by
+	for key: String in ["chop", "cleared"]:
+		for i in d.get(key, []).size():
+			d[key][i] += by
+	var wide := Land.ONCE.size.x
+	var trees := Marshalls.base64_to_raw(d.trees).decompress(wide * wide, FileAccess.COMPRESSION_ZSTD)
+	for i in trees.size():
+		land.trees[(i / wide + by.y) * Land.N + i % wide + by.x] = trees[i]
+	d.trees = Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD))
+	return d

@@ -21,12 +21,16 @@ const YEAR := [
 	[15.1, "night", 112.0, -9.0], [15.3, "cold dusk", 122.0, 2.0], [15.6, "cold day", 145.0, 12.0], [16.2, "cold day", 205.0, 13.0], [16.5, "cold dusk", 228.0, 3.0], [16.8, "cold night", 246.0, -9.0],
 	[19.3, "cold night", 94.0, -9.0], [19.65, "cold dusk", 100.0, 1.0], [20.0, "dawn", 104.0, 8.0], [30.0, "dawn", 108.0, 11.0] ]
 const MOON := Vector2(236.0, 38.0)
+const USUAL := 62.0
+
+static var reach := USUAL        # metres from the eye to what it looks at: haze and shadows make room for it
 
 var env := Environment.new()
 var sun := DirectionalLight3D.new()
 var moon := DirectionalLight3D.new()
 var dome := DirectionalLight3D.new()     # the light of the whole sky, from above
 var fog := ShaderMaterial.new()
+var bank := FogVolume.new()     # morning mist on the river
 var minute := 0.0
 var lamps := 0.0
 var stars := 0.0
@@ -94,9 +98,7 @@ func _init() -> void:
 	add_child(dome)
 	moon.light_color = Color(0.70, 0.79, 1.0)
 	moon.rotation = _turn(MOON.x, MOON.y)
-	# morning mist lies on the river
 	fog.shader = preload("res://shaders/mist.gdshader")
-	var bank := FogVolume.new()
 	bank.shape = RenderingServer.FOG_VOLUME_SHAPE_BOX
 	bank.size = Vector3(900, 9, 74)
 	bank.position = Vector3(0, 3.4, -34)
@@ -196,6 +198,8 @@ func show_minute(m: float) -> void:
 	dome.light_energy = mix[4] * 0.42
 	env.fog_light_color = mix[8]
 	env.fog_density = clampf(mix[9] * 260.0, 0.0, 0.95)
+	env.fog_depth_begin = _clear()
+	env.fog_depth_end = _blind()
 	var g := func(key: String, value: Variant) -> void: RenderingServer.global_shader_parameter_set(key, value)
 	var rgb := func(c: Color) -> Vector3:
 		c = c.srgb_to_linear()
@@ -229,10 +233,37 @@ func show_minute(m: float) -> void:
 	show_snowfall(maxf(_curve([[14.5, 0.0], [15.0, 1.0], [15.9, 0.8], [16.5, 0.0]], m), storm))
 
 
+## Metres to where the haze begins, and to where one sees nothing else.
+static func _clear() -> float:
+	return maxf(90.0, reach * 0.86)
+
+
+static func _blind() -> float:
+	return _clear() + 810.0 + maxf(reach - 150.0, 0.0) * 1.4
+
+
+## Shadows are sharpest where there is something to see: between the nearest and the farthest ground in the picture.
+func _spread_shadows(eye: Camera3D) -> void:
+	var pitch := asin(clampf(eye.global_basis.z.y, 0.05, 1.0))
+	var half := deg_to_rad(eye.fov * 0.5)
+	var high := reach * sin(pitch)
+	var near := high / sin(minf(pitch + half, PI / 2))
+	var end := clampf(high / sin(maxf(pitch - half, 0.03)), maxf(220.0, near * 2.5), maxf(260.0, reach * 2.3))
+	var step := pow(end / near, 0.25)
+	for light: DirectionalLight3D in [sun, moon]:
+		light.directional_shadow_max_distance = end
+		if light.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS:
+			light.directional_shadow_split_1 = near * step * step / end
+		else:
+			light.directional_shadow_split_1 = near * step / end
+			light.directional_shadow_split_2 = near * step * step / end
+			light.directional_shadow_split_3 = near * step * step * step / end
+
+
 ## A storm hides the sky and everything beyond a stone's throw. Comes after show_minute().
 func show_storm(share: float) -> void:
-	env.fog_depth_begin = lerpf(90.0, 3.0, share)
-	env.fog_depth_end = lerpf(900.0, 95.0, sqrt(share))
+	env.fog_depth_begin = lerpf(_clear(), 3.0, share)
+	env.fog_depth_end = lerpf(_blind(), 95.0, sqrt(share))
 	env.fog_density = lerpf(env.fog_density, 1.0, smoothstep(0.0, 0.9, share))
 	env.fog_sky_affect = share
 	env.fog_light_color = env.fog_light_color.lerp(Color(0.30, 0.34, 0.46), share)
@@ -249,6 +280,8 @@ func show_snowfall(share: float) -> void:
 
 func _process(_dt: float) -> void:
 	var eye := get_viewport().get_camera_3d()
+	if eye:
+		_spread_shadows(eye)
 	if eye and flakes.emitting:
 		flakes.global_position = eye.global_position - eye.global_basis.z * 22.0 + Vector3(0, 12, 0)
 	RenderingServer.global_shader_parameter_set("world_time", fmod(Time.get_ticks_msec() / 1000.0, 3600.0))

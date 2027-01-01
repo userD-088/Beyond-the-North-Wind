@@ -5,8 +5,32 @@ const BEYOND := 760.0         # metres shown past the edge of the map
 const SHARES := [[0.4, 0.5], [0.7, 0.8], [1.0, 1.0]]      # by quality: how far trees show every twig, how far they are models at all
 const TWIGS := 72.0
 const MODELS := 140.0
-const CHUNK := 32             # cells
+const CHUNK := 64             # cells
 const GROVE := 24
+const REGION := 64
+const BUSH := 200             # looks from here on are kinds of bushes
+
+## Many things that look alike, drawn in one go. It keeps its own list: asking the graphics card for it would hold up the game.
+class Heap:
+	var cells := PackedInt32Array()       # whose they are, in rising order
+	var list := PackedFloat32Array()      # twelve numbers for where each of them stands, four more if it has to say what it is
+	var drawn: Array[MultiMesh] = []
+
+	func add(numbers: PackedFloat32Array, look := -1, cell := -1) -> void:
+		list.append_array(numbers)
+		if look >= 0:
+			list.append_array([look, 0.0, 0.0, 0.0])
+		cells.append(cell)
+
+	func put(cell: int, numbers: PackedFloat32Array) -> void:
+		var i := cells.bsearch(cell)
+		if i == cells.size() or cells[i] != cell:
+			return
+		i *= list.size() / cells.size()
+		for k in numbers.size():
+			list[i + k] = numbers[k]
+		for mm in drawn:
+			mm.buffer = list
 
 var land: Land
 var plants := ShaderMaterial.new()            # trees close by, and rye
@@ -23,8 +47,10 @@ var _stone := ShaderMaterial.new()
 var _mask: Image                              # r trodden, g built over, b tilled, a scorched; one pixel per metre
 var _lie: Image                               # at the corners of the cells: height, metres from the water, bog (stone below 0), forest
 var _holes: Image
-var _felled := {}
-var _trees := {}                              # cell -> {where: Transform3D, look: int, at: [[MultiMesh, index], ...]}
+var _looks := PackedByteArray()               # what stands in each cell: 0 nothing, 1 + look of a tree, BUSH + kind
+var _felled := {}                             # those that are not to be seen for now
+var _groves := {}                             # Vector3i(x, y, look) -> Heap of models
+var _regions := {}                            # Vector3i(x, y, 0) -> Heap of pictures
 var _chunks := {}                             # Vector2i -> MeshInstance3D of the ground
 var _paths := {}                              # site id -> the way its people have trodden
 var _shapes := [[], []]                       # the nodes of the close and of the middle trees
@@ -88,17 +114,20 @@ func set_quality(level: int) -> void:
 
 # --- ground ------------------------------------------------------------------
 
-## Runs job(row) for many rows on all cores.
-static func _spread(rows: int, job: Callable) -> void:
-	WorkerThreadPool.wait_for_group_task_completion(WorkerThreadPool.add_group_task(job, rows, -1, true))
-
-
 ## Writes down what the shaders need to know about every corner.
 func _survey() -> void:
 	const W := Land.N + 1
+	var thick := []           # how dense the forest is in every cell
+	thick.resize(Land.N)
+	Land.spread(Land.N, func(y: int) -> void:
+		var row := PackedFloat32Array()
+		row.resize(Land.N)
+		for x in Land.N:
+			row[x] = land.forest(Vector2i(x, y)) * 0.25
+		thick[y] = row)
 	var rows := []
 	rows.resize(W)
-	_spread(W, func(j: int) -> void:
+	Land.spread(W, func(j: int) -> void:
 		var row := PackedFloat32Array()
 		row.resize(W * 4)
 		var z := j * Land.CELL + Land.CORNER.y
@@ -107,7 +136,12 @@ func _survey() -> void:
 			row[i * 4] = land.heights[j * W + i]
 			row[i * 4 + 1] = clampf(land.banks[j * W + i], -20.0, 60.0)
 			row[i * 4 + 2] = land.wet(x, z) - land.stony(x, z)
-			row[i * 4 + 3] = _shade(i, j)
+		for y in [j - 1, j]:
+			if y >= 0 and y < Land.N:
+				var here: PackedFloat32Array = thick[y]
+				for x in Land.N:
+					row[x * 4 + 3] += here[x]
+					row[x * 4 + 7] += here[x]
 		rows[j] = row.to_byte_array())
 	var all := PackedByteArray()
 	for row: PackedByteArray in rows:
@@ -126,26 +160,31 @@ func _shade(i: int, j: int) -> float:
 
 
 func _lay_ground() -> void:
-	for cy in Land.N / CHUNK:
-		for cx in Land.N / CHUNK:
-			var c := Vector2i(cx, cy)
-			_chunks[c] = _add("Ground", _chunk(c), ground)
+	const ROW := Land.N / CHUNK
+	var sheets := []
+	sheets.resize(ROW * ROW)
+	Land.spread(ROW * ROW, func(i: int) -> void: sheets[i] = _chunk(Vector2i(i % ROW, i / ROW)))
+	for i in sheets.size():
+		var node := _add("Ground", _surface(sheets[i]), ground)
+		if node.get_aabb().size.y < 5.0:           # so flat that it shades nothing
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_chunks[Vector2i(i % ROW, i / ROW)] = node
 	# beyond the map: coarse, but its edge has the same corners
 	var xs := _ruler(Land.CORNER.x)
 	var zs := _ruler(Land.CORNER.y)
+	var k := (xs.size() - Land.N - 1) / 2          # lines past each side
+	for band: Array in [[xs, zs.slice(0, k + 1)], [xs, zs.slice(-k - 1)], [xs.slice(0, k + 1), zs.slice(k, -k)], [xs.slice(-k - 1), zs.slice(k, -k)]]:
+		_add("Hills", _surface(_band(band[0], band[1])), ground).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## A piece of the hills beyond the map, which has to bring along what the shader reads from pictures elsewhere.
+func _band(xs: PackedFloat32Array, zs: PackedFloat32Array) -> Array:
 	var rows := []
 	rows.resize(zs.size())
-	_spread(zs.size(), func(j: int) -> void:
-		var row := []
+	Land.spread(zs.size(), func(j: int) -> void:
+		var row := PackedVector3Array()            # height, metres from the water, forest
 		for x in xs:
-			var z := zs[j]
-			var outside := x < Land.CORNER.x or z < Land.CORNER.y or x > Land.CORNER.x + Land.SIDE or z > Land.CORNER.y + Land.SIDE
-			var edge: bool = is_equal_approx(x, Land.CORNER.x) or is_equal_approx(z, Land.CORNER.y) or is_equal_approx(x, Land.CORNER.x + Land.SIDE) or is_equal_approx(z, Land.CORNER.y + Land.SIDE)
-			if outside or edge:
-				var d := land.shore(x, z)
-				row.append([land.shape(x, z, d), clampf(d, -20.0, 60.0), land.density(Vector2(x, z)) if outside else 0.0, outside])
-			else:
-				row.append(null)
+			row.append(Vector3(land.shape(x, zs[j]), clampf(land.shore(x, zs[j]), -20.0, 60.0), land.density(Vector2(x, zs[j]))))
 		rows[j] = row)
 	var n := xs.size()
 	var v := PackedVector3Array()
@@ -153,25 +192,22 @@ func _lay_ground() -> void:
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
 	var index := PackedInt32Array()
-	var at := func(i: int, j: int) -> float:
-		var e: Variant = rows[clampi(j, 0, zs.size() - 1)][clampi(i, 0, n - 1)]
-		return e[0] if e else land.height(xs[clampi(i, 0, n - 1)], zs[clampi(j, 0, zs.size() - 1)])
 	for j in zs.size():
+		var row: PackedVector3Array = rows[j]
+		var above: PackedVector3Array = rows[maxi(j - 1, 0)]
+		var below: PackedVector3Array = rows[mini(j + 1, zs.size() - 1)]
+		var deep := zs[mini(j + 1, zs.size() - 1)] - zs[maxi(j - 1, 0)]
 		for i in n:
-			var e: Variant = rows[j][i]
-			v.append(Vector3(xs[i], e[0] if e else -50.0, zs[j]))
-			uv.append(Vector2(e[1], 0.0) if e else Vector2.ZERO)
-			uv2.append(Vector2(e[2], 0.0) if e else Vector2.ZERO)
-			var dx := (at.call(i + 1, j) as float) - (at.call(i - 1, j) as float) if e else 0.0
-			var dz := (at.call(i, j + 1) as float) - (at.call(i, j - 1) as float) if e else 0.0
-			normal.append(Vector3(-dx / (xs[mini(i + 1, n - 1)] - xs[maxi(i - 1, 0)]), 1.0, -dz / (zs[mini(j + 1, zs.size() - 1)] - zs[maxi(j - 1, 0)])).normalized())
-			if i < n - 1 and j < zs.size() - 1 and e and rows[j][i + 1] and rows[j + 1][i] and rows[j + 1][i + 1]:
-				var mx := (xs[i] + xs[i + 1]) * 0.5
-				var mz := (zs[j] + zs[j + 1]) * 0.5
-				if mx < Land.CORNER.x or mz < Land.CORNER.y or mx > Land.CORNER.x + Land.SIDE or mz > Land.CORNER.y + Land.SIDE:
-					var k := j * n + i
-					index.append_array([k, k + 1, k + n + 1, k, k + n + 1, k + n])
-	_add("Hills", _surface(v, normal, uv, index, uv2), ground).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			var a := maxi(i - 1, 0)
+			var b := mini(i + 1, n - 1)
+			v.append(Vector3(xs[i], row[i].x, zs[j]))
+			uv.append(Vector2(row[i].y, 0.0))
+			uv2.append(Vector2(row[i].z, 0.0))
+			normal.append(Vector3((row[a].x - row[b].x) / (xs[b] - xs[a]), 1.0, (above[i].x - below[i].x) / deep).normalized())
+			if i < n - 1 and j < zs.size() - 1:
+				var k := j * n + i
+				index.append_array([k, k + 1, k + n + 1, k, k + n + 1, k + n])
+	return _arrays(v, normal, uv, index, uv2)
 
 
 ## Where the lines of the ground run along one side: every cell on the map, wider and wider beyond.
@@ -191,7 +227,7 @@ static func _ruler(corner: float) -> PackedFloat32Array:
 	return marks
 
 
-func _chunk(c: Vector2i) -> ArrayMesh:
+func _chunk(c: Vector2i) -> Array:
 	const W := Land.N + 1
 	var v := PackedVector3Array()
 	var normal := PackedVector3Array()
@@ -211,7 +247,7 @@ func _chunk(c: Vector2i) -> ArrayMesh:
 			if i < CHUNK and j < CHUNK:
 				var a := j * (CHUNK + 1) + i
 				index.append_array([a, a + 1, a + CHUNK + 2, a, a + CHUNK + 2, a + CHUNK + 1])
-	return _surface(v, normal, uv, index, uv)
+	return _arrays(v, normal, uv, index, uv)
 
 
 ## The ground under a building has been cut and filled.
@@ -223,13 +259,13 @@ func reshape(a: Rect2i) -> void:
 	(ground.get_shader_parameter("lie") as ImageTexture).update(_lie)
 	for cy in range(maxi((a.position.y - 1) / CHUNK, 0), mini((a.end.y + 1) / CHUNK, Land.N / CHUNK - 1) + 1):
 		for cx in range(maxi((a.position.x - 1) / CHUNK, 0), mini((a.end.x + 1) / CHUNK, Land.N / CHUNK - 1) + 1):
-			_chunks[Vector2i(cx, cy)].mesh = _chunk(Vector2i(cx, cy))
+			_chunks[Vector2i(cx, cy)].mesh = _surface(_chunk(Vector2i(cx, cy)))
 
 
 # --- water -------------------------------------------------------------------
 
 func _lay_river() -> void:
-	const ROWS := 14
+	const ROWS := 20
 	var v := PackedVector3Array()
 	var normal := PackedVector3Array()
 	var uv := PackedVector2Array()
@@ -252,7 +288,7 @@ func _lay_river() -> void:
 				index.append_array([k, k + ROWS + 1, k + ROWS + 2, k, k + ROWS + 2, k + 1])
 		x += 2.0 if absf(x) < Land.HALF else 8.0
 		i += 1
-	_add("River", _surface(v, normal, uv, index, uv2), water).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add("River", _surface(_arrays(v, normal, uv, index, uv2)), water).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 ## Lake and brook, a hair lower than the river they run into.
@@ -277,6 +313,8 @@ func _lay_lake() -> void:
 		return known[key]
 	for j in Land.N:
 		for i in Land.N:
+			if land.banks[j * W + i] > 5.0:
+				continue
 			var least := minf(minf(land.banks[j * W + i], land.banks[j * W + i + 1]), minf(land.banks[(j + 1) * W + i], land.banks[(j + 1) * W + i + 1]))
 			var p := Land.centre(Vector2i(i, j))
 			if least < 1.4 and absf(p.y - land.river_z(p.x)) > land.river_half(p.x) + 1.0 and p.y > land.river_z(p.x):
@@ -285,10 +323,10 @@ func _lay_lake() -> void:
 				var c: int = corner.call(i + 1, j + 1)
 				var d: int = corner.call(i, j + 1)
 				index.append_array([a, b, c, a, c, d])
-	_add("Lake", _surface(v, normal, uv, index, uv2), water).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add("Lake", _surface(_arrays(v, normal, uv, index, uv2)), water).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
-static func _surface(v: PackedVector3Array, normal: PackedVector3Array, uv: PackedVector2Array, index: PackedInt32Array, uv2: PackedVector2Array) -> ArrayMesh:
+static func _arrays(v: PackedVector3Array, normal: PackedVector3Array, uv: PackedVector2Array, index: PackedInt32Array, uv2: PackedVector2Array) -> Array:
 	var arrays := []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = v
@@ -296,6 +334,10 @@ static func _surface(v: PackedVector3Array, normal: PackedVector3Array, uv: Pack
 	arrays[Mesh.ARRAY_TEX_UV] = uv
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = index
+	return arrays
+
+
+static func _surface(arrays: Array) -> ArrayMesh:
 	var m := ArrayMesh.new()
 	m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return m
@@ -317,20 +359,28 @@ static func luck(c: Vector2i, salt := 0) -> float:
 	return (hash(Vector3i(c.x, c.y, salt)) & 0xffff) / 65535.0
 
 
-func _stand(p: Vector2, turn: float, size: float, wide := 1.0) -> Transform3D:
-	return Transform3D(Basis(Vector3.UP, turn).scaled(Vector3(size * wide, size, size * wide)), Vector3(p.x, land.height(p.x, p.y), p.y))
+## How something stands at a place, as the twelve numbers the graphics card wants.
+func _numbers(p: Vector2, turn: float, size: float, wide := 1.0) -> PackedFloat32Array:
+	var s := sin(turn) * size * wide
+	var c := cos(turn) * size * wide
+	return PackedFloat32Array([c, 0.0, s, p.x, 0.0, size, 0.0, land.height(p.x, p.y), -s, 0.0, c, p.y])
 
 
-func _scatter(mesh: Mesh, where: Array, material: Material, looks := PackedByteArray()) -> MultiMeshInstance3D:
+func _tree_at(c: Vector2i, look: int) -> PackedFloat32Array:
+	if look >= BUSH:
+		return _numbers(Land.centre(c), luck(c, 3) * TAU, 0.95 + 0.5 * luck(c, 4), 1.15)
+	var p := Land.centre(c) + Vector2(luck(c, 1) - 0.5, luck(c, 2) - 0.5) * 1.5
+	return _numbers(p, luck(c, 3) * TAU, 0.66 + 0.52 * luck(c, 4), 0.9 + 0.2 * luck(c, 5))
+
+
+func _show(heap: Heap, mesh: Mesh, material: Material) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.use_custom_data = not looks.is_empty()
+	mm.use_custom_data = heap.list.size() > heap.cells.size() * 12
 	mm.mesh = mesh
-	mm.instance_count = where.size()
-	for i in where.size():
-		mm.set_instance_transform(i, where[i])
-		if not looks.is_empty():
-			mm.set_instance_custom_data(i, Color(looks[i], 0, 0, 0))
+	mm.instance_count = heap.cells.size()
+	mm.buffer = heap.list
+	heap.drawn.append(mm)
 	var node := MultiMeshInstance3D.new()
 	node.multimesh = mm
 	node.material_override = material
@@ -338,42 +388,56 @@ func _scatter(mesh: Mesh, where: Array, material: Material, looks := PackedByteA
 	return node
 
 
+## Every tree as a model in its grove, sorted by what it looks like, or as a picture in its region.
+func _gather(wide: int, models: bool) -> Dictionary:
+	var rows := []
+	rows.resize(ceili(Land.N / float(wide)))
+	Land.spread(rows.size(), func(gy: int) -> void:
+		var heaps := {}
+		for y in range(gy * wide, mini(gy * wide + wide, Land.N)):
+			for x in Land.N:
+				var look := _looks[y * Land.N + x]
+				if look == 0 or look >= BUSH and not models:
+					continue
+				var heap: Heap = heaps.get_or_add(Vector3i(x / wide, gy, look if models else 0), null)
+				if heap == null:
+					heap = Heap.new()
+					heaps[Vector3i(x / wide, gy, look if models else 0)] = heap
+				heap.add(_tree_at(Vector2i(x, y), look), -1 if models else look - 1, y * Land.N + x)
+		rows[gy] = heaps)
+	var all := {}
+	for row: Dictionary in rows:
+		all.merge(row)
+	return all
+
+
 func _plant_forest() -> void:
-	var groves := {}
-	var regions := {}
-	var bushes := {}
-	for y in Land.N:
+	var rows := []
+	rows.resize(Land.N)
+	Land.spread(Land.N, func(y: int) -> void:
+		var row := PackedByteArray()
+		row.resize(Land.N)
 		for x in Land.N:
-			var c := Vector2i(x, y)
-			var kind := land.tree(c)
-			if kind >= Land.Plant.HAZEL:
-				_trees[c] = {"where": _stand(Land.centre(c), luck(c, 3) * TAU, 0.95 + 0.5 * luck(c, 4), 1.15), "look": -kind, "at": []}
-				bushes.get_or_add(kind, []).append(c)
-			elif kind != Land.Plant.NONE:
-				var p := Land.centre(c) + Vector2(luck(c, 1) - 0.5, luck(c, 2) - 0.5) * 1.5
-				var look := Plants.look(kind, luck(c, 6))
-				_trees[c] = {"where": _stand(p, luck(c, 3) * TAU, 0.66 + 0.52 * luck(c, 4), 0.9 + 0.2 * luck(c, 5)), "look": look, "at": []}
-				groves.get_or_add(Vector3i(x / GROVE, y / GROVE, look), []).append(c)
-				regions.get_or_add(Vector2i(x / 64, y / 64), []).append(c)
-	for key: Vector3i in groves:
-		var where: Array = groves[key].map(func(c: Vector2i) -> Transform3D: return _trees[c].where)
+			var kind := land.trees[y * Land.N + x]
+			if kind != Land.Plant.NONE:
+				row[x] = BUSH + kind if kind >= Land.Plant.HAZEL else 1 + Plants.look(kind, luck(Vector2i(x, y), 6))
+		rows[y] = row)
+	for row: PackedByteArray in rows:
+		_looks.append_array(row)
+	_groves = _gather(GROVE, true)
+	_regions = _gather(REGION, false)
+	for key: Vector3i in _groves:
+		if key.z >= BUSH:
+			_show(_groves[key], Plants.small(_bush(key.z)), _bushes())
+			continue
 		for far in 2:
-			var node := _scatter(Plants.tree(key.z, far == 1), where, _middle if far else plants)
+			var node := _show(_groves[key], Plants.tree(key.z - 1, far == 1), _middle if far else plants)
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF      # their pictures do that
 			_shapes[far].append(node)
-			for i in where.size():
-				_trees[groves[key][i]].at.append([node.multimesh, i])
-	for kind: int in bushes:
-		var node := _scatter(Plants.small(_bush(-kind)), bushes[kind].map(func(c: Vector2i) -> Transform3D: return _trees[c].where), _bushes())
-		for i in bushes[kind].size():
-			_trees[bushes[kind][i]].at.append([node.multimesh, i])
 	_show_distant()
-	for key: Vector2i in regions:
-		var looks := PackedByteArray(regions[key].map(func(c: Vector2i) -> int: return _trees[c].look))
-		var node := _scatter(_card(), regions[key].map(func(c: Vector2i) -> Transform3D: return _trees[c].where), _distant, looks)
+	for key: Vector3i in _regions:
+		var node := _show(_regions[key], _card(), _distant)
 		node.custom_aabb = node.multimesh.get_aabb().grow(9.0)
-		for i in looks.size():
-			_trees[regions[key][i]].at.append([node.multimesh, i])
 	_stumps.transform_format = MultiMesh.TRANSFORM_3D
 	_stumps.mesh = Models.building("stump")
 	_stumps.instance_count = 1500
@@ -386,12 +450,12 @@ func _plant_forest() -> void:
 
 
 static func _bush(look: int) -> String:
-	return "hazel" if look == -Land.Plant.HAZEL else "juniper"
+	return "hazel" if look == BUSH + Land.Plant.HAZEL else "juniper"
 
 
 ## The mesh of something that fell() has taken away, and what it is made of.
 func felled_shape(look: int) -> Array:
-	return [Plants.tree(look), plants] if look >= 0 else [Plants.small(_bush(look)), _bushes()]
+	return [Plants.tree(look - 1), plants] if look < BUSH else [Plants.small(_bush(look)), _bushes()]
 
 
 static func _card() -> QuadMesh:
@@ -415,13 +479,16 @@ func _show_distant() -> void:
 
 ## Beyond the map there are only pictures of trees, thinner and larger the further away.
 func _plant_beyond() -> void:
-	var rng := RandomNumberGenerator.new()
-	rng.seed = land.rng_seed + 3
-	var regions := {}
+	const WIDE := 320.0
 	for ring: Array in [[0.0, 110.0, 5.0, 1.0], [110.0, 330.0, 9.0, 1.15], [330.0, BEYOND, 17.0, 1.5]]:
 		var step: float = ring[2]
-		var z: float = Land.CORNER.y - ring[1]
-		while z < Land.CORNER.y + Land.SIDE + ring[1]:
+		var rows := []
+		rows.resize(ceili((Land.SIDE + 2.0 * ring[1]) / step))
+		Land.spread(rows.size(), func(j: int) -> void:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = hash([land.rng_seed + 3, step, j])
+			var heaps := {}
+			var z: float = Land.CORNER.y - ring[1] + j * step
 			var x: float = Land.CORNER.x - ring[1]
 			while x < Land.CORNER.x + Land.SIDE + ring[1]:
 				var away := maxf(maxf(Land.CORNER.x - x, x - Land.CORNER.x - Land.SIDE), maxf(Land.CORNER.y - z, z - Land.CORNER.y - Land.SIDE))
@@ -431,29 +498,47 @@ func _plant_beyond() -> void:
 				var p := Vector2(x, z) + Vector2(rng.randf_range(-0.5, 0.5), rng.randf_range(-0.5, 0.5)) * step
 				var kind := land.plant(p, rng, 0.9)
 				if kind != Land.Plant.NONE:
+					var key := Vector2i(floori(x / WIDE), floori(z / WIDE))
+					if not heaps.has(key):
+						heaps[key] = Heap.new()
 					var size := rng.randf_range(0.75, 1.2) * (ring[3] as float)
-					regions.get_or_add(Vector2i(floori(x / 190.0), floori(z / 190.0)), [[], PackedByteArray()])
-					var r: Array = regions[Vector2i(floori(x / 190.0), floori(z / 190.0))]
-					r[0].append(_stand(p, rng.randf() * TAU, size, 1.1))
-					r[1].append(Plants.look(kind, rng.randf()))
+					(heaps[key] as Heap).add(_numbers(p, rng.randf() * TAU, size, 1.1), Plants.look(kind, rng.randf()))
 				x += step
-			z += step
-	for key: Vector2i in regions:
-		var node := _scatter(_card(), regions[key][0], _distant, regions[key][1])
-		node.custom_aabb = node.multimesh.get_aabb().grow(14.0)
-		node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			rows[j] = heaps)
+		var all := _merge(rows)
+		for key: Vector2i in all:
+			var node := _show(all[key], _card(), _distant)
+			node.custom_aabb = node.multimesh.get_aabb().grow(14.0)
+			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Puts together what several rows have found for the same key.
+static func _merge(rows: Array) -> Dictionary:
+	var all := {}
+	for row: Dictionary in rows:
+		for key: Variant in row:
+			if all.has(key):
+				(all[key] as Heap).list.append_array((row[key] as Heap).list)
+				(all[key] as Heap).cells.append_array((row[key] as Heap).cells)
+			else:
+				all[key] = row[key]
+	return all
 
 
 ## Boulders along the banks, on the rocks and here and there in the forest; dead wood and bushes under the trees.
 func _strew_stones() -> void:
-	var lists := {}
-	for y in Land.N:
+	var rows := []
+	rows.resize(Land.N)
+	Land.spread(Land.N, func(y: int) -> void:
+		var heaps := {}
 		for x in Land.N:
 			var c := Vector2i(x, y)
 			var roll := luck(c, 31)
+			if roll >= 0.12:
+				continue
 			var p := Land.centre(c)
 			var d := land.banks[y * (Land.N + 1) + x]
-			var woods := land.forest(c) if roll < 0.12 and land.tree(c) < Land.Plant.HAZEL else 0.0
+			var woods := land.forest(c) if land.tree(c) < Land.Plant.HAZEL else 0.0
 			var stony := _lie.get_pixel(x, y).b < -0.04
 			var what := ""
 			var size := 0.5 + 1.5 * luck(c, 32) * luck(c, 33)
@@ -463,15 +548,20 @@ func _strew_stones() -> void:
 			elif woods > 0.6 and roll > 0.06 and roll < 0.075:
 				what = "deadwood0"
 				size = 0.8 + 0.4 * luck(c, 33)
-			elif woods > 0.0 and roll > 0.08 and roll < 0.12 and d > 3.0:
+			elif woods > 0.0 and roll > 0.08 and d > 3.0:
 				what = "hazel" if luck(c, 36) < 0.62 else "juniper"
 				size = 0.7 + 0.6 * luck(c, 33)
 			if what != "":
-				lists.get_or_add([what, x / 64, y / 64], []).append(_stand(p, luck(c, 34) * TAU, size, 1.1))
-	for key: Array in lists:
+				var key := [what, x / REGION, y / REGION]
+				if not heaps.has(key):
+					heaps[key] = Heap.new()
+				(heaps[key] as Heap).add(_numbers(p, luck(c, 34) * TAU, size, 1.1))
+		rows[y] = heaps)
+	var all := _merge(rows)
+	for key: Array in all:
 		var bush: bool = key[0] in ["hazel", "juniper"]
 		var name: String = key[0]
-		var node := _scatter(Plants.small(name) if bush else Models.building(name.rstrip("0123456789"), int(name.right(1))), lists[key], _bushes() if bush else _stone)
+		var node := _show(all[key], Plants.small(name) if bush else Models.building(name.rstrip("0123456789"), int(name.right(1))), _bushes() if bush else _stone)
 		node.visibility_range_end = 230.0
 
 
@@ -543,27 +633,22 @@ static func _tuft(blades: int) -> ArrayMesh:
 				uv.append(Vector2(s * 0.5 + 0.5, 1.0 - row * 0.5))
 		for row in 2:
 			index.append_array([k + row * 2, k + row * 2 + 2, k + row * 2 + 3, k + row * 2, k + row * 2 + 3, k + row * 2 + 1])
-	return _surface(v, normal, uv, index, uv)
-
-
-static func _hide(places: Array) -> void:
-	for at: Array in places:
-		var t: Transform3D = at[0].get_instance_transform(at[1])
-		at[0].set_instance_transform(at[1], Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), t.origin - Vector3(0, 30, 0)))
+	return _surface(_arrays(v, normal, uv, index, uv))
 
 
 # --- changes -----------------------------------------------------------------
 
 ## Takes a tree away. Returns where it stood and its look, so it can be shown falling.
 func fell(c: Vector2i, stump := true) -> Dictionary:
-	var t: Dictionary = _trees.get(c, {})
-	if t.is_empty():
-		return t
-	_hide(t.at)
-	_trees.erase(c)
-	_felled[c] = t
+	var look := _looks[c.y * Land.N + c.x]
+	if look == 0 or _felled.has(c):
+		return {}
+	_felled[c] = true
+	_set_tree(c, look, false)
+	var n := _tree_at(c, look)
+	var where := Transform3D(Vector3(n[0], n[4], n[8]), Vector3(n[1], n[5], n[9]), Vector3(n[2], n[6], n[10]), Vector3(n[3], n[7], n[11]))
 	if stump and _stumps.visible_instance_count < _stumps.instance_count:
-		_stumps.set_instance_transform(_stumps.visible_instance_count, t.where)
+		_stumps.set_instance_transform(_stumps.visible_instance_count, where)
 		_stumps.visible_instance_count += 1
 	for y in range(c.y - 1, c.y + 3):
 		for x in range(c.x - 1, c.x + 3):
@@ -571,18 +656,25 @@ func fell(c: Vector2i, stump := true) -> Dictionary:
 				var was := _lie.get_pixel(x, y)
 				_lie.set_pixel(x, y, Color(was.r, was.g, was.b, _shade(x, y)))
 	(ground.get_shader_parameter("lie") as ImageTexture).update(_lie)
-	return t
+	return {"where": where, "look": look}
 
 
 ## A tree that was felled comes back.
 ## shortcut: trees felled before this place came onto the screen only show again the next time it does.
 func grow(c: Vector2i) -> void:
-	var t: Dictionary = _felled.get(c, {})
-	if not t.is_empty():
-		_felled.erase(c)
-		_trees[c] = t
-		for at: Array in t.at:
-			at[0].set_instance_transform(at[1], t.where)
+	if _felled.erase(c):
+		_set_tree(c, _looks[c.y * Land.N + c.x], true)
+
+
+func _set_tree(c: Vector2i, look: int, shown: bool) -> void:
+	var n := _tree_at(c, look)
+	if not shown:           # a speck under the ground
+		for k: int in [0, 2, 5, 8, 10]:
+			n[k] *= 0.0001
+		n[7] -= 30.0
+	for heap: Heap in [_groves.get(Vector3i(c.x / GROVE, c.y / GROVE, look)), _regions.get(Vector3i(c.x / REGION, c.y / REGION, 0))]:
+		if heap:
+			heap.put(c.y * Land.N + c.x, n)
 
 
 ## Paths from every door to the fire, soil in the fields, no grass under houses.
@@ -640,7 +732,7 @@ func drown() -> void:
 		v.append(Vector3(p.x * wide, Land.WATER_Y, p.y))
 		uv.append(Vector2(p.x * wide, -50.0))
 	var flow := PackedVector2Array([Vector2(0.2, 0), Vector2(0.2, 0), Vector2(0.2, 0), Vector2(0.2, 0)])
-	_add("Ice", _surface(v, PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]), uv, PackedInt32Array([0, 1, 2, 0, 2, 3]), flow), water).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_add("Ice", _surface(_arrays(v, PackedVector3Array([Vector3.UP, Vector3.UP, Vector3.UP, Vector3.UP]), uv, PackedInt32Array([0, 1, 2, 0, 2, 3]), flow)), water).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func show_holes() -> void:

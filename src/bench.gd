@@ -5,7 +5,7 @@ extends Node3D
 const HOUSES := 500
 const FIGURES := 800
 const SECONDS := 15.0
-const SCENES := [["summer", 10.2, 60], ["battle", 17.8, 30]]   # name, minute of the year, pictures per second wanted
+const SCENES := [["summer", 10.2, 60], ["battle", 17.8, 30], ["far", 10.2, 60]]   # name, minute of the year, pictures per second wanted
 
 var seconds := SECONDS
 var auto := 0.0                  # starts by itself, for checks
@@ -15,8 +15,8 @@ var _crowd: Crowd
 var _camera := Camera3D.new()
 var _scene := -1
 var _time := 0.0
-var _frames: Array[PackedFloat32Array] = [PackedFloat32Array(), PackedFloat32Array()]
-var _costs: Array[Vector3] = [Vector3.ZERO, Vector3.ZERO]      # sums: ms of the graphics card, ms of the processor, million triangles
+var _frames: Array[PackedFloat32Array] = []
+var _costs: Array[Vector3] = []      # of every scene, sums: ms of the graphics card, ms of the processor, million triangles
 var _last := 0
 var _box := PanelContainer.new()
 var _count := Look.label("", 22, Look.CREAM, true)
@@ -26,7 +26,7 @@ var _report := ""
 
 func _ready() -> void:
 	_camera.fov = 40.0
-	_camera.far = 1500.0
+	_camera.far = 2600.0
 	add_child(_camera)
 	_camera.make_current()
 	var layer := CanvasLayer.new()
@@ -55,8 +55,8 @@ func _start() -> void:
 		await get_tree().process_frame
 	if _light == null:
 		_build()
-	_frames = [PackedFloat32Array(), PackedFloat32Array()]
-	_costs = [Vector3.ZERO, Vector3.ZERO]
+	_frames.assign(SCENES.map(func(_s: Array) -> PackedFloat32Array: return PackedFloat32Array()))
+	_costs.assign(SCENES.map(func(_s: Array) -> Vector3: return Vector3.ZERO))
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	_scene = 0
 	_time = -1.5             # the first pictures still compile shaders
@@ -64,6 +64,7 @@ func _start() -> void:
 
 
 func _exit_tree() -> void:
+	Daylight.reach = Daylight.USUAL
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED)
 
 
@@ -149,8 +150,12 @@ func _process(dt: float) -> void:
 	var u := clampf(_time / seconds, 0.0, 1.0)
 	_crowd.cold = _scene == 1
 	_crowd.begin(dt)
-	if _scene == 0:
+	if _scene != 1:
 		_walk(_time)
+	if _scene == 2:      # as far out and as flat as the player can go
+		var back := Vector2.DOWN.rotated(lerpf(-0.9, 0.9, u))
+		_camera.look_at_from_position(Vector3(back.x * 395.0, 145.0, back.y * 395.0), Vector3(0, 0, 10))
+	elif _scene == 0:
 		var a := lerpf(-2.5, 0.9, u)
 		var at := Vector3(sin(a) * lerpf(150, 60, u), 0, 20.0 + cos(a) * lerpf(120, 70, u))
 		at.y = _land.height(at.x, at.z) + lerpf(62.0, 16.0, smoothstep(0.0, 0.7, u))
@@ -159,6 +164,7 @@ func _process(dt: float) -> void:
 		_fight(_time)
 		var x := lerpf(-120.0, 60.0, u)
 		_camera.look_at_from_position(Vector3(x, 15.0 + 12.0 * sin(u * PI), _land.river_z(x) + 27.0), Vector3(x + 44.0, 0, _land.river_z(x + 44.0) - 2.0))
+	Daylight.reach = Eye.FARTHEST if _scene == 2 else Daylight.USUAL
 	RenderingServer.global_shader_parameter_set("eye_spot", _camera.position - _camera.basis.z * 40.0)
 	_crowd.finish()
 	if _time >= seconds:
@@ -218,7 +224,7 @@ func _finish() -> void:
 		Game.say("bench.card", {"gpu": RenderingServer.get_video_adapter_name(), "size": "%d × %d" % [get_window().size.x, get_window().size.y], "quality": tr("quality." + Game.settings.quality)})]
 	for i in SCENES.size():
 		var r := rate(_frames[i])
-		var reached: bool = (r.x if i == 0 else r.y) >= float(SCENES[i][2])
+		var reached: bool = (r.y if i == 1 else r.x) >= float(SCENES[i][2])
 		var cells := [tr("bench.scene." + SCENES[i][0]), Game.say("bench.fps", {"n": roundi(r.x)}), Game.say("bench.fps", {"n": roundi(r.y)}), Game.say("bench.goal." + SCENES[i][0], {"n": SCENES[i][2]}), tr("bench.good" if reached else "bench.bad")]
 		for k in cells.size():
 			table.add_child(Look.label(cells[k], 21, (Look.GREEN if reached else Look.ALARM) if k == 4 else Look.CREAM, k in [1, 2, 4]))

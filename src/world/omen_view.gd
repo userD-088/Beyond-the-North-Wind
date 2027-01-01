@@ -2,7 +2,7 @@ class_name OmenView extends Node3D
 ## Shows what has come into the valley for as long as it waits for an answer, and what stays of it afterwards.
 
 const SWANS := 13
-const DRIVES := 16.0              # seconds until the caravan stands before the gate
+const DRIVES := 30.0              # seconds until the caravan stands before the gate
 
 var world: World
 var omens: Omens

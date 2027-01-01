@@ -43,7 +43,7 @@ func _ready() -> void:
 		play.world.show_at = 19.98
 		play.eye.go(Vector2(30, river + 5.0), 62.0)
 		play.eye.turn = play.eye._turn + wrapf(1.70 - play.eye._turn, -PI, PI)
-		play.eye.tilt = -0.46
+		play.eye.tilt = -0.30
 		Sound.ui("thaw")
 	else:
 		Sound.ui("drum")
@@ -73,7 +73,7 @@ func _process(dt: float) -> void:
 			play.world.light.show_snowfall(1.0)
 			play.eye.go(Village.FIRE + Vector2(0, -1), 34.0)
 			play.eye.turn = 0.35
-			play.eye.tilt = 0.06
+			play.eye.tilt = 0.10
 			play.eye.place()
 		play.eye.turn += dt * 0.012
 

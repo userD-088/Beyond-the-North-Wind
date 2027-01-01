@@ -12,10 +12,11 @@ signal rallied
 
 const NEAR := 134.0      # metres from the fire where foes slow down and their patience starts to run out
 const ENOUGH := 2        # hearths after which robbers from the sea have what they came for
-const SAIL_SECONDS := 26.0
+const FAR := 250.0       # beyond that snow lies on the ice and horses run on it as they do on land
+const SAIL_SECONDS := 48.0
 const HOME := 1.6        # how much longer people stand fast behind their own stakes
 const BUCKET := 4.0      # metres; everybody is sorted into squares of this size, so nobody has to look at the whole field
-const WIDE := 130        # squares per side
+const WIDE := 258        # squares per side
 const CROWD := 60        # above this they go along with each other; a small band breaks in at several places, a shared way makes it too strong
 
 enum Order { FREE, MOVE, ATTACK, HOLD, RETREAT, FLEE }
@@ -232,7 +233,7 @@ func entry(r: Dictionary) -> Vector2:
 	# by land: where the way to the fire is easiest
 	if not r.has("from"):
 		var best := INF
-		for z in range(40, 240, 40):
+		for z in range(40, 400, 60):
 			var p := Land.centre(land.open_cell(land.riders, Land.cell(Vector2(side * (Land.HALF - 6.0), z))))
 			var way := land.way(land.riders, p, Village.FIRE + Vector2(0, 3))
 			var cost := land.cost(land.riders, way) if not way.is_empty() and way[-1].distance_to(Village.FIRE) < 9.0 else INF
@@ -786,7 +787,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	var grid := land.riders if outside else land.walkers
 	if f.stale <= 0.0 or f.way_to.distance_to(goal) > 2.0:
 		var far := fighters.size() > CROWD and f.pos.distance_to(goal) > 40.0
-		f.stale = rng.randf_range(1.0, 1.6) * (4.0 if far else 1.0)
+		f.stale = rng.randf_range(1.0, 1.6) * (4.0 if far or f.pos.distance_to(goal) > FAR else 1.0)
 		f.way_to = goal
 		f.way.clear()
 		if not land.clear_line(grid, f.pos, goal):
@@ -811,7 +812,7 @@ func _walk(f: Fighter, goal: Vector2, dt: float, haste := 1.0) -> bool:
 	var mounted: bool = f.unit.has("mounted")
 	var pace: float = f.unit.speed
 	if f.theirs:
-		if mounted and land.is_river(here):
+		if mounted and land.is_river(here) and f.pos.distance_to(Village.FIRE) < FAR:
 			pace = f.unit.speed_ice
 		if f.pos.distance_to(Village.FIRE) > NEAR and phase != "hold":
 			pace *= 2.2

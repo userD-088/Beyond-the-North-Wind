@@ -133,7 +133,7 @@ func list_saves() -> Array[Dictionary]:
 		if file.ends_with(".save"):
 			var f := FileAccess.open(saves + file, FileAccess.READ)
 			var note: Variant = f.get_var() if f and f.get_length() > 8 else null
-			if note is Dictionary and note.get("version", 0) == Realm.VERSION:
+			if note is Dictionary and Realm.opens(note):
 				note.file = file
 				list.append(note)
 	list.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return a.when > b.when)
@@ -146,7 +146,7 @@ func load_game(file: String) -> Realm:
 		return null
 	f.get_var()
 	var d: Variant = f.get_var()
-	return Realm.restore(d) if d is Dictionary and d.get("version", 0) == Realm.VERSION else null
+	return Realm.restore(d) if d is Dictionary and Realm.opens(d) else null
 
 
 func delete_save(file: String) -> void:

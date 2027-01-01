@@ -50,6 +50,8 @@ func _init(v: Village) -> void:
 	folk = Folk.new(v)
 	add_child(scenery)
 	add_child(light)
+	light.bank.position.z = v.land.river_z(0.0)
+	light.bank.size.z = v.land.river_half(0.0) * 2.0 + 48.0
 	add_child(crowd)
 	ear = Ear.new(v.land, light)
 	ear.fire = Village.FIRE
@@ -564,9 +566,9 @@ func _sail_raiders(live: float) -> void:
 	var battle := village.battle
 	if battle.raiding() and village.raid.get("way", "") == "ship":
 		_parted = 0.0
-	elif _parted < 30.0:
+	elif _parted < Battle.SAIL_SECONDS + 4.0:
 		_parted += live
-	var out := _parted < 30.0
+	var out := _parted < Battle.SAIL_SECONDS + 4.0
 	if out and _fleet.is_empty():
 		for i in clampi(ceili(village.raid.get("band", {}).get("raider", 10) / 10.0), 1, 4):
 			_fleet.append(_building("ship", 1, Vector2.ZERO, 0.0))
@@ -575,7 +577,7 @@ func _sail_raiders(live: float) -> void:
 		if not out:
 			continue
 		var side := float(village.raid_from)
-		var k := 1.0 - battle.clock / Battle.SAIL_SECONDS if battle.phase == "sail" else clampf(_parted / 26.0, 0.0, 1.0)
+		var k := 1.0 - battle.clock / Battle.SAIL_SECONDS if battle.phase == "sail" else clampf(_parted / Battle.SAIL_SECONDS, 0.0, 1.0)
 		k = clampf(k + i * 0.05 * minf(k * 8.0, 1.0), 0.0, 1.0)
 		var x := side * (62.0 + 8.5 * (i - _fleet.size() * 0.5) + (Land.HALF - 30.0) * k * lerpf(k, 1.0, 0.5))
 		var land := village.land

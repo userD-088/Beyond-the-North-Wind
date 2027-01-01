@@ -274,7 +274,7 @@ func land_test() -> void:
 		if free < 700:
 			check(false, "seed %d: there is room for a village (%d cells)" % [s, free])
 		var banks := {}
-		for at: Vector2 in [Vector2(0, land.river_z(0) + 13), land.lake + Vector2(0, 40), land.lake - Vector2(0, 40), land.lake + Vector2(40, 0), land.lake - Vector2(40, 0)]:
+		for at: Vector2 in [Vector2(0, land.river_z(0) + land.river_half(0)), land.lake + Vector2(0, 40), land.lake - Vector2(0, 40), land.lake + Vector2(40, 0), land.lake - Vector2(40, 0)]:
 			var place := v.shore_place("pier", at)
 			banks[place[1] if v.why_not("pier", place[0], place[1]) in ["", "why.forest"] else -1] = true
 		if banks.size() < 4 or banks.has(-1):
@@ -1400,7 +1400,7 @@ func save_test() -> void:
 	check(r.home().over == "" and r.towns.size() > 1, "and goes on: %d families, %d towns, %d at court" % [r.home().families, r.towns.size(), r.court.offices.size()])
 	var stored: Dictionary = FileAccess.open("res://tests/realm_0_2.var", FileAccess.READ).get_var()      # kept by version 0.2.0 in the middle of a raid
 	var old := Realm.restore(stored)
-	check(stored.version == Realm.VERSION and old.home().families == stored.towns[0].families and old.home().battle.raiding(), "a realm from version 0.2 opens")
+	check(Realm.opens(stored) and old.home().families == stored.towns[0].families and old.home().battle.raiding(), "a realm from version 0.2 opens")
 	old.home().battle.let_captain_lead()
 	for i in 3000:
 		if old.home().battle.raiding():
@@ -1445,6 +1445,9 @@ func battle_test() -> void:
 			secs += v.time - began
 			fire += under_fire
 			downs += Vector2(v.tally.get("fallen", 0), v.tally.get("foes", 0))
+		if arg("raw", 0) == 1:
+			print("raw %d %d %d %f %f %f %f" % [level, rounds, wins, secs, fire, downs.x, downs.y])
+			continue
 		print("   %-24s %3d %% won   (concept %d %%)   %.0f s, %.0f s under fire, %.1f men and %.1f riders fell" % [names[level], 100 * wins / rounds, expected[level], secs / rounds, fire / rounds, downs.x / rounds, downs.y / rounds])
 
 
@@ -1495,9 +1498,8 @@ func draw(v: Village) -> void:
 ## The concept's own table leaves out terrain, so this is a clearing: one fire, ten spears, twelve riders.
 func battle_setup(s: int, level: int) -> Village:
 	var v := Village.new(1000 + s)
-	for i in Land.N * Land.N:
-		if Land.centre(Vector2i(i % Land.N, i / Land.N)).distance_to(Village.FIRE) < 55.0:
-			v.land.trees[i] = Land.Plant.NONE
+	for c in v.land.trees_near(Land.cell(Village.FIRE), 55.0):
+		v.land.trees[c.y * Land.N + c.x] = Land.Plant.NONE
 	v.families = 8
 	give(v, {"wood": 1000, "fish": 20, "spear": 10})
 	if level >= 2:
