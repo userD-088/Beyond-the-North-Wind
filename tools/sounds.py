@@ -371,6 +371,33 @@ def wolves():
     return room(x, 3.4, 0.9, 1500)
 
 
+def falls():
+    """Water that drops from a man's height and more: a deep hum under it, a hiss above."""
+    s = 12
+    out = []
+    for side in range(2):
+        x = shaped(white(s), bump(260, 0.9)) * 1.0
+        x = x / np.std(x) + 0.55 * (lambda y: y / np.std(y))(shaped(white(s), bump(1500, 1.1))) * (1 + 0.22 * loops(range(15, 60, 6), s, 0.0))
+        out.append(x)
+    return np.array(out)
+
+
+def roar():
+    """Three throats at once, wet and low."""
+    s = 2.3
+    t = clock(s)
+    x = np.zeros(len(t))
+    for f, at, gain in ((58, 0.0, 1.0), (77, 0.12, 0.8), (49, 0.25, 0.9)):
+        way = np.interp(t, (0, 0.25 + at, 0.9, 1.7, s), (0.80, 1.18, 1.05, 0.86, 0.62))
+        flutter = 1 + 0.05 * loops(range(20, 90, 7), s, 0.0)
+        voice = sum(glide(f * way * flutter * k) * np.exp(-0.5 * (np.log2(f * k / 170) / 1.0) ** 2) for k in range(1, 26))
+        voice = np.tanh(1.7 * voice / np.std(voice))
+        x += gain * voice * np.interp(t, (0, 0.10 + at, 0.45 + at, 1.3, s), (0, 0.7, 1.0, 0.55, 0)) * (0.75 + 0.25 * np.sin(TAU * 23 * t + f))
+    breath = shaped(white(s), bump(380, 0.8))
+    x += 0.55 * breath / np.std(breath) * np.interp(t, (0, 0.2, 0.7, 1.5, s), (0, 0.6, 0.8, 0.5, 0))
+    return room(x, 2.0, 0.30, 900, wide=False)
+
+
 # --- fighting: wood, leather and iron, no cries ------------------------------
 
 def hit():
@@ -392,12 +419,12 @@ def arrow():
 
 # --- writing them out --------------------------------------------------------
 
-ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow)}
+ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar)}
 
 
 def save(name, x):
     x = np.atleast_2d(x)
-    if name not in ("wind", "river", "fire", "birds", "crickets", "hooves"):      # single sounds end in silence
+    if name not in ("wind", "river", "fire", "birds", "crickets", "hooves", "falls"):      # single sounds end in silence
         fade = min(int(0.03 * SR), x.shape[1])
         x[:, -fade:] *= np.linspace(1, 0, fade)
     x = x / np.abs(x).max() * 0.89

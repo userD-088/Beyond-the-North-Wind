@@ -1,12 +1,13 @@
 class_name Ear extends Node3D
 ## What the valley sounds like: wind, water, birds and fire, depending on the season and on where the camera is.
 
-const LOUDEST := {"wind": 0.42, "river": 0.30, "birds": 0.30, "crickets": 0.07, "fire": 0.55, "hooves": 0.85}
+const LOUDEST := {"wind": 0.42, "river": 0.30, "birds": 0.30, "crickets": 0.07, "fire": 0.55, "hooves": 0.85, "falls": 0.55}
 
 var land: Land
 var light: Daylight
 var fire := Vector2.INF            # where the great fire burns
 var burning := 0.0                 # how high it burns, 0..1
+var water := Vector2.INF           # where it falls from a rock
 var riders := Vector2.INF          # the middle of all galloping horses
 var galloping := 0.0               # 0..1
 
@@ -39,6 +40,7 @@ func _process(dt: float) -> void:
 		"crickets": light.leaves * (1.0 - 0.6 * light.autumn) * smoothstep(0.2, 0.7, light.lamps) * (1.0 - 0.8 * high),
 		"fire": burning * _near(at, fire, 16.0),
 		"hooves": galloping * _near(at, riders, 34.0),
+		"falls": _near(at, water, 26.0) * (1.0 - light.ice),
 	}
 	for name: String in _voices:
 		var p: AudioStreamPlayer = _voices[name]

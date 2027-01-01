@@ -2,7 +2,7 @@ class_name Sound extends RefCounted
 ## Plays single sounds. All of them are made by tools/sounds.py; there is no music in this version.
 
 const LOUD := {"click": -14.0, "no": -10.0, "build": -8.0, "order": -10.0, "horn": -7.0, "gusli": -9.0, "drum": -7.0, "ice": -8.0, "thaw": -4.0, "owl": -24.0, "wolves": -11.0,
-	"chop": 2.0, "hammer": -3.0, "anvil": -6.0, "creak": 0.0, "crash": 3.0, "hit": 0.0, "clash": -3.0, "arrow": -4.0}   # decibels
+	"chop": 2.0, "hammer": -3.0, "anvil": -6.0, "creak": 0.0, "crash": 3.0, "hit": 0.0, "clash": -3.0, "arrow": -4.0, "roar": 3.0}   # decibels
 
 
 ## A sign for the player, equally loud wherever the camera is.

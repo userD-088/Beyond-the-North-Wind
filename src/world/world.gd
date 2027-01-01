@@ -29,6 +29,7 @@ var _fleet: Array[MeshInstance3D] = []      # ships of raiders
 var _parted := INF               # seconds since the raiders pushed off again
 var _hearth: Node3D
 var _altar: MeshInstance3D       # the old sanctuary, while some of us are there
+var _trial: TrialView
 var _torches: Array[Node3D] = []
 var _seen := {}                  # fighter id -> [shown position, stride]
 var _loose: Array[Array] = []    # riderless horses: [position, direction, seconds]
@@ -77,7 +78,10 @@ func _init(v: Village) -> void:
 		_burn(t, Vector3.ZERO, 0.34, 9.0, 2.2, false)
 		t.visible = false
 		_torches.append(t)
-	if v.quest != "":
+	if v.trial:
+		_trial = TrialView.new(self)
+		add_child(_trial)
+	elif v.quest != "":
 		_uncover()
 	v.site_changed.connect(_on_change)
 	v.site_gone.connect(_on_change)
@@ -447,6 +451,8 @@ func show_frame(dt: float, live: float) -> void:
 		for b in folk.blows:
 			Sound.at(self, b[0], b[1])
 		_draw_fighters(dt, live)
+	if _trial:
+		_trial.show_frame(live)
 	crowd.finish()
 
 

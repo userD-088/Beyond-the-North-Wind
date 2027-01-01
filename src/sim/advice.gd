@@ -116,7 +116,7 @@ static func _beyond(v: Village) -> Dictionary:
 		if not word.is_empty():
 			return word
 	if r.reached() != "":
-		return {"key": "reached", "page": "realm"}
+		return {"key": "reached", "page": "realm", "of": r.reached()}
 	if _idle_master(v):
 		return {"key": "learn", "page": "learn"}
 	var teacher := _teacher(r) if teachable(r).is_empty() else ""
@@ -208,8 +208,7 @@ static func _short(v: Village) -> Dictionary:
 					return {"key": "sow", "site": bare[0].id, "good": good}
 				if v.free_families() > 0 and fields.size() < 4 + v.families / 12 and _spare(v, Village.price(fields[0].type)):
 					return {"key": "chain", "type": fields[0].type}
-		elif v.buys.get(good, 0) < 10 and v.dock() and v.realm.neighbours().any(func(p: String) -> bool: return v.realm.sells(p).has(good)) \
-				and not Data.buildings.keys().any(func(t: String) -> bool: return v.unlocked(t) and v.recipes_of(t).any(func(r: Dictionary) -> bool: return r.makes.has(good))):
+		elif _only_bought(v, good):
 			return {"key": "buy", "page": "stores", "good": good}
 		elif v.free_families() > 0:
 			var t := _missing_for(v, good)
@@ -220,6 +219,12 @@ static func _short(v: Village) -> Dictionary:
 			if not v.sells.has(good) and not Data.goods[good].has("eat") and Data.goods[good].group not in ["timber", "arms"] and v.stock[good] > v.room(good) * 0.9:
 				return {"key": "sell", "page": "stores", "good": good}
 	return {}
+
+
+## Something merchants bring, nobody here can make, and nobody has asked for yet.
+static func _only_bought(v: Village, good: String) -> bool:
+	return v.buys.get(good, 0) < 10 and v.dock() and v.realm.neighbours().any(func(p: String) -> bool: return v.realm.sells(p).has(good)) \
+			and not Data.buildings.keys().any(func(t: String) -> bool: return v.unlocked(t) and v.recipes_of(t).any(func(r: Dictionary) -> bool: return r.makes.has(good)))
 
 
 ## Can it be paid without what the great work is saving for?
@@ -283,6 +288,9 @@ static func _great_work(v: Village, type: String) -> Dictionary:
 		var bare := fields.filter(func(f: Dictionary) -> bool: return f.sown < 0.0)
 		if not bare.is_empty() and not fields.any(func(f: Dictionary) -> bool: return f.crop == "flax"):
 			return {"key": "flax", "site": bare[0].id}
+	for good: String in lack:
+		if _only_bought(v, good):
+			return {"key": "buy", "page": "stores", "good": good}
 	if v.free_families() > 0:
 		for good: String in lack:
 			var t := _missing_for(v, good)

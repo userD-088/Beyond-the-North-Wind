@@ -30,6 +30,8 @@
 	"speech":               0.12,
 	"schools":              {"field": ["field", "garden", "orchard"], "wild": ["hunter", "beekeeper", "farmyard", "gatherer", "pier", "falconer", "elkyard", "sturgeon"], "kitchen": ["bakery", "mill", "smokehouse", "brewery", "saltworks", "watermill"], "craft": ["weaver", "tailor", "tanner", "furrier", "ropewalk", "potter", "carver", "chandler", "cooper", "dyer", "soapmaker", "ashburner"], "metal": ["collier", "bogpit", "bloomery", "smithy", "goldsmith", "locksmith"], "build": ["sawpit", "carpenter", "woodcutter"], "ways": ["boatyard", "landing", "cartwright", "shipyard", "market", "harbour", "tollhouse"], "tactics": ["tower", "barracks", "ramyard"], "arms": ["bowyer", "smithy", "armourer"], "law": ["thing", "chancery", "boyarcourt"], "lore": ["store", "thing", "chancery"], "healing": ["herbalist", "bath"], "faith": ["idol", "temple"], "old": ["idol"]},
 	"offering":             {"worth": 12, "favour": 30, "fades": 4.0, "seconds": 14},
+	"watch":                {"seconds": 150, "minutes": [4.5, 5.3], "fires": 7, "least": 3, "metres": 11.0, "keepers": 3, "speed": 3.6, "lights": 1.4, "burns": [34, 58], "gusts": [9, 3.5], "flickers": 8},
+	"hunt":                 {"seconds": 240, "minutes": [8.7, 10.9], "bands": 4, "heads": 6, "speed": 3.0, "turn": 1.7, "roams": 44, "bites": 5.4, "bite_seconds": 2.4, "lies": 5, "mind": 7, "throws": 8.5, "net_seconds": 2.2, "catches": 0.35, "net_slows": 0.17, "holds": 45, "rope": 15, "fetch_seconds": 3},
 	"vote_spread":          0.06,
 	"day_seconds":          40,
 	"share":                {"every_seconds": 12, "load": 15, "food_per_family": 12},

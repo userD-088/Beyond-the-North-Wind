@@ -110,7 +110,7 @@ static func _wall(v: Village, type: String, most := 8) -> void:
 ## Looks through some places on a spiral round a point, from the n-th on: [cell, rot], or nothing yet.
 static func search(v: Village, type: String, from: Vector2, n := 0, looks := 1 << 20) -> Array:
 	if Data.buildings[type].get("shore", false):
-		for i in range(mini(n, 60), mini(n + looks, 60)):
+		for i in range(mini(n, 120), mini(n + looks, 120)):
 			var x := from.x + (i + 1) / 2 * 3.0 * (1 if i % 2 else -1)
 			var place := v.shore_place(type, Vector2(x, v.land.river_z(x) + v.land.river_half(x)))
 			if v.why_not(type, place[0], place[1]) == "":

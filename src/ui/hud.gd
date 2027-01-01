@@ -141,7 +141,9 @@ func _ready() -> void:
 	_make_left()
 	_make_news()
 	_make_bar()
-	if village.quest != "":
+	if village.trial:
+		_make_trial()
+	elif village.quest != "":
 		_make_visit()
 	for p: Array in [[_site, Control.PRESET_BOTTOM_RIGHT, -1, "site"], [_war, Control.PRESET_BOTTOM_LEFT, 1, "war"]]:
 		var panel: PanelContainer = p[0]
@@ -188,7 +190,7 @@ func _make_top() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	var line := _line
 	bar.add_child(line)
-	var season := _keep("top", Look.title("", 24), func(l: Label) -> void: l.text = Game.say("top.season", {"season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
+	var season := _keep("top", Look.title("", 24), func(l: Label) -> void: l.text = tr("top.midsummer") if village.trial and village.trial.kind == "watch" else Game.say("top.season", {"season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
 	season.custom_minimum_size.x = 190
 	var year := _keep("top", YearRing.new(village), func(y: YearRing) -> void: y.queue_redraw())
 	year.position = Vector2(8, 3)
@@ -477,13 +479,51 @@ func _make_visit() -> void:
 	_keep("top", offer, func(b: Button) -> void:
 		b.disabled = not village.way_is_free() or village.done.has("offered")
 		b.modulate = Color.WHITE if b.disabled else Color.WHITE.lerp(Color(1.5, 1.25, 0.8), 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.004)))
-	var row := Look.row([clear, offer, leave], 10)
+	_place_panel([_keep("top", Look.note("", 560, 20), func(l: Label) -> void: l.text = tr(words.call()))], [clear, offer, leave])
+
+
+## The panel of an old place at the lower edge: its name, some lines, and what can be done there.
+func _place_panel(lines: Array, buttons: Array) -> void:
+	var row := Look.row(buttons, 10)
 	row.alignment = BoxContainer.ALIGNMENT_CENTER
-	var panel := Look.panel(Look.column([Look.title(tr("place." + village.quest), 24), _keep("top", Look.note("", 560, 20), func(l: Label) -> void: l.text = tr(words.call())), row], 9))
+	var panel := Look.panel(Look.column([Look.title(tr("place." + village.quest), 24)] + lines + [row], 9))
 	_root.add_child(panel)
 	panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM, Control.PRESET_MODE_MINSIZE, 14)
 	panel.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	panel.grow_vertical = Control.GROW_DIRECTION_BEGIN
+
+
+## The night at the stone head or the hunt in the swamp: how long it lasts, how it stands, and somebody who knows how if one likes it cosy.
+func _make_trial() -> void:
+	var trial := village.trial
+	var stands := func() -> String:
+		if trial.state != "":
+			return tr("trial.%s.%s.d" % [trial.kind, trial.state]) if trial.state == "won" else tr("news.missed." + village.quest)
+		if trial.kind == "watch":
+			return Game.say("trial.watch.stands", {"n": trial.burning(), "of": trial.fires.size(), "least": trial.rules.least})
+		return Game.say("trial.hunt.stands", {"n": trial.nets.size(), "of": trial.ready.size()})
+	var left := _keep("top", Look.label("", 18, Look.DIM), func(l: Label) -> void:
+		var n := ceili(float(trial.rules.seconds) - trial.clock)
+		l.text = Game.say("trial.left", {"left": "%d:%02d" % [n / 60, n % 60]}) if trial.state == "" else "")
+	var bar := _keep("top", Bar.new(Look.HONEY, 340), func(b: Bar) -> void:
+		b.show_value(1.0 - trial.clock / float(trial.rules.seconds))
+		b.visible = trial.state == "")
+	var time := Look.row([bar, left], 12)
+	time.alignment = BoxContainer.ALIGNMENT_CENTER
+	var leave := Look.button(tr("visit.home"), realm.leave_field)
+	leave.icon = load("res://assets/icons/family.png")
+	leave.add_theme_constant_override("icon_max_width", 28)
+	var buttons := [leave]
+	if village.cozy:
+		var captain := Look.button(tr("trial.captain"), func() -> void:
+			trial.led = not trial.led
+			Sound.ui("order"), _wrap(tr("trial.captain.d")))
+		captain.toggle_mode = true
+		buttons.push_front(_keep("top", captain, func(b: Button) -> void:
+			b.set_pressed_no_signal(trial.led)
+			b.visible = trial.state == ""))
+	_place_panel([time, _keep("top", Look.note("", 620, 21), func(l: Label) -> void: l.text = stands.call()),
+		_keep("top", Look.note(tr("trial.%s.how" % trial.kind), 620, 17), func(l: Label) -> void: l.visible = trial.state == "")], buttons)
 
 
 ## What stands in one drawer of the build bar: everything that can be built and whatever comes next.
@@ -1042,6 +1082,8 @@ func _fill_work() -> void:
 func _refresh_war() -> void:
 	_mustering = _mustering and not village.under_arms() and not village.battle.raiding()
 	_war.visible = village.under_arms() or village.battle.raiding() or _mustering
+	if village.trial and village.trial.state != "":
+		_war.hide()
 	if not _war.visible:
 		_war_shape = ""
 		return
@@ -1131,7 +1173,7 @@ func _band_card(b: Dictionary) -> Control:
 	bars.add_theme_constant_override("h_separation", 10)
 	bars.add_theme_constant_override("v_separation", 2)
 	for row: Array in [["war.strength", "strength", Look.CREAM], ["war.courage", "courage", Color(1.0, 0.78, 0.35)], ["war.tired", "tired", Color(0.62, 0.80, 0.92)]]:
-		if b.kind == "archer":
+		if b.kind == "archer" or village.trial and row[1] != "strength":
 			break
 		bars.add_child(Look.label(tr(row[0]), 16, Look.DIM))
 		bars.add_child(_keep("war", Bar.new(row[2]), func(bar: Bar) -> void:
@@ -1139,6 +1181,8 @@ func _band_card(b: Dictionary) -> Control:
 			bar.show_value(now[row[1]] if not now.is_empty() else 0.0)))
 	var card := PanelContainer.new()
 	card.add_child(Look.column([head, bars], 3))
+	if village.trial:
+		card.get_child(0).add_child(_keep("war", Look.label("", 17, Look.TURQUOISE), func(l: Label) -> void: l.text = _net_of(b.n - 1)))
 	_keep("war", card, func(p: PanelContainer) -> void:
 		var now: Dictionary = find.call()
 		var on: bool = not foe and b.kind != "archer" and not now.is_empty() and now.men.any(func(f: Battle.Fighter) -> bool: return f in play.selected)
@@ -1154,6 +1198,16 @@ func _band_card(b: Dictionary) -> Control:
 						play.eye.go(play._centre(play.selected), 45.0)
 				refresh())
 	return card
+
+
+## What a warband of the hunt is doing with its net.
+func _net_of(b: int) -> String:
+	var trial := village.trial
+	if trial.nets.has(b):
+		return Game.say("net.holds", {"n": ceili(trial.nets[b])})
+	if not trial.ready[b]:
+		return tr("net.fetching" if trial.aim[b] > 0.0 else "net.gone")
+	return tr("net.throws" if trial.aim[b] > 0.0 else ("net.stalks" if trial.stalk.has(b) else "net.ready"))
 
 
 # --- telling things ----------------------------------------------------------

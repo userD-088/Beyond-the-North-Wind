@@ -292,13 +292,13 @@ func _estates() -> Control:
 
 
 ## What speaks for us and what against us, in green and in red.
-func _reasons(parts: Dictionary) -> Array:
+func _reasons(parts: Dictionary, key := "mood.") -> Array:
 	var good: Array[String] = []
 	var bad: Array[String] = []
 	for p: String in parts:
 		var n := roundi(parts[p])
 		if n != 0 and p != "base":
-			(good if n > 0 else bad).append("%s %+d" % [tr("mood." + p), n])
+			(good if n > 0 else bad).append("%s %+d" % [tr(key + p), n])
 	var lines := []
 	if not good.is_empty():
 		lines.append(_wide(Look.note(", ".join(good), 0, 17, Look.LEAF)))
@@ -490,7 +490,7 @@ func _faction(f: String, weight: float) -> Control:
 	var bar := Hud.Bar.new(ESTATE_COLORS[f])
 	bar.show_value(c.loyal(f) / 100.0)
 	var words := Look.column([Look.row([Look.label(tr("faction." + f), 19, ESTATE_COLORS[f], true), _gap(), Look.label(Game.say("court.might", {"n": roundi(weight * 100.0)}), 17, Look.FADED)]),
-		Look.row([bar, Look.label("%d %%" % c.loyal(f), 18)], 10)] + _reasons(realm.home().mood_parts(f) if f in Village.ESTATES else c.parts(f)), 2)
+		Look.row([bar, Look.label("%d %%" % c.loyal(f), 18)], 10)] + (_reasons(realm.home().mood_parts(f)) if f in Village.ESTATES else _reasons(c.parts(f), "part.")), 2)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	if c.dangerous(f):
 		words.add_child(Look.label(tr("court.angry"), 18, Look.BLOOD, true))
@@ -604,7 +604,7 @@ func _fate() -> Control:
 			play.close_menu())
 		b.disabled = how == "grow" and realm.towns.size() >= int(Data.rules.tribe.most_towns)
 		b.add_theme_font_size_override("font_size", 22)
-		var words := _wide(Look.note(tr("fate.%s.d" % how), 0, 19))
+		var words := Look.note(tr("fate.%s.d" % how), 460, 19)
 		words.size_flags_vertical = Control.SIZE_EXPAND_FILL
 		return _card(Look.column([words, b], 12)))
 	return Look.column([Look.title(Game.say("fate.title", {"by": tribe_name(a.fate)}), 36), Look.note(tr("fate.d"), 980, 21), _grid(2, cards)], 16)

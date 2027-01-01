@@ -247,7 +247,7 @@ func moving() -> void:
 	await button(tr("war.muster"))
 	check(play.hud._mustering and not v.under_arms(), "the spear asks who shall come")
 	var free: Dictionary = v.levy()
-	var home: String = Data.units.levy.filter(func(k: String) -> bool: return free[k] > 0)[0]
+	var home: String = Data.units.levy.filter(func(k: String) -> bool: return free.get(k, 0) > 0)[0]
 	await button("%d  %s" % [free[home], tr("war." + home)], play.hud._war)
 	await button(tr("war.call"), play.hud._war)
 	check(v.under_arms() and v.battle.alive(home).is_empty(), "those who are not ticked stay at home (%s of %s)" % [home, free])
@@ -473,7 +473,7 @@ func visiting() -> void:
 	play = get_tree().current_scene
 	var v := play.village
 	check(v.quest == "shore" and play.tool == Play.Tool.CHOP, "the map leads to the foot of the hill, axe in hand")
-	play.eye.go(v.foot_of_hill().lerp(v.land.hill, 0.5), 90.0)
+	play.eye.go(v.foot_of_hill().lerp(v.land.hill, 0.25), 90.0)
 	play.eye.place()
 	await frames(5)
 	await drag(on_screen(v.foot_of_hill()), on_screen(v.land.hill))
@@ -490,6 +490,37 @@ func visiting() -> void:
 	await frames(10)
 	play = get_tree().current_scene
 	check(play.village == r.home() and r.field == null, "and the way leads home again")
+
+	print("\n== the night watch and the dragon")
+	for place: String in ["stone_head", "dragon_swamp"]:
+		r = grown()
+		r.parties.append({"kind": "explorers", "from": "home", "to": place, "left": 0.0, "whole": 1.0, "load": {}, "families": 0, "there": true})
+		await begin(r)
+		await key(KEY_F4)
+		await button(tr("realm.along"), play.menu)
+		await frames(10)
+		play = get_tree().current_scene
+		v = play.village
+		var trial := v.trial
+		check(trial != null and v.quest == place, "%s: the map leads there" % place)
+		if place == "stone_head":
+			trial.fires[2] = 9.0
+			await click(on_screen(trial.on_ring(trial.turn_of(2))))
+			check(2 in trial.calls or trial.keepers.any(func(k: Dictionary) -> bool: return k.goes == 2), "a click sends somebody to the fire")
+			for i in 80:
+				r.tick(0.1)
+			check(trial.fires[2] > 30.0, "who puts wood on it (%d s)" % trial.fires[2])
+		else:
+			await key(KEY_1)
+			check(play.selected.size() == int(trial.rules.heads) and trial.band_of(play.selected[0]) == 0, "the key 1 takes the first warband")
+			await click(on_screen(trial.pos), MOUSE_BUTTON_RIGHT)
+			check(trial.stalk.has(0) and trial.stalk.size() == 1, "a right click on the dragon lets it creep up")
+			await click(on_screen(trial.sled()), MOUSE_BUTTON_RIGHT)
+			check(trial.stalk.is_empty() and play.selected[0].goal.distance_to(trial.sled()) < 8.0, "another order calls it off")
+		await button(tr("visit.home"))
+		await frames(10)
+		play = get_tree().current_scene
+		check(play.village == r.home() and not r.found.has(place) and r.reached() == place, "whoever leaves early may go back and try again")
 
 
 func ending() -> void:

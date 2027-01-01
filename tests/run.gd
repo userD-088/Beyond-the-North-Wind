@@ -8,7 +8,7 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
+	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, years_test, save_test, cozy_test, battle_test, battle_trace]:
 		if only.is_empty() or only[0] == test.get_method():
 			var t := Time.get_ticks_msec()
 			print("\n== ", test.get_method())
@@ -117,6 +117,10 @@ func texts_test() -> void:
 		want.call("news.found." + place, [""])
 		if Data.places[place].get("overgrown", false):
 			want.call("news.reached." + place, [""])
+		if Data.places[place].has("trial"):
+			want.call("news.missed." + place, [""])
+			want.call("news.reached." + place, [""])
+			want.call("trial." + Data.places[place].trial, [".begin", ".how", ".won", ".won.d", ".lost"])
 		want.call("learn.place." + place, [""])
 	for kind: String in Data.units:
 		if Data.units[kind] is Dictionary:
@@ -125,7 +129,7 @@ func texts_test() -> void:
 		want.call("estate." + estate, [""])
 	for need: String in Data.rules.needs:
 		want.call("mood.need." + need, [""])
-	for part: String in ["crowd", "places", "feast", "realm"]:
+	for part: String in ["crowd", "places", "feast", "realm", "court"]:
 		want.call("mood." + part, [""])
 	for tab: String in Hud.TABS:
 		want.call("tab." + tab, [""])
@@ -133,25 +137,44 @@ func texts_test() -> void:
 		want.call("page." + page, ["", ".d"])
 	for list: String in ["sell", "buy"]:
 		want.call("stores." + list, [".on", ".off"])
-	for page: String in ["goals", "learn", "thing", "talk"]:
+	for page: String in ["goals", "learn", "thing", "talk", "court"]:
 		want.call("page." + page, [".calls"])
-	for kind: String in ["settlers", "explorers", "caravan"]:
+	for kind: String in ["settlers", "explorers", "caravan", "journey", "voyage"]:
 		want.call("party." + kind, [""])
+	for tribe: String in Data.tribes:
+		want.call("tribe." + tribe, [""])
+	for f: String in Court.FACTIONS:
+		want.call("faction." + f, ["", ".d"])
+	for part: String in ["laws", "court", "gods", "land", "pasture"]:
+		want.call("part." + part, [""])
+	for post: String in Data.court.offices:
+		want.call("office." + post, ["", ".d"])
+	for id: String in Data.court.requests:
+		want.call("request." + id, ["", ".d", ".yes"])
+	for goal: String in Pages.STEWARD:
+		want.call("steward." + goal, ["", ".d"])
+	for how: String in ["tribute", "settle", "grow", "drive_out"]:
+		want.call("fate." + how, ["", ".d"])
+	for way: String in ["sign", "wed", "storm"]:
+		want.call("tribe." + way, ["", ".d"])
+	for bond: String in ["free", "treaty", "forced"]:
+		want.call("tribe." + bond, [""])
+	for field: String in ["begin", "storm", "won", "lost", "storm.won", "storm.lost"]:
+		want.call("field." + field, ["", ".d"])
 	for way: String in ["ice", "land", "ship"]:
 		want.call("news", [".scouts." + way, ".alarm." + way])
-	var r := Realm.begin(1)
-	for step: Array in r.steps() + r.goals():
-		want.call("goal." + step[0], ["", ".d"])
+	for age in range(1, Realm.LAST_AGE + 1):
+		var r := Realm.begin(1)
+		r.age = age
+		for step: Array in r.steps() + r.goals():
+			want.call("goal." + step[0], ["", ".d"])
+		want.call("goals.title.%d" % age, [""])
+		want.call("age.%d" % age, ["", ".d"] if age == 1 else ["", ".d", ".tale"])
 	for i in 4:
 		want.call("season.%d" % i, ["", ".d"])
 		want.call("stage.%d" % i, [""])
 		want.call("year.feast.%d" % i, [""])
 		want.call("news", [".feast.%d" % i, ".dance.%d" % i])
-	for age: String in ["age.1", "age.2"]:
-		want.call(age, ["", ".d"])
-	want.call("age.2.tale", [""])
-	want.call("goals.title.1", [""])
-	want.call("goals.title.2", [""])
 	for m in RegEx.create_from_string("said\\.emit\\(\"(\\w*[a-z])\"").search_all(code):
 		wanted["news." + m.get_string(1)] = 1
 	var missing := wanted.keys().filter(func(k: String) -> bool: return not de.has(k))
@@ -368,6 +391,39 @@ func obey(v: Village, a: Dictionary) -> void:
 		_:
 			if a.has("type"):
 				put(v, a.type)
+
+
+## The night at the stone head and the hunt in the swamp: lost by whoever does nothing, won by whoever knows how.
+func trial_test() -> void:
+	for place: String in ["stone_head", "dragon_swamp"]:
+		for lead: bool in [false, true]:
+			var won := 0
+			var longest := 0.0
+			var rounds := 6
+			for i in rounds:
+				var r := Realm.begin(60 + i)
+				r.known.merge({"court_offices": 1})
+				r.parties.append({"kind": "explorers", "from": r.home().plot, "to": place, "left": 0.0, "whole": 1.0, "load": {}, "there": true})
+				r.go_along()
+				var v := r.field
+				while v.trial.state == "":
+					if i == 0 and lead and absf(v.trial.clock - 20.0) < STEP * 0.5:      # put away in the middle of it, and taken out again as from a file
+						r.field = Village.restore(bytes_to_var(var_to_bytes(v.save())), r)
+						v = r.field
+					r.tick(STEP)
+					if lead and int(v.trial.clock / STEP) % 10 == 0:
+						v.trial.let_captain_lead()
+				won += int(r.found.has(place))
+				longest = maxf(longest, v.trial.clock)
+				if i == 0:
+					var half := Village.restore(v.save(), r)
+					check(half.trial.state == v.trial.state and half.quest == place, "%s: a save keeps it" % place)
+					r.leave_field()
+					check(r.field == null and r.reached() == "", "%s: afterwards everybody goes home" % place)
+			if lead:
+				check(won >= rounds - 1, "%s: %d of %d succeed who know how, after %d seconds at most" % [place, won, rounds, longest])
+			else:
+				check(won == 0, "%s: whoever only watches fails (%d of %d won, at most %d seconds)" % [place, won, rounds, longest])
 
 
 ## A newcomer who does nothing but what the elders say has to come through the winter.

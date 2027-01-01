@@ -174,6 +174,11 @@ func _decide(s: Soul, job: Dictionary, dark: bool) -> void:
 ## With us at an old place: they cut the way free, stay close to where it has got to, and kneel when the offering is brought.
 func _go_along(s: Soul) -> void:
 	var i := s.family * 2 + s.role
+	if village.trial:        # they sit before the stone while others keep the fires
+		var out := (village.foot_of_hill() - village.land.hill).angle()
+		var seat := village.land.hill + Vector2.from_angle(out + (i - 3.5) * 0.30) * (8.0 + 0.7 * (i % 2))
+		_go(s, seat, A.KNEEL if village.trial.state == "won" else (A.TALK if s.step % 4 == 3 and i % 3 == 0 else A.SIT), 24.0, H.NOTHING, H.NOTHING, village.land.hill - seat)
+		return
 	var way := village.cleared
 	if village.done.has("offered"):
 		var at := village.land.hill + Vector2.from_angle(i * TAU / 10.0) * 7.6

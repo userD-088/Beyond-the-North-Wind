@@ -72,7 +72,9 @@ func _ready() -> void:
 	realm.asked.connect(func() -> void: hud.ask())
 	realm.age_began.connect(func(_index: int) -> void: open_page("age"))
 	village.site_gone.connect(func(s: Dictionary) -> void: if chosen.get("id", -9) == s.id: pick({}))
-	if village.quest != "":
+	if village.trial:
+		_face_trial()
+	elif village.quest != "":
 		var up := (village.land.hill - village.foot_of_hill()).normalized()
 		eye.turn = atan2(up.x, -up.y)
 		eye.go(village.foot_of_hill() + up * 5.0, 50.0)
@@ -110,6 +112,11 @@ func _process(dt: float) -> void:
 		_autosave = -1
 	world.show_frame(dt, live)
 	selected = selected.filter(func(f: Battle.Fighter) -> bool: return f.up() and f in village.battle.fighters)
+	if village.trial and not selected.is_empty():      # whoever is on their feet again belongs to it again
+		var on := {}
+		for f in selected:
+			on[village.trial.band_of(f)] = true
+		selected = village.battle.men().filter(func(f: Battle.Fighter) -> bool: return on.has(village.trial.band_of(f)))
 	# a button let go over a panel never reaches _unhandled_input
 	var mouse := get_viewport().get_mouse_position()
 	if _left and not Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT):
@@ -117,6 +124,20 @@ func _process(dt: float) -> void:
 	if _right and not Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
 		_right_up(mouse)
 	_show_hand(mouse)
+
+
+## Up the hill towards the face in the stone, or over the swamp from the sled.
+func _face_trial() -> void:
+	var trial := village.trial
+	if trial.kind == "watch":
+		var out := (village.foot_of_hill() - village.land.hill).normalized()
+		eye.turn = atan2(-out.x, out.y) + 0.35
+		eye.tilt = -0.30
+		eye.go(village.land.hill + out * 2.0, 36.0)
+	else:
+		eye.go(trial.sled().lerp(trial.pos, 0.5), 52.0)
+	eye.place()
+	hud.card.call_deferred("place." + village.quest, "trial.%s.begin" % trial.kind)
 
 
 # --- saving ------------------------------------------------------------------
@@ -395,6 +416,11 @@ func _left_up(mouse: Vector2, more: bool) -> void:
 
 
 func _click(mouse: Vector2) -> void:
+	if village.trial and village.trial.kind == "watch":
+		var i := _fire_at(mouse)
+		if i >= 0:
+			Sound.ui("order" if village.trial.call_to(i) else "no")
+		return
 	var f := _fighter_at(mouse, false)
 	if f:
 		selected = _band_of(f)
@@ -413,6 +439,12 @@ func _right_up(mouse: Vector2) -> void:
 	if selected.is_empty():
 		return
 	var at := eye.ground_at(mouse)
+	if village.trial:
+		village.trial.leave_off(selected)
+		if at.distance_to(village.trial.pos) < 5.0 and _right_from.distance_to(mouse) <= 14.0:
+			village.trial.creep_up(selected)
+			Sound.ui("order")
+			return
 	var foe := _fighter_at(mouse, true)
 	if _right_from.distance_to(mouse) > 14.0:
 		var look := (at - _right_ground).normalized().orthogonal()
@@ -441,6 +473,16 @@ func _fighter_at(mouse: Vector2, theirs: bool) -> Battle.Fighter:
 			near = d
 			best = f
 	return best
+
+
+## The fire of the watch under the mouse, -1 if there is none.
+func _fire_at(mouse: Vector2) -> int:
+	var trial := village.trial
+	for i in trial.fires.size():
+		var p := village.land.ground(trial.on_ring(trial.turn_of(i))) + Vector3(0, 0.9, 0)
+		if not eye.camera.is_position_behind(p) and eye.camera.unproject_position(p).distance_to(mouse) < clampf(2600.0 / eye.far, 30.0, 90.0):
+			return i
+	return -1
 
 
 func _site_at(mouse: Vector2) -> Dictionary:
@@ -554,6 +596,8 @@ func _show_hand(mouse: Vector2) -> void:
 	if busy:
 		marks.finish()
 		return
+	if village.trial and village.trial.state == "":
+		_mark_trial(mouse)
 	for f in selected:
 		marks.put(Marks.RING, world.shown(f), 0.85, Look.TURQUOISE)
 		if f.order in [Battle.Order.MOVE, Battle.Order.RETREAT]:
@@ -566,6 +610,32 @@ func _show_hand(mouse: Vector2) -> void:
 	if foe:
 		marks.put(Marks.RING, world.shown(foe), 1.5, Look.ALARM)
 	marks.finish()
+
+
+## Which fires are going out and who is on the way; or from where a net can be thrown and where new ones lie.
+func _mark_trial(mouse: Vector2) -> void:
+	var trial := village.trial
+	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
+	if trial.kind == "watch":
+		var over := _fire_at(mouse)
+		for i in trial.fires.size():
+			var called: bool = i in trial.calls or trial.keepers.any(func(k: Dictionary) -> bool: return k.goes == i)
+			var at := trial.on_ring(trial.turn_of(i))
+			if called:
+				marks.put(Marks.RING, at, 1.5, Look.TURQUOISE)
+			elif trial.fires[i] < float(trial.rules.flickers) * 1.6:
+				marks.put(Marks.RING, at, 1.4 + 0.5 * beat, Color(Look.ALARM, 0.55 + 0.45 * beat))
+			elif i == over:
+				marks.put(Marks.RING, at, 1.4, Look.HONEY)
+		return
+	for i in 40:
+		var way := Vector2.from_angle(TAU * i / 40.0)
+		var fine := absf(trial.face.angle_to(way)) > 1.15
+		marks.put(Marks.DOT, trial.pos + way * float(trial.rules.throws), 0.5, Color(Look.GREEN if fine else Look.ALARM, 0.75))
+	for b in trial.ready.size():
+		if not trial.ready[b] and not trial.nets.has(b):
+			marks.put(Marks.RING, trial.sled(), 3.0 + beat, Look.HONEY)
+			break
 
 
 func _show_ghost(at: Vector2) -> void:
@@ -637,6 +707,11 @@ func dismiss() -> void:
 func _new_groups() -> void:
 	selected.assign(village.battle.men())
 	groups = {}
+	if village.trial:
+		selected.clear()
+		for b in village.trial.ready.size():
+			groups[b + 1] = _store(village.battle.fighters.filter(func(f: Battle.Fighter) -> bool: return village.trial.band_of(f) == b))
+		return
 	# foot, bows, horses and rams each march on their own
 	for kinds: Array in [["spear", "shield", "axeman"], ["guard", "mailed"], ["bow"], ["horseman", "lancer"], ["horsebow"], ["ram"]]:
 		var men: Array[Battle.Fighter] = selected.filter(func(f: Battle.Fighter) -> bool: return f.kind in kinds)
@@ -779,7 +854,11 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 		_ when key.begins_with("found") and village.quest != "":
 			drop_tool()
 			Sound.ui("gusli")
-			hud.card("visit.done", "visit.done.d")
+			var trial := "trial.%s.won" % village.trial.kind if village.trial else "visit.done"
+			hud.card(trial, trial + ".d")
+		_ when key.begins_with("missed"):
+			Sound.ui("drum")
+			hud.card("trial.%s.lost" % village.trial.kind, "news." + key)
 		"raid_won", "raid_left" when village.camp:
 			set_speed(1.0)
 			selected.clear()

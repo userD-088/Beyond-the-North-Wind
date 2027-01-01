@@ -264,8 +264,8 @@ func tube(points: Array[Vector3], radii: Array[float], color: Color, stuff := St
 	for j in points.size() - 1:
 		for i in sides:
 			var q := k + j * (sides + 1) + i
-			link(q, q + 1, q + sides + 2)
-			link(q, q + sides + 2, q + sides + 1)
+			link(q, q + sides + 2, q + 1)
+			link(q, q + sides + 1, q + sides + 2)
 
 
 ## A board cut to an outline (x right, y up) standing at depth z. back also shows it from behind.
@@ -333,19 +333,21 @@ func blob(centre: Vector3, size: Vector3, color: Color, stuff := Stuff.ROCK, rou
 			link(q, q + sides + 1, q + sides + 2)
 
 
-## A shape out of a file, as it is. The stuff is laid on from the side a face looks to.
-func graft(shape: Mesh, color: Color, stuff := Stuff.ROCK) -> void:
+## A shape out of a file, as it is. The stuff is laid on from the side a face looks to. Whatever looks up more than mossy has grown over.
+func graft(shape: Mesh, color: Color, stuff := Stuff.ROCK, mossy := 2.0) -> void:
 	_part += 1
 	var data := shape.surface_get_arrays(0)
 	var points: PackedVector3Array = data[Mesh.ARRAY_VERTEX]
 	var normals: PackedVector3Array = data[Mesh.ARRAY_NORMAL]
 	var index: PackedInt32Array = data[Mesh.ARRAY_INDEX]
+	var shades: Variant = data[Mesh.ARRAY_COLOR]
 	for i in range(0, index.size(), 3):
 		var out := (normals[index[i]] + normals[index[i + 1]] + normals[index[i + 2]]).abs()
 		var k := _v.size()
 		for j in 3:
 			var p := points[index[i + j]]
-			vert(p, normals[index[i + j]], color, Vector2(p.z, p.y) if out.x > maxf(out.y, out.z) else (Vector2(p.x, p.z) if out.y > out.z else Vector2(p.x, p.y)), stuff)
+			var green := normals[index[i + j]].y > mossy
+			vert(p, normals[index[i + j]], (Color(0.42, 0.50, 0.24) if green else color) * (shades[index[i + j]] if shades else Color.WHITE), Vector2(p.z, p.y) if out.x > maxf(out.y, out.z) else (Vector2(p.x, p.z) if out.y > out.z else Vector2(p.x, p.y)), Stuff.MOSS if out.y > mossy * 3.0 else stuff)
 		link(k, k + 1, k + 2)
 
 

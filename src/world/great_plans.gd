@@ -16,7 +16,7 @@ const Y := Vector3.UP
 const Z := Vector3.BACK
 
 static var PLANS := {
-	"highfort": highfort, "suntower": suntower, "dragonyard": dragonyard, "birdship": birdship, "dragon_body": dragon_body, "dragon_neck": dragon_neck, "dragon": dragon }
+	"highfort": highfort, "suntower": suntower, "dragonyard": dragonyard, "birdship": birdship, "dragon_body": dragon_body, "dragon_neck": dragon_neck, "dragon_leg": dragon_leg, "dragon": dragon, "net": net, "netsled": netsled }
 
 
 ## A long cloth with a border, hanging from where at is.
@@ -177,15 +177,18 @@ static func dragon_body(k: Kit, _v: int) -> void:
 		var a := k.rng.randf_range(-0.9, 0.9)
 		var z := k.rng.randf_range(-2.0, 1.2)
 		k.blob(Vector3(sin(a) * 1.0, 1.25 + cos(a) * 0.98, z), Vector3(0.62, 0.18, 0.7) * k.rng.randf_range(0.6, 1.2), k.tint(Color(0.34, 0.44, 0.20), 0.15), Kit.Stuff.MOSS, 0.2, 4, 7)
-	for s: float in [-1.0, 1.0]:
-		for f: Array in [[1.25, 1.0], [-1.55, 0.9]]:
-			var z: float = f[0]
-			var g: float = f[1]
-			k.tube([Vector3(s * 0.40, 1.34, z), Vector3(s * 0.74, 1.18, z), Vector3(s * 1.18, 0.95, z + 0.12), Vector3(s * 1.42, 0.52, z + 0.02), Vector3(s * 1.46, 0.18, z + 0.18), Vector3(s * 1.48, 0.09, z + 0.42)] as Array[Vector3], [0.05, 0.46 * g, 0.46 * g, 0.29 * g, 0.24 * g, 0.20 * g] as Array[float], HIDE, Kit.Stuff.SCALE, 10, Color(0, 0, 0, 0), Z)
-			for j in 4:
-				var to := Vector3(s * (1.30 + j * 0.13), 0.05, z + 0.86 - absf(j - 1.5) * 0.10)
-				k.beam(Vector3(s * (1.40 + j * 0.05), 0.12, z + 0.42), to, 0.085, HIDE * 0.9, 6, Kit.Stuff.SCALE, 0.055, false)
-				k.beam(to, to + Vector3(0, -0.01, 0.15), 0.045, Color(0.16, 0.13, 0.10), 5, Kit.Stuff.IRON, 0.006, false)
+
+
+## One of its legs, the shoulder is the origin. v: left and right in front, left and right behind.
+static func dragon_leg(k: Kit, v: int) -> void:
+	k.crook = 0.0
+	var s := -1.0 if v % 2 == 0 else 1.0
+	var g := 1.0 if v < 2 else 0.9
+	k.tube([Vector3(0, 0.16, 0), Vector3(s * 0.34, 0, 0), Vector3(s * 0.78, -0.23, 0.12), Vector3(s * 1.02, -0.66, 0.02), Vector3(s * 1.06, -1.0, 0.18), Vector3(s * 1.08, -1.09, 0.42)] as Array[Vector3], [0.05, 0.46 * g, 0.46 * g, 0.29 * g, 0.24 * g, 0.20 * g] as Array[float], HIDE, Kit.Stuff.SCALE, 10, Color(0, 0, 0, 0), Z)
+	for j in 4:
+		var to := Vector3(s * (0.90 + j * 0.13), -1.13, 0.86 - absf(j - 1.5) * 0.10)
+		k.beam(Vector3(s * (1.0 + j * 0.05), -1.06, 0.42), to, 0.085, HIDE * 0.9, 6, Kit.Stuff.SCALE, 0.055, false)
+		k.beam(to, to + Vector3(0, -0.01, 0.15), 0.045, Color(0.16, 0.13, 0.10), 5, Kit.Stuff.IRON, 0.006, false)
 
 
 ## One of its three heads with the neck; the foot of the neck is the origin. v bends it left, straight or right.
@@ -200,9 +203,9 @@ static func dragon_neck(k: Kit, v: int) -> void:
 			k.carve(PackedVector2Array([Vector2(-0.10, -0.16), Vector2(0.18, -0.10), Vector2(0.40, 0.16), Vector2(0.14, 0.14)]), 0.05, Color(0.16, 0.36, 0.33), 0.0, Kit.Stuff.FUR, true))
 	k.inside(Transform3D(Basis(Y, lean * 0.55) * Basis(X, 0.12), line[5]), func() -> void:
 		# upper jaw and skull, a broad snout like that of a pike
-		k.tube([Vector3(0, 0.02, -0.22), Vector3(0, 0.10, 0.02), Vector3(0, 0.12, 0.28), Vector3(0, 0.06, 0.62), Vector3(0, 0.03, 0.96), Vector3(0, 0.02, 1.12)] as Array[Vector3], [0.24, 0.33, 0.31, 0.21, 0.18, 0.05] as Array[float], HIDE, Kit.Stuff.SCALE, 12)
+		k.tube([Vector3(0, 0.0, -0.44), Vector3(0, 0.02, -0.36), Vector3(0, 0.05, -0.20), Vector3(0, 0.10, 0.02), Vector3(0, 0.12, 0.28), Vector3(0, 0.06, 0.62), Vector3(0, 0.03, 0.96), Vector3(0, 0.02, 1.12)] as Array[Vector3], [0.02, 0.19, 0.29, 0.33, 0.31, 0.21, 0.18, 0.05] as Array[float], HIDE, Kit.Stuff.SCALE, 12)
 		k.inside(Transform3D(Basis(X, 0.34), Vector3(0, -0.14, 0.10)), func() -> void:       # the lower one hangs a little open
-			k.tube([Vector3(0, 0, -0.10), Vector3(0, -0.02, 0.25), Vector3(0, 0.0, 0.62), Vector3(0, 0.02, 0.92)] as Array[Vector3], [0.20, 0.17, 0.13, 0.04] as Array[float], BELLY, Kit.Stuff.SCALE, 10)
+			k.tube([Vector3(0, 0, -0.18), Vector3(0, 0, -0.10), Vector3(0, -0.02, 0.25), Vector3(0, 0.0, 0.62), Vector3(0, 0.02, 0.92)] as Array[Vector3], [0.02, 0.20, 0.17, 0.13, 0.04] as Array[float], BELLY, Kit.Stuff.SCALE, 10)
 			k.box(Vector3(0, 0.12, 0.45), Vector3(0.16, 0.03, 0.62), Color(0.55, 0.16, 0.14), Kit.Stuff.CLAY)
 			for s: float in [-1.0, 1.0]:
 				for i in 4:
@@ -221,12 +224,53 @@ static func dragon_neck(k: Kit, v: int) -> void:
 
 
 const NECKS: Array[Vector3] = [Vector3(-0.52, 1.35, 1.45), Vector3(0, 1.55, 1.55), Vector3(0.52, 1.35, 1.45)]
+const LEGS: Array[Vector3] = [Vector3(-0.40, 1.18, 1.25), Vector3(0.40, 1.18, 1.25), Vector3(-0.40, 1.18, -1.55), Vector3(0.40, 1.18, -1.55)]
 
 ## The whole beast in one piece, for signs and pictures.
 static func dragon(k: Kit, _v: int) -> void:
 	dragon_body(k, 0)
+	for i in 4:
+		k.inside(C.turned(LEGS[i], 0.0), func() -> void: dragon_leg(k, i))
 	for i in 3:
 		k.inside(C.turned(NECKS[i], (i - 1) * 0.42), func() -> void: dragon_neck(k, i))
+
+
+## A net of tarred rope as it lies over the back of the beast, stones at its hem.
+static func net(k: Kit, _v: int) -> void:
+	k.crook = 0.0
+	const ROPE := Color(0.72, 0.60, 0.38)
+	var at := func(a: float, z: float) -> Vector3:       # a from one flank over the back to the other
+		var r := 1.0 - 0.10 * z * z
+		return Vector3(sin(a) * 1.72 * r, 1.05 + cos(a) * 1.42 * r - 0.16 * absf(z), z * 1.15)
+	for i in 9:
+		var line: Array[Vector3] = []
+		for j in 7:
+			line.append(at.call(-1.95 + 3.9 * i / 8.0, -1.5 + 0.5 * j))
+		k.tube(line, [0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032] as Array[float], k.tint(ROPE), Kit.Stuff.CLOTH, 4)
+	for j in 7:
+		var line: Array[Vector3] = []
+		for i in 13:
+			line.append(at.call(-1.95 + 3.9 * i / 12.0, -1.5 + 0.5 * j))
+		k.tube(line, [0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032, 0.032] as Array[float], k.tint(ROPE), Kit.Stuff.CLOTH, 4)
+		for s: float in [-1.95, 1.95]:
+			k.blob(at.call(s, -1.5 + 0.5 * j), Vector3(0.17, 0.13, 0.17), k.tint(Kit.STONE), Kit.Stuff.ROCK, 0.1, 3, 6)
+
+
+## The sled they came with: nets in heaps, coils of rope, stakes.
+static func netsled(k: Kit, _v: int) -> void:
+	for s: float in [-1.0, 1.0]:
+		k.beam(Vector3(s * 0.8, 0.10, 2.2), Vector3(s * 0.8, 0.10, -1.9), 0.08, Kit.HONEY, 7)
+		k.beam(Vector3(s * 0.8, 0.10, -1.9), Vector3(s * 0.8, 0.75, -2.7), 0.08, Kit.HONEY, 7)
+		for z: float in [-1.4, 0.2, 1.8]:
+			k.beam(Vector3(s * 0.8, 0.1, z), Vector3(s * 0.7, 0.62, z), 0.06, Kit.DARK, 6)
+	k.box(Vector3(0, 0.66, 0.2), Vector3(1.9, 0.08, 4.2), Kit.OLD, Kit.Stuff.BOARDS)
+	k.beam(Vector3(-0.8, 0.75, -2.7), Vector3(0.8, 0.75, -2.7), 0.06, Kit.HONEY, 6)
+	for i in 5:
+		k.blob(Vector3(k.rng.randf_range(-0.35, 0.35), 0.92 + i % 2 * 0.22, -1.2 + i * 0.68), Vector3(1.15, 0.62, 0.95), k.tint(Color(0.66, 0.55, 0.35), 0.12), Kit.Stuff.WICKER, 0.22, 5, 9)
+	for i in 4:
+		k.lathe(Vector3(-1.5 - 0.1 * i, 0.02, -0.6 + i * 0.62), [Vector2(0.30, 0.0), Vector2(0.40, 0.09), Vector2(0.34, 0.20), Vector2(0.16, 0.20), Vector2(0.14, 0.05)], k.tint(Color(0.72, 0.60, 0.38), 0.1), Kit.Stuff.WICKER, 10)
+	for i in 6:
+		k.beam(Vector3(1.25 + i * 0.09, 0.0, 2.1 - i * 0.15), Vector3(1.0 + i * 0.05, 2.1, 1.4 - i * 0.12), 0.05, k.tint(Kit.HONEY), 6, Kit.Stuff.LOG, 0.02)
 
 
 ## A pen of oak and iron; what is kept in it draws the plough that throws up the wall in the south.

@@ -413,6 +413,7 @@ func _held(at: Vector2) -> InputEventMouseButton:
 
 
 ## The game with its surface:  game minute=12 do=tower|fence|chop|pick:store|muster|menu:settings|page:learn lang=en
+## At an old place:  game visit=60 place=shore|stone_head|dragon_swamp
 ## Either played by the test plan up to some minute, or a saved realm:  game load=file
 func game() -> void:
 	Game.settings.language = opts.get("lang", "de")
@@ -439,10 +440,14 @@ func game() -> void:
 			r.tick(0.1)
 	elif opts.has("visit"):     # at the old sanctuary, so many seconds after the first cut; offer=1 with the offering brought
 		v.time = float(opts.get("clock", "8")) * 60.0
-		r.parties.append({"kind": "explorers", "to": "shore", "there": true, "left": 0.0, "whole": 1.0, "load": {}, "from": "home", "families": 0})
+		var at: String = opts.get("place", "shore")      # or seconds into the watch at stone_head, into the hunt in the dragon_swamp
+		r.parties.append({"kind": "explorers", "to": at, "there": true, "left": 0.0, "whole": 1.0, "load": {}, "from": "home", "families": 0})
 		r.go_along()
 		v = r.place()
-		v.order_chop(Play.trail(Land.cell(v.foot_of_hill()), Land.cell(v.land.hill)))
+		if v.trial:
+			v.trial.led = not opts.has("idle")
+		else:
+			v.order_chop(Play.trail(Land.cell(v.foot_of_hill()), Land.cell(v.land.hill)))
 		for i in int(float(opts.visit) * 10.0):
 			r.tick(0.1)
 		if opts.has("offer"):
@@ -454,6 +459,16 @@ func game() -> void:
 	tests.free()
 	if opts.has("clock") and not opts.has("visit"):      # shows a saved town at another minute of its year
 		v.time = v.year() * 1200.0 + float(opts.clock) * 60.0
+	if opts.has("fate"):       # a fort of others has fallen
+		r.abroad.fate = opts.fate
+	if opts.has("request"):    # somebody stands in the hall
+		r.court.request = {"id": opts.request, "who": "Vesna", "until": r.now() + 200.0}
+	if opts.has("rapids"):     # the ships are stopped on their way
+		v.time = v.year() * 1200.0 + 300.0
+		v.stock.merge({"honey": 60, "fur": 30, "amber": 12}, true)
+		r.known.merge({"ships": true})
+		r.abroad.sail({"honey": 20, "fur": 12, "amber": 8}, 8)
+		r.demand = {"by": "pechenegs", "town": v.plot, "takes": {"honey": 7, "fur": 4, "amber": 3}, "until": r.now() + 110.0, "bargained": true, "voyage": true}
 	if opts.has("feast"):      # the people dance
 		v.feasting = 60.0
 	if opts.has("grown"):      # every house has something built on
@@ -520,8 +535,7 @@ func game() -> void:
 	RenderingServer.render_loop_enabled = false     # waiting needs no pictures
 	await get_tree().create_timer(float(opts.get("wait", "1.0"))).timeout
 	if opts.has("follow"):
-		var men := v.battle.alive(opts.follow)
-		p.eye.go(p._centre(men))
+		p.eye.go(p._centre(v.battle.alive(opts.follow)) if opts.follow != "dragon" else v.trial.pos)
 		p.eye.place()
 	if opts.has("bare"):
 		p.selected.clear()

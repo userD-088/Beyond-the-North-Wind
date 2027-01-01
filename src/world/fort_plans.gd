@@ -13,7 +13,7 @@ const Z := Vector3.BACK
 static var PLANS := {
 	"clanhouse": clanhouse, "greathall": greathall, "gate": gate, "bastion": bastion, "saltworks": saltworks, "goldsmith": goldsmith,
 	"stable": stable, "barracks": barracks, "cooper": cooper, "orchard": orchard, "shipyard": shipyard, "armourer": armourer,
-	"chandler": chandler, "markethall": markethall, "temple": temple, "shoreshrine": shoreshrine, "lion": lion, "slab": slab, "hall": greathall }
+	"chandler": chandler, "markethall": markethall, "temple": temple, "shoreshrine": shoreshrine, "lion": lion, "slab": slab, "stonehead": stonehead, "firebowl": firebowl, "hall": greathall }
 
 
 ## A window or anything else on each of the four sides of a square body.
@@ -510,6 +510,27 @@ static func slab(k: Kit, _v: int) -> void:
 	k.inside(Transform3D(Basis(Z, k.rng.randf_range(-0.07, 0.07)) * Basis(X, k.rng.randf_range(-0.07, 0.07)), Vector3(k.rng.randf_range(-0.2, 0.2), 0, 0)), func() -> void:
 		k.blob(Vector3(0, -0.02, 0), Vector3(k.rng.randf_range(1.5, 1.9), 0.26, k.rng.randf_range(0.9, 1.2)), k.tint(Kit.STONE * 1.05), Kit.Stuff.ROCK, 0.14, 4, 8)
 		k.blob(Vector3(k.rng.randf_range(-0.7, 0.7), 0.02, k.rng.randf_range(-0.4, 0.4)), Vector3(0.6, 0.18, 0.5), k.tint(Color(0.40, 0.46, 0.24)), Kit.Stuff.MOSS, 0.2, 4, 7))
+
+
+## The face asleep in the rock, moss and turf on its crown. The water beside it comes from TrialView.
+static func stonehead(k: Kit, _v: int) -> void:
+	k.graft(preload("res://assets/stone_head.obj"), Kit.STONE * Color(1.0, 1.02, 1.03), Kit.Stuff.ROCK, 0.72)
+	for i in 15:       # what has come off it
+		var a := k.rng.randf_range(-2.4, 2.4) - PI / 2
+		var p := Vector3(cos(a) * k.rng.randf_range(6.0, 7.2), 0.05, sin(a) * k.rng.randf_range(4.6, 6.0) - 0.8)
+		k.blob(p, Vector3(1.3, 0.9, 1.1) * k.rng.randf_range(0.4, 1.3), k.tint(Kit.STONE * 0.92, 0.1), Kit.Stuff.ROCK, 0.16, 5, 9)
+
+
+## A bowl of iron on a stone, for the fires of the watch.
+static func firebowl(k: Kit, _v: int) -> void:
+	k.lathe(Vector3(0, -0.2, 0), [Vector2(0.52, 0.0), Vector2(0.44, 0.28), Vector2(0.30, 0.52), Vector2(0.33, 0.86)], k.tint(Kit.STONE * 0.9), Kit.Stuff.WALL, 9)
+	k.lathe(Vector3(0, 0.62, 0), [Vector2(0.16, 0.0), Vector2(0.46, 0.10), Vector2(0.64, 0.30), Vector2(0.67, 0.31), Vector2(0.60, 0.26), Vector2(0.30, 0.14), Vector2(0.0, 0.12)], Kit.IRON * 1.3, Kit.Stuff.IRON, 14)
+	k.blob(Vector3(0, 0.80, 0), Vector3(0.95, 0.20, 0.95), Color.BLACK, Kit.Stuff.EMBER, 0.1, 3, 9)
+	for i in 6:
+		var a := TAU * i / 6.0 + 0.3
+		k.beam(Vector3(cos(a) * 0.50, 0.86, sin(a) * 0.50), Vector3(-cos(a) * 0.12, 1.20, -sin(a) * 0.12), 0.055, k.tint(Color(0.22, 0.16, 0.13), 0.2), 6, Kit.Stuff.BARK)
+	for i in 5:        # wood for the night
+		k.beam(Vector3(0.62 + i % 3 * 0.17, 0.09 + i / 3 * 0.16, -0.62), Vector3(0.66 + i % 3 * 0.17, 0.09 + i / 3 * 0.16, 0.62), 0.085, k.tint(Color(0.60, 0.52, 0.46), 0.1), 7, Kit.Stuff.BIRCH)
 
 
 ## The old holy place by the river: a ring of scratched stones, posts with faces, a stone table. Nobody knows who built it.

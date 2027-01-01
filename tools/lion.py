@@ -1,51 +1,10 @@
 """The stone lion that guards the way up to the old sanctuary, as assets/lion.obj.
-It is put together from round lumps that melt into each other, then weathered. Needs numpy, scikit-image, fast-simplification.
     python3 tools/lion.py
 """
 import numpy as np
-from pathlib import Path
-from skimage.measure import marching_cubes
-from scipy.ndimage import gaussian_filter
-import fast_simplification
+from lumps import *
 
-STEP = 0.022
-LOW = np.array([-0.85, -0.06, -1.55])
-HIGH = np.array([0.85, 2.02, 1.55])
-P = np.stack(np.meshgrid(*[np.arange(a, b, STEP) for a, b in zip(LOW, HIGH)], indexing="ij"), -1).astype(np.float32)
-
-
-def lump(at, size, turn=0.0):
-    """An ellipsoid, turned about the x axis."""
-    q = P - np.array(at, np.float32)
-    c, s = np.cos(turn), np.sin(turn)
-    q = np.stack([q[..., 0], c * q[..., 1] + s * q[..., 2], -s * q[..., 1] + c * q[..., 2]], -1)
-    k = np.linalg.norm(q / np.array(size, np.float32), axis=-1)
-    return (k - 1.0) * min(size)
-
-
-def limb(a, b, r1, r2):
-    a, b = np.array(a, np.float32), np.array(b, np.float32)
-    t = np.clip(((P - a) @ (b - a)) / np.dot(b - a, b - a), 0, 1)
-    return np.linalg.norm(P - a - t[..., None] * (b - a), axis=-1) - (r1 + (r2 - r1) * t)
-
-
-def block(at, half, r):
-    q = np.abs(P - np.array(at, np.float32)) - np.array(half, np.float32) + r
-    return np.linalg.norm(np.maximum(q, 0), axis=-1) + np.minimum(q.max(-1), 0) - r
-
-
-def melt(a, b, k=0.08):
-    h = np.clip(0.5 + 0.5 * (b - a) / k, 0, 1)
-    return b + (a - b) * h - k * h * (1 - h)
-
-
-def cut(a, b, k=0.03):
-    return -melt(-a, b, k)
-
-
-def both(f):
-    return np.minimum(f(-1.0), f(1.0))
-
+P = block_of((-0.85, -0.06, -1.55), (0.85, 2.02, 1.55), 0.022)
 
 body = limb((0, 0.60, -0.90), (0, 0.72, 0.35), 0.40, 0.44)
 body = melt(body, lump((0, 0.80, 0.46), (0.41, 0.52, 0.40)), 0.12)
@@ -85,29 +44,4 @@ tail = [(0.05, 0.42, -1.28), (0.34, 0.16, -1.38), (0.62, 0.12, -1.10), (0.66, 0.
 for a, b in zip(tail, tail[1:]):
     body = melt(body, limb(a, b, 0.055, 0.055), 0.03)
 body = melt(body, lump((0.60, 0.42, -0.36), (0.07, 0.10, 0.13), 0.6), 0.03)
-# a thousand winters
-rng = np.random.default_rng(4)
-for spread, by in ((9.0, 0.020), (3.0, 0.010)):
-    wave = gaussian_filter(rng.standard_normal(P.shape[:3]).astype(np.float32), spread)
-    body += wave / wave.std() * by * 0.6
-body = np.maximum(body, -(P[..., 1] - 0.0))
-points, faces, _, _ = marching_cubes(np.pad(body, 1, constant_values=1.0), 0.0, spacing=(STEP,) * 3)
-points = points + LOW - STEP
-want = 5200
-points, faces = fast_simplification.simplify(points.astype(np.float32), faces.astype(np.int32), target_reduction=1.0 - want / len(faces), agg=3)
-normal = np.zeros_like(points)
-corner = points[faces]
-flat = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
-for i in range(3):
-    np.add.at(normal, faces[:, i], flat)
-normal /= np.linalg.norm(normal, axis=1, keepdims=True) + 1e-9
-grid = np.clip(((points + normal * 0.05 - LOW) / STEP).round().astype(int), 0, np.array(P.shape[:3]) - 1)
-if np.mean(body[tuple(grid.T)] > 0) < 0.5:       # normals look inwards
-    normal, faces = -normal, faces[:, ::-1]
-out = Path(__file__).resolve().parent.parent / "assets/lion.obj"
-with open(out, "w") as f:
-    f.write("# made by tools/lion.py\n")
-    f.writelines("v %.3f %.3f %.3f\n" % tuple(p) for p in points)
-    f.writelines("vn %.2f %.2f %.2f\n" % tuple(n) for n in normal)
-    f.writelines("f %d//%d %d//%d %d//%d\n" % (a, a, b, b, c, c) for a, b, c in faces + 1)
-print(len(points), "points", len(faces), "faces", out.stat().st_size // 1024, "kB")
+save(weather(body, 4, (9.0, 0.020), (3.0, 0.010)), "lion", 5200)

@@ -41,6 +41,7 @@ var plot := "home"              # which kind of place it lies on
 var gifts := {}                 # what this place gives more of: building -> share
 var camp := false               # only a fire on a battlefield: nobody eats, nothing grows
 var quest := ""                 # the mystic place a few of us have come to see, "" anywhere else
+var trial: Trial                # and what it asks of them, null if that is only an offering
 var cleared: Array[Vector2i] = []   # the way that has been cut up to it, from the foot of the hill
 var stock := {}
 var seen := {}                  # goods that ever lay in the stores
@@ -169,6 +170,9 @@ static func season_start(index: int) -> float:
 
 func tick(dt: float) -> void:
 	if over != "":
+		return
+	if trial:
+		trial.tick(dt)
 		return
 	if quest != "":
 		time += dt
@@ -1593,6 +1597,27 @@ func overgrow(place: String) -> void:
 	cleared = [Land.cell(foot)]
 
 
+## An old place that asks for more than an offering: the stone head on its hill, or the swamp with what lives in it.
+func stand_before(place: String) -> void:
+	quest = place
+	camp = true
+	visit = {}
+	raid = {}
+	trial = Trial.new(self, Data.places[place].trial)
+	var middle := trial.ground()
+	for c in land.trees_near(Land.cell(middle), 21.0 if trial.kind == "watch" else 48.0):
+		land.fell(c)
+	if trial.kind == "watch":
+		families = 4
+		for p in trial.brook():
+			for c in land.trees_near(Land.cell(p), 2.7):
+				land.fell(c)
+		var stone := Rect2i(Land.cell(middle) - Vector2i(3, 3), Vector2i(6, 6))
+		land.level(stone)
+		land.set_solid(stone, true)
+	trial.begin()
+
+
 func foot_of_hill() -> Vector2:
 	return land.hill + (FIRE - land.hill).normalized() * (THICKET.y + 6.0)
 
@@ -1751,7 +1776,7 @@ func _on_raid_over(driven_off: bool) -> void:
 
 func save() -> Dictionary:
 	var d := {"version": VERSION, "seed": land.rng_seed, "plot": plot, "fences": land.fences, "ramparts": land.ramparts, "holes": land.holes, "traps": land.traps, "frozen": land.frozen, "cuts": land.cuts,
-		"trees": Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD)), "battle": battle.save()}
+		"trees": Marshalls.raw_to_base64(land.trees.compress(FileAccess.COMPRESSION_ZSTD)), "battle": battle.save(), "trial": trial.save() if trial else {}}
 	for key: String in SAVED:
 		d[key] = get(key)
 	return d
@@ -1778,6 +1803,8 @@ static func restore(d: Dictionary, of: Realm = null) -> Village:
 		v._occupy(s, true)
 	v._count_annexes()
 	v.battle.restore(d.battle)
+	if d.get("trial", {}):
+		v.trial = Trial.restore(v, d.trial)
 	v.land.frozen = d.frozen
 	for i in Land.N * Land.N:
 		v.land._weigh(Vector2i(i % Land.N, i / Land.N))

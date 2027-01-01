@@ -709,7 +709,7 @@ func leave_field() -> void:
 			v.please(-8.0)
 			if Data.peoples.has(campaign.by):
 				_plan_raid(v, campaign.by)      # nobody is left to stop them
-	if campaign.has("place") and not found.has(campaign.place):      # those who stay finish it without the player
+	if campaign.has("place") and not found.has(campaign.place) and (field.trial == null or field.trial.state == ""):      # those who stay finish it without the player
 		parties.append({"kind": "explorers", "from": home().plot, "to": campaign.place, "left": 0.0, "whole": 1.0, "load": Data.places[campaign.place].takes.duplicate(), "families": 0, "there": true})
 	campaign = {}
 	field = null
@@ -774,6 +774,8 @@ func why_not_explore(place_id: String) -> String:
 		return "found.age"
 	if parties.any(func(p: Dictionary) -> bool: return p.kind == "explorers"):
 		return "explore.busy"
+	if home().clock() > float(def.get("latest_minute", 99.0)) * 60.0:
+		return "explore.late"
 	return "" if home().can_pay(def.takes) else "explore.stock"
 
 
@@ -793,7 +795,7 @@ func _travel(dt: float) -> void:
 			abroad.on_the_way(p)
 		if p.left > 0.0:
 			continue
-		if p.kind == "explorers" and Data.places[p.to].get("overgrown", false) and p.left > -float(Data.rules.explorers_wait):
+		if p.kind == "explorers" and (Data.places[p.to].has("overgrown") or Data.places[p.to].has("trial")) and p.left > -float(Data.rules.explorers_wait):
 			if not p.get("there", false):        # they wait for the player to come along, then they manage alone
 				p.there = true
 				said.emit("reached." + p.to, {}, Vector2.INF)
@@ -831,11 +833,14 @@ func go_along() -> void:
 		return
 	parties = parties.filter(func(p: Dictionary) -> bool: return not p.get("there", false))
 	campaign = {"place": to}
-	field = Village.new(rng.randi() % 1000000, self, "river")
+	field = Village.new(rng.randi() % 1000000, self, Data.places[to].get("plot", "river"))
 	field.time = now()
 	field.families = 5
-	field.land.freeze(home().land.frozen)
-	field.overgrow(to)
+	if Data.places[to].has("trial"):
+		field.stand_before(to)
+	else:
+		field.land.freeze(home().land.frozen)
+		field.overgrow(to)
 	_listen(field)
 	place_changed.emit()
 
