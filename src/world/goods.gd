@@ -27,6 +27,136 @@ static func draw(k: Kit, what: String) -> bool:
 			for r in 3:
 				for i in 4:
 					k.carve(C._moved([-0.15, 0.45, -0.15, 0.12, 0, 0, 0.15, 0.12, 0.15, 0.45], Vector2(-0.48 + i * 0.32 + (r % 2) * 0.12, r * 0.28)), 0.06, k.tint(Color(0.70, 0.50, 0.33), 0.14), 0.14 - r * 0.06, Kit.Stuff.PLANK)
+		# --- and what an invention looks like that is neither a good nor a building ---
+		"plough":
+			k.tube([Vector3(-0.85, 0.66, 0), Vector3(-0.25, 0.58, 0), Vector3(0.18, 0.34, 0), Vector3(0.30, 0.10, 0)], [0.045, 0.06, 0.075, 0.06], Kit.HONEY, Kit.Stuff.PLANK, 9)
+			k.beam(Vector3(-0.35, 0.07, 0), Vector3(0.42, 0.12, 0), 0.07, Kit.CUT, 9, Kit.Stuff.PLANK)
+			k.tube([Vector3(0.34, 0.12, 0), Vector3(0.55, 0.50, 0), Vector3(0.62, 0.92, 0)], [0.055, 0.05, 0.04], Kit.HONEY, Kit.Stuff.PLANK, 8)
+			k.beam(Vector3(0.60, 0.90, -0.16), Vector3(0.60, 0.90, 0.16), 0.035, Kit.CUT, 7, Kit.Stuff.PLANK)
+			k.carve(PackedVector2Array([Vector2(-0.86, 0.02), Vector2(-0.30, 0.02), Vector2(-0.14, 0.10), Vector2(-0.22, 0.24), Vector2(-0.44, 0.17)]), 0.16, STEEL, 0.0, Kit.Stuff.IRON)
+			k.box(Vector3(0.05, 0.0, 0), Vector3(1.75, 0.10, 0.34), Color(0.33, 0.23, 0.15), Kit.Stuff.CLAY)
+		"skis":
+			for s: float in [-1.0, 1.0]:
+				k.inside(Transform3D(Basis(Z, s * 0.20), Vector3(-s * 0.05, 0, s * 0.05)), func() -> void:
+					k.carve(PackedVector2Array([Vector2(-0.085, 0), Vector2(0.085, 0), Vector2(0.095, 1.20), Vector2(0.06, 1.42), Vector2(0.0, 1.54), Vector2(-0.06, 1.42), Vector2(-0.095, 1.20)]), 0.05, Kit.HONEY, 0.0, Kit.Stuff.PLANK)
+					k.box(Vector3(0, 0.66, 0.05), Vector3(0.20, 0.13, 0.05), Color(0.42, 0.25, 0.14), Kit.Stuff.CLOTH)
+					k.box(Vector3(0, 1.20, 0.035), Vector3(0.15, 0.05, 0.02), RED, Kit.Stuff.PAINT))
+			k.beam(Vector3(0.02, 0, 0.20), Vector3(0.02, 1.36, 0.14), 0.026, Kit.CUT, 7, Kit.Stuff.PLANK)
+			k.lathe(Vector3(0.02, 0.10, 0.20), [Vector2(0.11, 0), Vector2(0.12, 0.02), Vector2(0.0, 0.03)], Color(0.55, 0.38, 0.22), Kit.Stuff.PLANK, 12)
+		"stars":        # the crane, as it stands over the river in summer
+			k.beam(Vector3(0, 0.66, 0), Vector3(0, 0.66, 0.09), 0.68, Kit.HONEY, 30, Kit.Stuff.PLANK)
+			k.beam(Vector3(0, 0.66, 0), Vector3(0, 0.66, 0.11), 0.60, Color(0.07, 0.11, 0.26), 30, Kit.Stuff.CLAY)
+			var sky: Array[Vector2] = [Vector2(-0.36, 1.00), Vector2(-0.12, 0.80), Vector2(0.06, 0.66), Vector2(0.40, 0.34), Vector2(0.30, 0.96), Vector2(-0.22, 0.38), Vector2(-0.44, 0.60), Vector2(0.14, 0.22)]
+			for pair: Array in [[0, 1], [1, 2], [2, 3], [2, 4], [2, 5]]:
+				k.beam(Vector3(sky[pair[0]].x, sky[pair[0]].y, 0.115), Vector3(sky[pair[1]].x, sky[pair[1]].y, 0.115), 0.010, Color(0.80, 0.82, 0.90), 4, Kit.Stuff.CLAY)
+			for i in sky.size():
+				var wide := 0.085 if i in [0, 2, 3] else 0.055
+				for r in 4:
+					var way := Vector3(cos(r * PI / 4.0), sin(r * PI / 4.0), 0) * wide * (1.0 if r % 2 == 0 else 0.55)
+					k.beam(Vector3(sky[i].x, sky[i].y, 0.125) - way, Vector3(sky[i].x, sky[i].y, 0.125) + way, 0.016, GOLD, 4, Kit.Stuff.IRON)
+				k.blob(Vector3(sky[i].x, sky[i].y, 0.12), Vector3(wide, wide, 0.05), GOLD, Kit.Stuff.IRON, 0.0, 4, 10)
+		"cradle":
+			for z: float in [-0.52, 0.52]:
+				k.carve(C._moved([-0.46, 0.10, -0.28, 0.03, 0.0, 0.0, 0.28, 0.03, 0.46, 0.10, 0.44, 0.20, 0.0, 0.11, -0.44, 0.20], Vector2(0, 0)), 0.07, Kit.CUT, z, Kit.Stuff.PLANK)
+				k.carve(PackedVector2Array([Vector2(-0.26, 0.10), Vector2(0.26, 0.10), Vector2(0.38, 0.60), Vector2(0.20, 0.72 if z < 0.0 else 0.62), Vector2(0.0, 0.90 if z < 0.0 else 0.66), Vector2(-0.20, 0.72 if z < 0.0 else 0.62), Vector2(-0.38, 0.60)]), 0.05, Kit.HONEY, z, Kit.Stuff.PLANK)
+			for s: float in [-1.0, 1.0]:
+				k.box(Vector3(s * 0.32, 0.36, 0), Vector3(0.045, 0.52, 1.04), Kit.HONEY, Kit.Stuff.PLANK, Basis(Z, -s * 0.23))
+				k.box(Vector3(s * 0.385, 0.58, 0), Vector3(0.05, 0.06, 1.06), RED, Kit.Stuff.PAINT, Basis(Z, -s * 0.23))
+			k.blob(Vector3(0, 0.50, 0.08), Vector3(0.62, 0.30, 0.90), Color(0.90, 0.86, 0.76), Kit.Stuff.CLOTH, 0.05, 6, 12)
+			k.blob(Vector3(0, 0.60, 0.24), Vector3(0.58, 0.16, 0.58), BLUE, Kit.Stuff.CLOTH, 0.05, 6, 12)
+			k.blob(Vector3(0, 0.62, -0.30), Vector3(0.40, 0.18, 0.24), Color(0.96, 0.93, 0.86), Kit.Stuff.CLOTH, 0.04, 6, 12)
+		"bucket":
+			k.lathe(Vector3.ZERO, [Vector2(0.0, 0.0), Vector2(0.34, 0.0), Vector2(0.43, 0.72), Vector2(0.37, 0.72), Vector2(0.35, 0.58)], Kit.HONEY, Kit.Stuff.PLANK, 18)
+			for hoop: Array in [[0.12, 0.365], [0.54, 0.418]]:
+				k.lathe(Vector3(0, hoop[0], 0), [Vector2(hoop[1], 0), Vector2(hoop[1] + 0.025, 0.02), Vector2(hoop[1] + 0.03, 0.07), Vector2(hoop[1], 0.09)], STEEL * 0.7, Kit.Stuff.IRON, 18)
+			k.lathe(Vector3(0, 0.60, 0), [Vector2(0.37, 0), Vector2(0.0, 0.015)], Color(0.24, 0.46, 0.56), Kit.Stuff.CLAY, 18)
+			k.tube([Vector3(-0.42, 0.68, 0), Vector3(-0.34, 0.98, 0), Vector3(0, 1.12, 0), Vector3(0.34, 0.98, 0), Vector3(0.42, 0.68, 0)], [0.022, 0.022, 0.03, 0.022, 0.022], STEEL * 0.7, Kit.Stuff.IRON, 7)
+		"scythe":
+			k.tube([Vector3(0.52, 0.0, 0), Vector3(0.30, 0.55, 0), Vector3(-0.05, 1.00, 0), Vector3(-0.30, 1.42, 0)], [0.04, 0.04, 0.04, 0.035], Kit.HONEY, Kit.Stuff.PLANK, 8)
+			k.beam(Vector3(0.20, 0.70, 0), Vector3(0.44, 0.88, 0.02), 0.03, Kit.CUT, 7, Kit.Stuff.PLANK)
+			k.beam(Vector3(-0.20, 1.26, 0), Vector3(0.02, 1.42, 0.02), 0.03, Kit.CUT, 7, Kit.Stuff.PLANK)
+			k.carve(PackedVector2Array([Vector2(0.55, 0.0), Vector2(0.52, 0.16), Vector2(0.20, 0.27), Vector2(-0.22, 0.25), Vector2(-0.62, 0.06), Vector2(-0.24, 0.14), Vector2(0.18, 0.13)]), 0.035, STEEL, 0.05, Kit.Stuff.IRON)
+			k.box(Vector3(0.50, 0.07, 0.03), Vector3(0.12, 0.13, 0.10), Color(0.42, 0.25, 0.14), Kit.Stuff.CLOTH)
+		"quern":
+			k.lathe(Vector3.ZERO, [Vector2(0.58, 0.0), Vector2(0.62, 0.06), Vector2(0.60, 0.24), Vector2(0.0, 0.27)], Color(0.50, 0.49, 0.47), Kit.Stuff.ROCK, 22)
+			k.lathe(Vector3(0, 0.27, 0), [Vector2(0.50, 0.0), Vector2(0.54, 0.05), Vector2(0.50, 0.24), Vector2(0.14, 0.28), Vector2(0.10, 0.20), Vector2(0.0, 0.20)], Color(0.62, 0.60, 0.56), Kit.Stuff.ROCK, 22)
+			k.beam(Vector3(0.36, 0.48, 0.10), Vector3(0.38, 0.92, 0.10), 0.045, Kit.HONEY, 8, Kit.Stuff.PLANK)
+			for i in 9:
+				k.blob(Vector3(-0.50 + k.rng.randf_range(0.0, 1.0), 0.06, 0.62 + k.rng.randf_range(-0.05, 0.08)), Vector3(0.26, 0.14, 0.20), k.tint(Color(0.93, 0.87, 0.74), 0.06), Kit.Stuff.CLAY, 0.10, 4, 8)
+		"helmet":
+			k.lathe(Vector3(0, 0.30, 0), [Vector2(0.42, 0.0), Vector2(0.43, 0.16), Vector2(0.36, 0.42), Vector2(0.20, 0.66), Vector2(0.05, 0.84), Vector2(0.03, 1.02), Vector2(0.0, 1.06)], STEEL, Kit.Stuff.IRON, 22)
+			k.lathe(Vector3(0, 0.28, 0), [Vector2(0.43, 0.0), Vector2(0.46, 0.03), Vector2(0.455, 0.14), Vector2(0.42, 0.16)], GOLD, Kit.Stuff.IRON, 22)
+			for i in 4:
+				var a := i * PI / 2.0 + PI / 4.0
+				var rib: Array[Vector3] = []
+				for p: Vector2 in [Vector2(0.445, 0.44), Vector2(0.375, 0.72), Vector2(0.215, 0.965), Vector2(0.07, 1.13)]:
+					rib.append(Vector3(cos(a) * p.x, p.y, sin(a) * p.x))
+				k.tube(rib, [0.03, 0.03, 0.026, 0.02], GOLD, Kit.Stuff.IRON, 6)
+			k.box(Vector3(0, 0.20, 0.45), Vector3(0.09, 0.26, 0.04), GOLD, Kit.Stuff.IRON)
+			k.lathe(Vector3(0, 0.0, 0), [Vector2(0.40, 0.0), Vector2(0.43, 0.10), Vector2(0.41, 0.29)], Color(0.50, 0.51, 0.54), Kit.Stuff.IRON, 22)
+		"shoes":
+			for s: float in [-1.0, 1.0]:
+				k.inside(Transform3D(Basis(Y, 0.9 - s * 0.16), Vector3(s * 0.26, 0, -s * 0.10)), func() -> void:
+					var hide := Color(0.50, 0.30, 0.17)
+					k.tube([Vector3(0, 0.14, -0.30), Vector3(0, 0.17, -0.06), Vector3(0, 0.13, 0.26), Vector3(0, 0.10, 0.46)], [0.17, 0.18, 0.16, 0.07], hide, Kit.Stuff.CLOTH, 12)
+					k.blob(Vector3(0, 0.10, 0.45), Vector3(0.16, 0.15, 0.18), hide, Kit.Stuff.CLOTH, 0.0, 6, 12)
+					k.lathe(Vector3(0, 0.16, -0.18), [Vector2(0.17, 0.0), Vector2(0.155, 0.34), Vector2(0.20, 0.44), Vector2(0.13, 0.44), Vector2(0.0, 0.34)], hide * 1.1, Kit.Stuff.CLOTH, 14)
+					k.lathe(Vector3(0, 0.52, -0.18), [Vector2(0.17, 0), Vector2(0.215, 0.03), Vector2(0.20, 0.11), Vector2(0.14, 0.12)], Color(0.86, 0.80, 0.68), Kit.Stuff.FUR, 14)
+					for i in 3:
+						k.beam(Vector3(-0.16, 0.24 + i * 0.09, -0.06 - i * 0.03), Vector3(0.16, 0.27 + i * 0.09, -0.06 - i * 0.03), 0.018, RED, 5, Kit.Stuff.CLOTH))
+		"lyre":
+			k.carve(PackedVector2Array([Vector2(-0.34, 0.0), Vector2(0.34, 0.0), Vector2(0.44, 0.30), Vector2(0.36, 1.02), Vector2(0.20, 1.26), Vector2(-0.20, 1.26), Vector2(-0.36, 1.02), Vector2(-0.44, 0.30)]), 0.10, Kit.HONEY, 0.0, Kit.Stuff.PLANK)
+			k.carve(PackedVector2Array([Vector2(-0.24, 0.66), Vector2(0.24, 0.66), Vector2(0.22, 0.98), Vector2(0.12, 1.10), Vector2(-0.12, 1.10), Vector2(-0.22, 0.98)]), 0.02, Color(0.13, 0.08, 0.05), 0.055, Kit.Stuff.PAINT)
+			k.box(Vector3(0, 0.16, 0.08), Vector3(0.42, 0.06, 0.06), Kit.CUT, Kit.Stuff.PLANK)
+			for i in 5:
+				k.beam(Vector3(-0.17 + i * 0.085, 0.16, 0.11), Vector3(-0.15 + i * 0.075, 1.18, 0.08), 0.008, Color(0.96, 0.92, 0.80), 4, Kit.Stuff.CLOTH)
+				k.beam(Vector3(-0.15 + i * 0.075, 1.18, 0.02), Vector3(-0.15 + i * 0.075, 1.18, 0.13), 0.02, Kit.CUT, 6, Kit.Stuff.PLANK)
+			for s: float in [-1.0, 1.0]:
+				k.box(Vector3(s * 0.20, 0.42, 0.055), Vector3(0.10, 0.10, 0.02), RED, Kit.Stuff.PAINT, Basis(Z, PI / 4))
+		"tally":
+			for s: float in [-1.0, 1.0]:
+				k.inside(Transform3D(Basis(Z, s * 0.42), Vector3(s * 0.10, 0, s * 0.06)), func() -> void:
+					var edge := PackedVector2Array([Vector2(-0.10, 0.0), Vector2(0.10, 0.0)])
+					for i in 9:      # one notch for each measure of grain
+						var y := 0.22 + i * 0.11
+						edge.append_array([Vector2(0.10, y - 0.028), Vector2(0.045, y), Vector2(0.10, y + 0.028)])
+					edge.append_array([Vector2(0.10, 1.34), Vector2(0.0, 1.42), Vector2(-0.10, 1.34)])
+					k.carve(edge, 0.08, Kit.HONEY if s < 0.0 else Kit.CUT, 0.0, Kit.Stuff.PLANK))
+			k.beam(Vector3(0, 0.30, -0.10), Vector3(0, 0.30, 0.16), 0.05, RED, 8, Kit.Stuff.CLOTH)
+		"sail":
+			k.beam(Vector3(0, 0, 0), Vector3(0, 1.62, 0), 0.05, Kit.HONEY, 9, Kit.Stuff.PLANK)
+			k.beam(Vector3(-0.72, 1.40, 0.06), Vector3(0.72, 1.40, 0.06), 0.045, Kit.CUT, 8, Kit.Stuff.PLANK)
+			for i in 7:
+				for r in 4:
+					var at := func(x: float, y: float) -> Vector3: return Vector3((x - 0.5) * (1.36 - y * 0.10), 1.38 - y * 1.08, 0.10 + 0.26 * sin(PI * (0.12 + 0.80 * y)) * (0.45 + 0.55 * sin(PI * x)))
+					k.quad(at.call(i / 7.0, r / 4.0), at.call((i + 1) / 7.0, r / 4.0), at.call((i + 1) / 7.0, (r + 1) / 4.0), at.call(i / 7.0, (r + 1) / 4.0), RED if i % 2 == 0 else Color(0.93, 0.88, 0.76), Kit.Stuff.CLOTH)
+			for s: float in [-1.0, 1.0]:
+				k.beam(Vector3(s * 0.62, 0.30, 0.16), Vector3(s * 0.12, 0.02, 0), 0.014, Color(0.72, 0.62, 0.44), 4, Kit.Stuff.CLOTH)
+			k.carve(C._moved([0.0, 0.0, 0.30, 0.09, 0.0, 0.18], Vector2(0.03, 1.46)), 0.02, GOLD, 0.0, Kit.Stuff.PAINT)
+		"bridge":
+			var arch := func(x: float) -> float: return 0.34 + 0.20 * cos(x * 1.25)
+			for z: float in [-0.34, 0.34]:
+				for i in 8:
+					k.beam(Vector3(-1.0 + i * 0.25, arch.call(-1.0 + i * 0.25) - 0.09, z * 0.8), Vector3(-0.75 + i * 0.25, arch.call(-0.75 + i * 0.25) - 0.09, z * 0.8), 0.075, Kit.HONEY, 9, Kit.Stuff.PLANK)
+				for x: float in [-0.72, 0.0, 0.72]:
+					k.beam(Vector3(x, arch.call(x), z), Vector3(x, arch.call(x) + 0.34, z), 0.03, Kit.CUT, 7, Kit.Stuff.PLANK)
+				for x: float in [-0.72, 0.0]:
+					k.beam(Vector3(x, arch.call(x) + 0.32, z), Vector3(x + 0.72, arch.call(x + 0.72) + 0.32, z), 0.026, RED, 7, Kit.Stuff.PAINT)
+			for i in 15:
+				var x := -0.98 + i * 0.14
+				k.box(Vector3(x, arch.call(x), 0), Vector3(0.115, 0.045, 0.80), k.tint(Kit.CUT, 0.10), Kit.Stuff.PLANK, Basis(Z, -0.25 * sin(x * 1.25)))
+			k.box(Vector3(0, 0.02, 0), Vector3(1.55, 0.03, 1.0), Color(0.24, 0.46, 0.56), Kit.Stuff.CLAY)
+			for s: float in [-1.0, 1.0]:
+				k.blob(Vector3(s * 1.0, 0.10, 0), Vector3(0.55, 0.40, 1.05), Color(0.40, 0.44, 0.22), Kit.Stuff.CLAY, 0.08, 5, 12)
+		"net":          # a basket in which the fish finds the way in but not out
+			k.inside(Transform3D(Basis(Z, 0.16), Vector3(0, 0.62, 0)), func() -> void:
+				for i in 16:
+					var a := i * TAU / 16.0
+					var rod: Array[Vector3] = [Vector3(-0.72, cos(a) * 0.40, sin(a) * 0.40), Vector3(-0.30, cos(a) * 0.36, sin(a) * 0.36), Vector3(0.30, cos(a) * 0.22, sin(a) * 0.22), Vector3(0.78, cos(a) * 0.04, sin(a) * 0.04)]
+					k.tube(rod, [0.018, 0.018, 0.016, 0.014], k.tint(Color(0.72, 0.53, 0.30), 0.14), Kit.Stuff.PLANK, 5)
+				for hoop: Array in [[-0.72, 0.41], [-0.42, 0.385], [-0.10, 0.325], [0.20, 0.26], [0.48, 0.165]]:
+					k.inside(Transform3D(Basis(Z, PI / 2), Vector3(hoop[0], 0, 0)), func() -> void: k.lathe(Vector3.ZERO, [Vector2(hoop[1] - 0.01, -0.03), Vector2(hoop[1] + 0.025, 0.0), Vector2(hoop[1] - 0.01, 0.03)], Color(0.56, 0.38, 0.20), Kit.Stuff.PLANK, 20)))
+			k.blob(Vector3(-0.30, 0.52, 0.0), Vector3(0.50, 0.22, 0.16), Color(0.66, 0.72, 0.76), Kit.Stuff.IRON, 0.02, 6, 12)
 		"charcoal":
 			for i in 13:
 				var a := i * 2.4
@@ -311,8 +441,11 @@ static func draw(k: Kit, what: String) -> bool:
 			for i in 5:
 				var a := TAU * i / 5.0
 				k.beam(Vector3(cos(a) * 0.55, 0.06, sin(a) * 0.55), Vector3(0, 0.42, 0), 0.09, k.tint(Color(0.40, 0.28, 0.20)), 9, Kit.Stuff.BARK)
-			for e: Array in [[0.0, 0.0, 1.0], [-0.2, 0.1, 0.65], [0.22, 0.05, 0.7]]:
-				k.lathe(Vector3(e[0], 0.15, e[1]), [Vector2(0.10, 0) * e[2], Vector2(0.26, 0.28) * e[2], Vector2(0.16, 0.66) * e[2], Vector2(0.0, 1.12) * e[2]], Color(1.0, 0.55, 0.14), Kit.Stuff.EMBER, 11)
+			for e: Array in [[1.0, Color(0.88, 0.22, 0.06), 0.0], [0.70, Color(1.0, 0.52, 0.10), 0.07], [0.40, Color(1.0, 0.86, 0.42), 0.14]]:
+				var flame := PackedVector2Array()
+				for p: Vector2 in [Vector2(-0.10, 0.0), Vector2(0.12, 0.0), Vector2(0.33, 0.16), Vector2(0.39, 0.40), Vector2(0.29, 0.68), Vector2(0.25, 0.50), Vector2(0.15, 0.80), Vector2(0.02, 1.22), Vector2(-0.07, 0.86), Vector2(-0.19, 0.62), Vector2(-0.25, 0.80), Vector2(-0.39, 0.46), Vector2(-0.33, 0.16)]:
+					flame.append(Vector2(p.x, 0.16 / e[0] + p.y) * e[0])
+				k.carve(flame, 0.06, e[1], e[2], Kit.Stuff.CLAY)
 		_:
 			return Treasures.draw(k, what)
 	return true

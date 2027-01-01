@@ -131,6 +131,11 @@ func texts_test() -> void:
 		want.call("mood.need." + need, [""])
 	for part: String in ["crowd", "places", "feast", "realm", "court"]:
 		want.call("mood." + part, [""])
+	for age: int in Ages.WHEN:
+		want.call("age.%d" % age, ["", ".d", ".new"])
+	want.call("age.0", [""])
+	for state: String in ["known", "work", "open", "shut"]:
+		want.call("tree." + state, [""])
 	for tab: String in Hud.TABS:
 		want.call("tab." + tab, [""])
 	want.call("site.road.", ["none", "path", "planks", "mud"])
@@ -1593,6 +1598,37 @@ func routes_test() -> void:
 	check(not r.parties.any(func(p: Dictionary) -> bool: return p.kind == "caravan" and (p.load.has("wood") or p.load.has("fish"))), "the caravans leave alone what is on a route")
 	r.lose(b)
 	check(r.routes.is_empty(), "a town that is lost ends its routes")
+
+
+## The tree of inventions: everybody has a place of their own, right of what they need, in the band of their craft.
+func tree_test() -> void:
+	var r := Realm.begin(5)
+	var tree := InventionTree.new(r, "")
+	var open := Data.inventions.keys().filter(func(id: String) -> bool: return Data.inventions[id].age <= Realm.LAST_AGE)
+	check(tree._at.size() == open.size() and open.all(func(id: String) -> bool: return tree._at.has(id)), "all %d that can be learned are there, and no other" % open.size())
+	var wrong := []
+	for a: String in tree._at:
+		var mine := Rect2(tree._at[a], InventionTree.CARD)
+		for b: String in tree._at:
+			if a < b and mine.grow(4.0).intersects(Rect2(tree._at[b], InventionTree.CARD)):
+				wrong.append([a, b])
+		for p: String in Data.inventions[a].get("after", []):
+			if tree._at[p].x + InventionTree.CARD.x > mine.position.x:
+				wrong.append([p, "left of", a])
+		var band: Array = tree._bands.filter(func(e: Array) -> bool: return e[0] == Data.inventions[a].branch)[0]
+		var age: Array = tree._ages.filter(func(e: Array) -> bool: return e[0] == int(Data.inventions[a].age))[0]
+		if not Rect2(age[1], band[1], age[2] - age[1], band[2] - band[1]).encloses(mine):
+			wrong.append([a, "outside"])
+	check(wrong.is_empty(), "nobody stands in the wrong place %s" % [wrong])
+	check(tree._state.clearing == "known" and tree._state.wells == "open" and tree._state.steel == "shut", "known, possible and not yet possible are told apart")
+	check(tree._way_to("steel").keys().all(func(id: String) -> bool: return id == "steel" or id in ["bloomery", "charcoal", "clearing", "blockhouse"] or Data.inventions[id].age < 3) and tree._way_to("steel").has("bloomery"), "the way to one of them is found")
+	tree.free()
+	# the years in which the ages began, in an old save as well
+	r.age = 2
+	r.age_year = 4
+	var old := r.save()
+	old.erase("ages")
+	check(Realm.restore(old).ages == {1: 0, 2: 4}, "an old save knows when its age began")
 
 
 ## Nothing comes into the stores or leaves them without a line in the books.

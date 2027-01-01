@@ -200,13 +200,22 @@ func _make_top() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	var line := _line
 	bar.add_child(line)
-	var season := _keep("top", Look.title("", 24), func(l: Label) -> void: l.text = tr("top.midsummer") if village.trial and village.trial.kind == "watch" else Game.say("top.season", {"season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
-	season.custom_minimum_size.x = 190
+	var age := _keep("top", Look.title("", 19), func(l: Label) -> void: l.text = tr("age.%d" % realm.age)) as Label
+	var season := _keep("top", Look.label("", 17, Look.CREAM), func(l: Label) -> void: l.text = tr("top.midsummer") if village.trial and village.trial.kind == "watch" else Game.say("top.season", {"season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
+	var when := Button.new()
+	when.flat = true
+	when.pressed.connect(func() -> void: play.open_page("goals"))
+	var words := Look.column([age, season], -5)
+	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	when.add_child(words)
+	_keep("top", when, func(b: Button) -> void:
+		b.custom_minimum_size = Vector2(maxf(words.get_combined_minimum_size().x + 14.0, 160.0), words.get_combined_minimum_size().y)
+		b.tooltip_text = _wrap(tr("age.%d.d" % realm.age) + " " + tr("page.goals.d")))
 	var year := _keep("top", YearRing.new(village), func(y: YearRing) -> void: y.queue_redraw())
 	year.position = Vector2(8, 3)
 	_root.add_child(year)
 	line.add_child(_space(Vector2(88, 0)))
-	line.add_child(season)
+	line.add_child(when)
 	var speeds := HBoxContainer.new()
 	speeds.add_theme_constant_override("separation", 4)
 	for s: Array in [[0.0, "II", "speed.pause"], [0.5, "½×", "speed.half"], [1.0, "1×", "speed.one"], [2.0, "2×", "speed.two"]]:

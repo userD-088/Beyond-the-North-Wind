@@ -270,7 +270,7 @@ func village() -> void:
 
 
 ## Things one looks at from the front; everything else is seen a little from above.
-const UPRIGHT := ["fish", "smoked", "fur", "hide", "clothes", "coat", "comb", "bow", "shield", "sword", "spear", "tools", "axe", "banner", "horn", "horse", "idea", "map", "loyalty", "fence", "family", "herbs", "candle", "ermine", "seal", "lock", "hornbow", "sabre", "mail", "lamellar", "horseshoe", "wine", "oil"]
+const UPRIGHT := ["fish", "smoked", "fur", "hide", "clothes", "coat", "comb", "bow", "shield", "sword", "spear", "tools", "axe", "banner", "horn", "horse", "idea", "map", "loyalty", "fence", "family", "herbs", "candle", "ermine", "seal", "lock", "hornbow", "sabre", "mail", "lamellar", "horseshoe", "wine", "oil", "skis", "stars", "scythe", "helmet", "lyre", "tally", "sail", "bucket", "warmth"]
 
 
 ## Renders the pictures for the buttons from the models of the game into assets/icons:  icons list=fish,bread part=0/4 w=480 h=480
@@ -295,7 +295,7 @@ func icons() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	add_child(cam)
-	var names: Array = Data.goods.keys() + Data.buildings.keys() + ["family", "loyalty", "axe", "ice", "idea", "horn", "map", "sled"]
+	var names: Array = Data.goods.keys() + Data.buildings.keys() + ["family", "loyalty", "axe", "ice", "idea", "horn", "map", "sled", "cow", "dog", "plough", "skis", "stars", "cradle", "bucket", "scythe", "quern", "helmet", "shoes", "lyre", "tally", "sail", "bridge", "net", "warmth"]
 	if opts.has("list"):
 		names = opts.list.split(",")
 	var part: String = opts.get("part", "0/1")
@@ -305,13 +305,13 @@ func icons() -> void:
 		var name: String = names[n]
 		var things: Array[Node3D] = []
 		var box := AABB(Vector3(-0.8, 0.0, -0.4), Vector3(1.6, 1.75, 0.8))
-		if name in ["family", "horse", "elk"]:
+		if name in ["family", "horse", "elk", "cow", "dog"]:
 			var crowd := Crowd.new()
 			add_child(crowd)
 			crowd.begin(0.0)
 			if name != "family":
 				crowd.add(name, Vector3.ZERO, Vector2(1.0, 0.55), 0.3, Crowd.Act.WALK, Crowd.Hand.COLLAR if name == "elk" else Crowd.Hand.NOTHING)
-				box = AABB(Vector3(-1.3, 0, -0.9), Vector3(2.6, 2.1 if name == "horse" else 2.9, 1.8))
+				box = AABB(Vector3(-1.3, 0, -0.9), Vector3(2.6, {"horse": 2.1, "cow": 1.9, "elk": 2.9}.get(name, 1.0), 1.8)) if name != "dog" else AABB(Vector3(-0.6, 0, -0.4), Vector3(1.2, 0.9, 0.8))
 			else:
 				crowd.add("man", Vector3(-0.40, 0, 0), Vector2(0.25, 1), 0, 0, 0, 1)
 				crowd.add("woman", Vector3(0.36, 0, 0), Vector2(-0.25, 1), 0, 0, 0, 5)
@@ -643,6 +643,7 @@ func game() -> void:
 	if opts.has("bare"):
 		p.selected.clear()
 	RenderingServer.render_loop_enabled = true
+	InventionTree._zoom = float(opts.get("zoom", "0.9"))
 	for page: String in opts.get("pages", "").split(",", false):       # several of them in one go:  pages=goals,learn:bows,stores:_flowing:_good.rye
 		p.open_page(page.get_slice(":", 0))
 		for part: String in page.split(":").slice(1):

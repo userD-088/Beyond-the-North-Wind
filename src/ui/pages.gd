@@ -102,6 +102,8 @@ func _init(of: Play, what: String, about := "") -> void:
 	realm = of.realm
 	village = of.village
 	page = what
+	if what == "learn":
+		InventionTree.seek(about)
 	if what == "stores" and about != "":
 		_good = about
 		_flowing = true
@@ -341,13 +343,10 @@ func _years_table() -> Control:
 func _goals() -> Control:
 	var left := VBoxContainer.new()
 	left.add_theme_constant_override("separation", 10)
-	left.add_child(Look.title(tr("age.%d" % realm.age), 32))
-	left.add_child(_wide(Look.note(tr("age.%d.d" % realm.age), 0, 20)))
-	left.add_child(HSeparator.new())
-	left.add_child(Look.label(tr("goals.title.%d" % realm.age), 21, Look.RUST, true))
+	left.add_child(Look.title(tr("goals.title.%d" % realm.age), 25))
 	var tasks := realm.goals() if realm.age > 1 else []
 	for s: Array in realm.steps():
-		left.add_child(_step(Game.say("goal." + s[0], {"now": s[1], "need": s[2]}), s[1] >= s[2], tr("goal.%s.d" % s[0])))
+		left.add_child(_step(Game.say("goal." + s[0], {"now": s[1], "need": s[2]}), s[1] >= s[2], tr("goal.%s.d" % s[0]), 0, float(s[1]) / maxf(float(s[2]), 1.0)))
 		if s[0] == "deeds":
 			for g: Array in tasks:
 				left.add_child(_step(tr("goal." + g[0]), g[1], tr("goal.%s.d" % g[0]), 34))
@@ -372,13 +371,19 @@ func _goals() -> Control:
 	right.add_child(Look.label(tr("goals.estates"), 21, Look.RUST, true))
 	right.add_child(_estates())
 	var both := Look.row([_scroll(left), _scroll(right)], 36)
-	return both
+	both.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return Look.column([Ages.new(realm), both], 10)
 
 
-func _step(text: String, reached: bool, why: String, inward := 0) -> Control:
+func _step(text: String, reached: bool, why: String, inward := 0, share := -1.0) -> Control:
 	var mark := Look.label("✓" if reached else "•", 26, Look.LEAF if reached else Look.FADED, true)
 	mark.custom_minimum_size.x = 26
-	var words := Look.column([Look.label(text, 21), _wide(Look.note(why, 0, 17, Look.FADED))], 0)
+	var head: Control = Look.label(text, 21)
+	if share >= 0.0 and not reached:
+		var bar := Hud.Bar.new(Look.TURQUOISE)
+		bar.show_value(share)
+		head = Look.row([head, bar], 14)
+	var words := Look.column([head, _wide(Look.note(why, 0, 17, Look.FADED))], 0)
 	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	var edge := Control.new()
 	edge.custom_minimum_size.x = inward
@@ -418,59 +423,37 @@ func _reasons(parts: Dictionary, key := "mood.") -> Array:
 # --- inventions --------------------------------------------------------------
 
 func _learn() -> Control:
-	var left := VBoxContainer.new()
-	left.custom_minimum_size.x = 270
-	left.add_theme_constant_override("separation", 10)
-	left.add_child(Look.title(tr("learn.masters"), 24))
+	var masters := HBoxContainer.new()
+	masters.add_theme_constant_override("separation", 10)
 	for i in realm.masters.size():
 		var on: String = realm.masters[i]
-		var box := Look.column([Look.label(Game.say("learn.master", {"n": i + 1}), 17, Look.FADED), _wide(Look.note(tr("inv." + on) if on != "" else tr("learn.idle"), 0, 20, Look.INK if on != "" else Look.RUST))], 2)
-		if on != "":
-			var bar := Hud.Bar.new(Look.TURQUOISE)
-			bar.show_value(realm.studied.get(on, 0.0) / float(Data.inventions[on].minutes))
-			box.add_child(bar)
-			box.add_child(Look.label(Game.say("learn.left", {"n": realm.minutes_left(on)}), 16, Look.FADED))
-		left.add_child(_card(box, on == ""))
-	left.add_child(_wide(Look.note(tr("learn.how"), 0, 17, Look.FADED)))
-	var rows := VBoxContainer.new()
-	rows.add_theme_constant_override("separation", 7)
-	for branch: String in BRANCHES:
-		var name := Look.label(tr("branch." + branch), 18, Look.RUST, true)
-		name.custom_minimum_size.x = 140
-		name.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
-		var flow := HFlowContainer.new()
-		flow.add_theme_constant_override("h_separation", 5)
-		flow.add_theme_constant_override("v_separation", 5)
-		flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		for id: String in Data.inventions:
-			if Data.inventions[id].branch == branch and (int(Data.inventions[id].age) <= realm.age or realm.known.has(id)):
-				flow.add_child(_invention(id))
-		if flow.get_child_count() > 0:
-			rows.add_child(Look.row([name, flow], 8))
-		else:
-			flow.free()
-			name.free()
-	if realm.age < 2:
-		rows.add_child(_wide(Look.note(tr("learn.later"), 0, 17, Look.FADED)))
-	return Look.row([left, _scroll(rows), _invention_details()], 18)
-
-
-func _invention(id: String) -> Button:
-	var why := realm.why_not_learn(id)
-	var on := realm.master_on(id) >= 0
-	var b := Look.button(tr("inv." + id), func() -> void:
+		var name := _wide(Look.note(tr("inv." + on) if on != "" else tr("learn.idle"), 0, 19, Look.INK if on != "" else Look.RUST))
+		var box := Look.column([Look.row([Look.label(Game.say("learn.master", {"n": i + 1}), 16, Look.FADED), _gap(), Look.label(Game.say("learn.left", {"n": realm.minutes_left(on)}) if on != "" else "", 16, Look.FADED)]), name], 2)
+		var bar := Hud.Bar.new(Look.TURQUOISE)
+		bar.show_value(realm.studied.get(on, 0.0) / float(Data.inventions[on].minutes) if on != "" else 0.0)
+		box.add_child(bar)
+		box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		masters.add_child(_card(Look.row([Look.icon(Data.inventions[on].icon if on != "" else "idea", 46), box], 10), on == ""))
+	var tree := InventionTree.new(realm, _chosen)
+	tree.picked.connect(func(id: String) -> void:
 		_chosen = id
 		_again())
-	b.add_theme_font_size_override("font_size", 17)
-	# known ones are filled in gold, one being worked on in turquoise, what could be learned stands out, the rest waits
-	var back := Color(0.86, 0.66, 0.34) if why == "learn.known" else (Look.SEA.lightened(0.18) if on else (Color(1.0, 0.98, 0.93) if why == "" else Color(0.55, 0.45, 0.33, 0.16)))
-	var rim := Look.INK if id == _chosen else (Look.SEA if on else (Color(0.60, 0.40, 0.14) if why == "learn.known" else (Look.RUST if why == "" else Color(Look.INK, 0.16))))
-	var ink := Look.CREAM if on else (Look.INK if why in ["", "learn.known"] else Color(Look.FADED, 0.80))
-	for state: String in ["normal", "hover", "pressed"]:
-		b.add_theme_stylebox_override(state, Look.flat(back if state == "normal" else back.lightened(0.25), rim, 2 if id == _chosen or why == "" and not on else 1, 6, Vector2(10, 4)))
-		b.add_theme_color_override("font_color" if state == "normal" else "font_%s_color" % state, ink)
-	b.tooltip_text = Hud._wrap(tr("inv.%s.d" % id))
-	return b
+	var frame := Look.panel(tree)
+	frame.add_theme_stylebox_override("panel", Look.flat(InventionTree.LINEN, Color(0.42, 0.26, 0.13), 2, 4, Vector2(4, 4)))
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var legend := HBoxContainer.new()
+	legend.add_theme_constant_override("separation", 7)
+	for e: Array in [[InventionTree.KNOWN, "known"], [Look.SEA.lightened(0.16), "work"], [Color(1.0, 0.985, 0.94), "open"], [InventionTree.LINEN.darkened(0.08), "shut"]]:
+		var patch := Look.panel(Control.new())
+		patch.add_theme_stylebox_override("panel", Look.flat(e[0], Look.RUST if e[1] == "open" else Color(Look.INK, 0.4), 2 if e[1] == "open" else 1, 4, Vector2(9, 8)))
+		patch.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		legend.add_child(patch)
+		legend.add_child(Look.label(tr("tree." + e[1]), 16))
+	legend.add_child(_wide(Look.note(tr("tree.how"), 0, 16, Look.FADED)))
+	(legend.get_child(-1) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	var left := Look.column([masters, frame, legend], 8)
+	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	return Look.row([left, _scroll_narrow(_invention_details())], 16)
 
 
 func _invention_details() -> Control:
@@ -479,11 +462,24 @@ func _invention_details() -> Control:
 	box.add_theme_constant_override("separation", 10)
 	if _chosen == "" or not Data.inventions.has(_chosen):
 		box.add_child(Look.note(tr("learn.choose"), 330, 19, Look.FADED))
+		box.add_child(Look.label(tr("learn.now"), 19, Look.RUST, true))
+		var now := Data.inventions.keys().filter(func(id: String) -> bool: return realm.why_not_learn(id) == "" and realm.master_on(id) < 0)
+		now.sort_custom(func(a: String, b: String) -> bool: return realm.minutes_left(a) < realm.minutes_left(b))
+		for id: String in now:
+			var b := Look.button("%s, %s" % [tr("inv." + id), Game.say("learn.minutes", {"n": realm.minutes_left(id)})], func() -> void:
+				_chosen = id
+				InventionTree.seek(id)
+				_again(), Hud._wrap(tr("inv.%s.d" % id)))
+			b.icon = load("res://assets/icons/%s.png" % Data.inventions[id].icon)
+			b.add_theme_constant_override("icon_max_width", 30)
+			b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+			box.add_child(b)
+		box.add_child(Look.note(tr("learn.how"), 330, 17, Look.FADED))
 		return box
 	var id := _chosen
 	var def: Dictionary = Data.inventions[id]
 	var why := realm.why_not_learn(id)
-	box.add_child(Look.title(tr("inv." + id), 25))
+	box.add_child(Look.row([Look.icon(def.icon, 62), _wide(Look.note(tr("inv." + id), 0, 24, Look.RUST))], 10))
 	box.add_child(Look.note(tr("inv.%s.d" % id), 330, 19))
 	var builds := Data.buildings.keys().filter(func(t: String) -> bool: return Data.buildings[t].get("needs", "") == id)
 	if not builds.is_empty():
@@ -516,6 +512,13 @@ func _invention_details() -> Control:
 			box.add_child(b)
 			if not busy:
 				break
+	var next := Data.inventions.keys().filter(func(i: String) -> bool: return id in Data.inventions[i].get("after", []) and int(Data.inventions[i].age) <= Realm.LAST_AGE)
+	if not next.is_empty():
+		box.add_child(Look.label(tr("learn.leads"), 18, Look.RUST, true))
+		box.add_child(Look.note(", ".join(next.map(func(i: String) -> String: return tr("inv." + i))), 330, 17, Look.FADED))
+	box.add_child(Look.button(tr("learn.back"), func() -> void:
+		_chosen = ""
+		_again()))
 	return box
 
 

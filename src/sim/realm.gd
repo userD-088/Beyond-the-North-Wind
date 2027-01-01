@@ -12,7 +12,7 @@ signal finished                                            # everything this ver
 const VERSION := 5
 const OLDEST := 4                      # whose saves still open
 const LAST_AGE := 3
-const SAVED := ["here", "cozy", "age", "age_year", "known", "masters", "studied", "patron", "favour", "laws", "voted", "relations", "pacts", "fame",
+const SAVED := ["here", "cozy", "age", "age_year", "ages", "known", "masters", "studied", "patron", "favour", "laws", "voted", "relations", "pacts", "fame",
 	"found", "parties", "routes", "sharing", "demand", "campaign", "deeds", "told_finish"]
 
 var towns: Array[Village] = []
@@ -21,6 +21,7 @@ var field: Village                     # a battlefield or a mystic place while s
 var cozy := false
 var age := 1
 var age_year := 0                      # the year in which this age began
+var ages := {1: 0}                     # the same for all ages so far
 var known := {}                        # invention -> true
 var masters: Array[String] = []        # what each of them works on, "" = nothing
 var studied := {}                      # invention -> minutes of work so far
@@ -1066,6 +1067,7 @@ func elect() -> bool:
 		return false
 	age += 1
 	age_year = year()
+	ages[age] = age_year
 	masters.append("")
 	told_finish = false
 	for people: String in Data.peoples:
@@ -1123,6 +1125,7 @@ static func restore(d: Dictionary) -> Realm:
 			(r.get(key) as Array).assign(value)
 		else:
 			r.set(key, value)
+	r.ages[r.age] = r.age_year
 	r.rng.state = d.rng
 	r._sum()
 	for t: Dictionary in d.towns:
