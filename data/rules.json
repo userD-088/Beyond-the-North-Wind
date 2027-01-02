@@ -47,7 +47,7 @@
 	"route":                {"load": 20},
 	"steward":              {"every_seconds": 4.0},
 	"journey":              {"most": 20, "pace": 2.2, "latest_minute": 17.6, "mood": 6},
-	"voyage":               {"load": 40, "harbour": 40, "birdship": 80, "latest_minute": 8.0, "most_men": 12, "wants": ["fur", "honey", "candle", "amber", "ermine", "sable", "ivory", "coat", "falcon", "linen", "caviar", "sword", "chess", "damask"], "brings": ["silk", "wine", "oil", "pepper", "gold"], "crown_brings": ["purple", "brocade", "incense", "naphtha", "sulphur"], "prices": [0.75, 1.4], "margin": 1.8, "danger": 0.15, "hostile": 0.35, "share": 0.33},
+	"voyage":               {"load": 40, "harbour": 40, "birdship": 80, "latest_minute": 8.0, "most_men": 12, "wants": ["fur", "honey", "candle", "amber", "ermine", "sable", "ivory", "coat", "falcon", "linen", "caviar", "sword", "chess", "damask"], "brings": ["silk", "wine", "oil", "pepper", "gold"], "crown_brings": ["purple", "brocade", "incense", "naphtha", "sulphur", "quicksilver"], "prices": [0.75, 1.4], "margin": 1.8, "danger": 0.15, "hostile": 0.35, "share": 0.33},
 	"tribe":                {"gift": 12, "treaty": 40, "wedding": 65, "most_towns": 12},
 	"siege":                {"seconds": 150, "metres": 88},
 	"trap":                 {"hooves": 3, "hurt": 7}

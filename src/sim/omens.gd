@@ -5,6 +5,7 @@ class_name Omens extends RefCounted
 signal came                     # something waits for an answer
 
 const SIGNS := ["embers", "white", "tusk", "singer", "birds", "stone", "iron"]
+const LOADS := ["empty_barns", "ransom", "old_priest", "brother", "rearguard"]
 const SAVED := ["awake", "shown", "now", "due", "planned", "elk", "told", "back", "gone", "borne"]
 
 var realm: Realm:               # held weakly, the realm owns them
@@ -48,6 +49,8 @@ func tick(dt: float) -> void:
 		var next: Array = due.pop_front()
 		if next[1] == "line":
 			_sing()
+		elif next[1] == "wipes":
+			_wipe()
 		elif minute < float(next[0]) + float(Data.rules.signs.grace):
 			_show(next[1], v)
 			return
@@ -62,6 +65,8 @@ func _plan() -> void:
 	dice.seed = hash([realm.home().land.rng_seed, planned, "signs"])
 	var at := func(id: String) -> void: due.append([dice.randf_range(rules.minutes[id][0], rules.minutes[id][1]), id])
 	if gone >= 0:
+		if not oldest().is_empty() and not borne.values().has(planned - 1):
+			due.append([float(rules.line_minute), "wipes"])
 		return
 	if elk == "given":
 		at.call("caravan")
@@ -231,6 +236,21 @@ func _sing() -> void:
 	var line := "riddle" if told == 0 else str(open[(told - 1) % open.size()])
 	told += 1
 	realm.said.emit("omen.sings" if awake.has("singer") else "omen.tells", {"line": "omen.line." + line}, Vector2.INF)
+
+
+## The first church of wood at home, {} if there is none or nobody there has an icon.
+func oldest() -> Dictionary:
+	if realm.crown.faith == "greek":
+		for s in realm.home().sites:
+			if s.type == "church" and s.built >= 1.0:
+				return s
+	return {}
+
+
+func _wipe() -> void:
+	var left := LOADS.filter(func(id: String) -> bool: return not borne.has(id))
+	if not left.is_empty() and not oldest().is_empty():
+		realm.said.emit("omen.wipes", {"line": "omen.line." + str(left[planned % left.size()])}, Village.middle(oldest()))
 
 
 ## The scouts are on the way north, and nobody tells of enemies before they stand in the valley.

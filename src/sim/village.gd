@@ -569,7 +569,7 @@ func why_not(type: String, c: Vector2i, rot: int, own := Vector2i.ZERO, add := [
 		return "why.unknown"
 	if def.has("crops") and not def.has("trees") and season() >= AUTUMN:
 		return "why.season"
-	if def.has("stone") and season() == WINTER:
+	if too_cold(type):
 		return "why.frost"
 	if def.has("stages"):
 		if sites.any(func(s: Dictionary) -> bool: return s.type == type):
@@ -1000,7 +1000,12 @@ func _raise(dt: float) -> void:
 
 ## Mortar does not set in the frost, so whoever builds in stone waits for spring. Wood goes on.
 func rests(s: Dictionary) -> bool:
-	return season() == WINTER and s.built < 1.0 and Data.buildings[s.type].has("stone")
+	return s.built < 1.0 and too_cold(s.type)
+
+
+## Mortar does not set in the frost: nobody begins to build in stone then.
+func too_cold(type: String) -> bool:
+	return season() == WINTER and Data.buildings[type].has("stone")
 
 
 ## The great work: four stages, each wants its goods first and many hands all the time. Every stage already helps a little.

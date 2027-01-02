@@ -47,6 +47,8 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	if _aside.is_started():       # the window was closed while something was being opened
 		_aside.wait_to_finish()
+	# the engine hangs for ever if it is left while pictures are still being prepared in the background: this comes after all of them
+	WorkerThreadPool.wait_for_task_completion(WorkerThreadPool.add_task(func() -> void: pass))
 
 
 ## Writes the names of the keys into the texts that speak of them: "Pause ([pause])" becomes "Pause (Space)".

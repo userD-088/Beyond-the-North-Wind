@@ -15,7 +15,7 @@
 	"gable_cock":   {"on": ["house", "clanhouse", "feasthall", "store"], "at": ["gable"], "cost": {"planks": 5}, "seconds": 8, "joy": 0.4, "gives": {"warning": 2}, "most": 10},
 	"gable_owl":    {"on": ["house", "clanhouse", "feasthall", "store"], "at": ["gable"], "cost": {"planks": 5}, "seconds": 8, "joy": 0.4, "gives": {"learning": 0.02}, "most": 10},
 	"turret":       {"on": ["clanhouse", "boyarcourt", "greathall"], "at": ["left_corner", "right_corner"], "cost": {"planks": 24, "shingle": 14}, "seconds": 24, "joy": 0.6, "archers": 1, "needs": "tall_houses", "age": 3},
-	"stairtower":   {"on": ["stonehouse"], "at": ["left_corner", "right_corner"], "cost": {"limestone": 14, "mortar": 8, "shingle": 6}, "seconds": 26, "joy": 0.6, "homes": 2, "needs": "stone_houses", "age": 4},
+	"stairtower":   {"on": ["stonehouse"], "at": ["left_corner", "right_corner"], "cost": {"limestone": 14, "mortar": 8, "shingle": 6}, "seconds": 26, "joy": 0.6, "homes": 2, "needs": "lime_burning", "age": 4},
 	"gallery":      {"on": ["tallhouse", "stonehouse", "boyarcourt"], "at": ["left", "right"], "cost": {"planks": 20, "shingle": 8}, "seconds": 18, "grow": 1, "homes": 2, "needs": "tall_houses"},
 	"treasury":     {"on": ["boyarcourt", "greathall"], "at": ["back"], "cost": {"planks": 30, "iron": 4, "lock": 3}, "seconds": 20, "grow": 2, "room": {"cloth": 20, "ware": 20, "metal": 40, "arms": 40}, "gives": {"less_plunder": 0.1}, "most": 2, "needs": "locks"},
 	"guesthouse":   {"on": ["greathall"], "at": ["left", "right"], "cost": {"planks": 40, "shingle": 24, "linen": 4}, "seconds": 24, "grow": 2, "homes": 4, "gives": {"growth": 1}, "most": 2},

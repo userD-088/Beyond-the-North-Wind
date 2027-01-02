@@ -13,6 +13,8 @@ var camera := Camera3D.new()
 var _sleds: Array[MeshInstance3D] = []
 var _path := Curve2D.new()
 var _time := 0.0
+var _chapter: Label
+var _menu: Menu
 var _smoke := MultiMeshInstance3D.new()
 var _fire := ShaderMaterial.new()
 
@@ -122,6 +124,8 @@ func _make_smoke(spots: Array[Vector3]) -> void:
 
 func _process(dt: float) -> void:
 	_time += dt
+	if _menu:       # not yet while the valley is being built
+		_chapter.visible = _menu.page == "main"      # a page reaches up to this line
 	var sway := Vector3(sin(_time * 0.07) * 1.6, sin(_time * 0.05) * 0.4, 0)
 	var from := Vector2(38, land.river_z(38) + land.river_half(38) + 5.0)
 	var at := Vector3(from.x, 7.4, from.y) + sway
@@ -171,4 +175,6 @@ func _make_words() -> void:
 	words.theme = Look.theme()
 	words.position = Vector2(108, 84)
 	layer.add_child(words)
-	layer.add_child(Menu.new())
+	_chapter = words.get_child(2)
+	_menu = Menu.new()
+	layer.add_child(_menu)

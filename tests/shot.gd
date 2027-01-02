@@ -461,6 +461,7 @@ func game() -> void:
 		r = _kingdom(tests)
 	var v := r.place()
 	if opts.has("siege"):      # knights have come out of the south so many seconds ago
+		Showcase._clear(v, Rect2i(Land.cell(Village.FIRE) + Vector2i(-34, 36), Vector2i(68, 44)))
 		v.raid = {"side": 1, "by": "franks", "band": {"order": 16, "footman": 24, "crossfoe": 16, "foeram": 2, "foeengine": 2}, "way": "land", "at": v.clock() + 46.0, "from": Vector2(float(opts.get("fx", "12")), float(opts.get("fz", "190")))}
 		v.stock.merge({"crossbow": 8, "mail": 20, "sword": 12, "horse": 12, "lance": 4, "lamellar": 8, "greekfire": 6, "engine": 1, "glider": 1}, true)
 		for i in int((46.0 + float(opts.siege)) * 10.0):

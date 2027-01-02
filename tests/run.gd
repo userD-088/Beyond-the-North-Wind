@@ -57,8 +57,9 @@ func put(v: Village, type: String, from := Vector2(0, 8)) -> bool:
 	var n: int = _looked.get(key, 0) if from == Vector2(0, 8) and not Data.buildings[type].get("shore", false) else 0
 	if v.why_not(type, Land.cell(from), 0) in Steward.NEVER:
 		return false
+	Steward.rings = 110       # a big town reaches farther out than a steward looks
 	var place := []
-	while place.is_empty() and n < (2 * Steward.RINGS + 1) * (2 * Steward.RINGS + 1):
+	while place.is_empty() and n < (2 * Steward.rings + 1) * (2 * Steward.rings + 1):
 		place = Steward.search(v, type, from, n, 400)
 		n += 400
 	if from == Vector2(0, 8):
@@ -229,6 +230,8 @@ func texts_test() -> void:
 		want.call("omen." + id, ["", ".d", ".give", ".keep"])
 		want.call("omen.line." + id, [""])
 	want.call("omen.line.riddle", [""])
+	for id: String in Omens.LOADS:
+		want.call("omen.line." + id, [""])
 	want.call("omen.rise", ["", ".d", ".give", ".keep"])
 	want.call("omen.caravan", ["", ".d", ".honey", ".wood", ".keep"])
 	want.call("trial.song", [".begin", ".how"])
@@ -787,6 +790,8 @@ func annex_test() -> void:
 					bad.append([id, type, at, before, after, grew])
 				v.demolish(s)
 	check(bad.is_empty(), "every annex fits where the list says and does what it promises %s" % [bad])
+	bad = Data.annexes.keys().filter(func(id: String) -> bool: return not Data.inventions.has(Data.annexes[id].get("needs", "lime_burning")))
+	check(bad.is_empty(), "and there is a way to learn it %s" % [bad])
 	check(v._used.size() == 9, "nothing is left on the ground after they are gone")
 	# a house that grows in every direction
 	v.time = 0.0
@@ -1591,6 +1596,24 @@ func faith_test() -> void:
 	z._field_over(true)
 	check(z.crown.volga == "war" and z.home().stock.silver > 0, "won, and it is settled")
 	check(king(5, "islam").crown.why_not_volga("war") == "volga.why.brothers", "nobody rides against brothers in faith")
+	# an old church
+	z = king(5, "greek")
+	v = z.home()
+	stock_up(z)
+	check(put(v, "church") and z.omens.oldest().is_empty(), "a church is begun")
+	v.sites[-1].built = 1.0
+	z.omens.go_out()
+	z.omens._plan()
+	check(z.omens.oldest().id == v.sites[-1].id and z.omens.due.size() == 1 and z.omens.due[0][1] == "wipes", "somebody looks after it")
+	z.omens.heard("ransom", false)
+	z.omens.heard("old_priest", true)
+	check(z.omens.borne.is_empty(), "the easy way leaves nothing behind")
+	z.omens.heard("ransom", true)
+	z.omens.heard("brother", false)
+	z.home().time += 1200.0
+	z.omens._plan()
+	check(z.omens.borne.size() == 2 and z.omens.due.is_empty(), "the other way does")
+	check(king(5, "rome").omens.oldest().is_empty(), "elsewhere there is none")
 
 
 ## An engine before walls of wood and of stone, and what crossbows and fire are good for.

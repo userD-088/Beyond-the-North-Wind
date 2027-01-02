@@ -2,7 +2,7 @@ class_name Steward extends RefCounted
 ## Builds a town in the place of the player: what is missing first, then what the prince has asked for, and now and then
 ## what the steward's own friends would like. Also finds the ground for a building, for the towns of others and for the tests.
 
-const RINGS := 70             # cells from the fire where a steward still builds
+static var rings := 70             # cells from the fire where a steward still builds
 const LOOKS := 24             # places looked at in one step, so nobody notices the search
 const NEVER := ["why.goods", "why.season", "why.raid", "why.unknown", "why.salt", "why.one", "why.great", "why.frost"]      # no other place would help
 const ROOFS := ["stonehouse", "tallhouse", "clanhouse", "pilehouse", "house"]
@@ -48,7 +48,7 @@ static func choose(v: Village) -> String:
 	var count := func(type: String) -> int: return Advice._planned_count(v, type)
 	if v.homes() <= v.families + 2 + mini(v.people.waiting, 6) and v.clock() < Village.season_start(Village.AUTUMN) + 60.0:
 		for t: String in ROOFS:
-			if v.unlocked(t) and v.can_pay(Village.price(t)) and not (Data.buildings[t].has("stone") and v.season() == Village.WINTER):
+			if v.unlocked(t) and v.can_pay(Village.price(t)) and not v.too_cold(t):
 				return t
 		return "house"
 	if count.call("woodcutter") < 1 + v.families / 10:
@@ -95,7 +95,7 @@ static func _look_further(v: Village, s: Dictionary) -> void:
 	if not at.is_empty():
 		if v.build(plan.type, at[0], at[1]):
 			s.built += 1
-	if not at.is_empty() or plan.n > (2 * RINGS + 1) * (2 * RINGS + 1) or v.why_not(plan.type, Land.cell(Village.FIRE), 0) in NEVER:
+	if not at.is_empty() or plan.n > (2 * rings + 1) * (2 * rings + 1) or v.why_not(plan.type, Land.cell(Village.FIRE), 0) in NEVER:
 		s.erase("plan")
 
 
@@ -126,7 +126,7 @@ static func search(v: Village, type: String, from: Vector2, n := 0, looks := 1 <
 				return place
 		return []
 	var middle := Land.cell(from)
-	for i in range(n, mini(n + looks, (2 * RINGS + 1) * (2 * RINGS + 1))):
+	for i in range(n, mini(n + looks, (2 * rings + 1) * (2 * rings + 1))):
 		var c := middle + _spiral(i)
 		var why := v.why_not(type, c, _facing(v, type, c))
 		if why == "" and not v._cells(Rect2i(c, Village.size_of(type, _facing(v, type, c)))).any(func(t: Vector2i) -> bool: return v.land.roads.has(t)):      # the roads stay

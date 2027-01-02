@@ -158,12 +158,16 @@ static func _beyond(v: Village) -> Dictionary:
 			if v.unlocked(t) and v.can_pay(Village.price(t)) and v.put_by.is_empty():
 				return _wish(v, t, why)
 		return _wish(v, "house", why)
-	if v.families > 6 and v.food() < v.people.mouths() * 14.0 and feeds(v) != "":
+	if v.families > 6 and v.food() + v.stock.rye + v.stock.flour < v.people.mouths() * 14.0 and feeds(v) != "":
 		return _wish(v, feeds(v), "more_food")
 	if _planned_count(v, "store") < 1 + v.families / 35:
 		return _wish(v, "store", "more_room")
 	if _planned_count(v, "woodcutter") < 3 + v.families / 7:
 		return _wish(v, "woodcutter", "more_wood")
+	if r.age >= 4 and v == r.home():        # in a big town something is always short: the first stone is laid all the same once the money is there
+		var stone := _princely_work(v)
+		if stone.get("key", "") == "great_hands" or stone.get("key", "") == "great" and v.can_pay(Data.buildings[stone.type].stages[0]):
+			return stone
 	var short := _short(v)
 	if not short.is_empty():
 		return short
@@ -175,7 +179,7 @@ static func _beyond(v: Village) -> Dictionary:
 			return word
 	var house: String = r.crown.house()
 	var prays := r.crown.faith == "" or r.crown.seats(v) >= v.families or not v.unlocked(house) or _planned_count(v, house) > v.count(house)      # there is room for everyone, or soon
-	if not prays and v.can_pay(Village.price(house)):
+	if not prays and v.can_pay(Village.price(house)) and not v.too_cold(house):
 		return {"key": "pray", "type": house}
 	if r.why_no_vote() == "" and r.laws.size() < r.law_slots() and best_law(r) != "":
 		return {"key": "vote", "page": "thing"}
@@ -208,7 +212,7 @@ static func _beyond(v: Village) -> Dictionary:
 	var first := "" if prays else house
 	if v.free_families() > 0:
 		for t: String in FIRST + CHAIN if r.age >= 3 else CHAIN:
-			if v.unlocked(t) and _planned_count(v, t) == 0 and not (Data.buildings[t].has("crops") and season >= Village.AUTUMN):
+			if v.unlocked(t) and _planned_count(v, t) == 0 and not (Data.buildings[t].has("crops") and season >= Village.AUTUMN) and not v.too_cold(t):
 				if (_spare(v, Village.price(t)) or t in FIRST and v.can_pay(Village.price(t))) and v.stock.wood - int(Village.price(t).get("wood", 0)) >= mini(v.firewood(), v.families * 5):
 					return {"key": "chain", "type": t}
 				first = t if first == "" else first
@@ -259,7 +263,12 @@ static func _missed(v: Village) -> Dictionary:
 ## Something merchants bring, nobody here can make, and nobody has asked for so many yet.
 static func _only_bought(v: Village, good: String, pieces := 0) -> bool:
 	return v.buys.get(good, 0) < maxi(pieces, 10) and v.dock() and v.realm.neighbours().any(func(p: String) -> bool: return v.realm.sells(p).has(good)) \
-			and not makers(good).any(func(t: String) -> bool: return v.unlocked(t) and v.recipes_of(t).any(func(r: Dictionary) -> bool: return r.makes.has(good)))
+			and not makers(good).any(func(t: String) -> bool: return _has_ground(v, t) and v.recipes_of(t).any(func(r: Dictionary) -> bool: return r.makes.has(good)))
+
+
+## Known here, and not in want of a spring of salt that is nowhere near.
+static func _has_ground(v: Village, type: String) -> bool:
+	return v.unlocked(type) and (v.plot == "salt" or not Data.buildings[type].has("spring"))
 
 
 ## Can it be paid without what the great work is saving for?
@@ -320,8 +329,7 @@ static func _princely_work(v: Village) -> Dictionary:
 	var begun: int = r.towns.reduce(func(sum: int, t: Village) -> int: return sum + t.sites.filter(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0).size(), 0)
 	var most := 2 if r.towns.any(func(t: Village) -> bool: return t.has("lodge")) else 1
 	for great: String in ["highfort", "dragonyard", "cathedral", "greattemple", "minster", "grandmosque", "academy", "goldpalace", "citadel", "stoneharbour", "suntower", "birdship", "observatory"]:
-		var frost: bool = Data.buildings[great].has("stone") and v.season() == Village.WINTER      # nobody lays the first stone in the snow
-		if v.unlocked(great) and not r.deeds.has(great) and (_planned(v, great) or begun < most and not frost):
+		if v.unlocked(great) and not r.deeds.has(great) and (_planned(v, great) or begun < most and not v.too_cold(great)):
 			var word := _great_work(v, great)
 			if not word.is_empty():
 				return word
@@ -377,14 +385,14 @@ static func _more_of(v: Village, good: String, pieces := 1 << 20, deep := 0) -> 
 		return {}
 	var dear := {}            # could make it, but nobody can pay for it yet
 	for t in makers(good):
-		if not v.unlocked(t):
+		if not _has_ground(v, t):
 			continue
 		for r: Dictionary in v.recipes_of(t):
 			if not r.makes.has(good):
 				continue
 			var n := _planned_count(v, t)
 			if n == 0:
-				if v.can_pay(Village.price(t)):
+				if v.can_pay(Village.price(t)) and not v.too_cold(t):
 					return {"key": "chain", "type": t}
 				dear = {"key": "wait_goods", "type": t}
 				continue

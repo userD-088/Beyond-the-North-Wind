@@ -884,6 +884,11 @@ func show_site() -> void:
 				refresh()), func(b: Button) -> void:
 				b.visible = (s.built >= 1.0) != def.has("stages")      # great works are worked at only until they stand
 				b.text = tr("site.unstaff") if s.staffed else (tr("site.waiting_goods" if s.note.begins_with("lack:") else "site.waiting") if s.waiting else Game.say("site.staff_n" if Village.crew(s) > 1 else "site.staff", {"n": Village.crew(s)}))))
+		if village == realm.home() and s.id == realm.omens.oldest().get("id", -1):
+			var words := Look.note("", 230, 17, Look.DIM)
+			var dark := Soot.new(realm.omens.borne.size())
+			dark.pressed.connect(func() -> void: words.text = tr("site.dark"))
+			box.add_child(Look.row([dark, words], 14))
 		_add_annexes(box, s)
 		if s.type == "windtower":
 			box.add_child(_keep("site", Look.button(tr("site.fly"), func() -> void:
