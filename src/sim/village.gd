@@ -719,7 +719,9 @@ func refund(s: Dictionary) -> Dictionary:
 static func _half(cost: Dictionary, built: float) -> Dictionary:
 	var back := {}
 	for good: String in cost:
-		back[good] = int(cost[good] * (0.5 if built >= 1.0 else 1.0))
+		var n := int(cost[good] * (0.5 if built >= 1.0 else 1.0))
+		if n > 0:
+			back[good] = n
 	return back
 
 

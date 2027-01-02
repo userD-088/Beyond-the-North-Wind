@@ -581,6 +581,8 @@ func game() -> void:
 		r.known.merge({"ships": true})
 		r.abroad.sail({"honey": 20, "fur": 12, "amber": 8}, 8)
 		r.demand = {"by": "pechenegs", "town": v.plot, "takes": {"honey": 7, "fur": 4, "amber": 3}, "until": r.now() + 110.0, "bargained": true, "voyage": true}
+	if opts.has("flight"):     # somebody is up there on wings and has so many seconds left
+		v.flight = float(opts.flight)
 	if opts.has("feast"):      # the people dance
 		v.feasting = 60.0
 	if opts.has("crop"):       # every field bears this:  crop=woad ripe=1
@@ -679,6 +681,9 @@ func game() -> void:
 	if opts.has("follow"):
 		p.eye.go(p._centre(v.battle.alive(opts.follow)) if opts.follow != "dragon" else v.trial.pos)
 		p.eye.place()
+	if opts.has("flight"):     # seen from behind and above
+		p.eye.set_process(false)
+		p.eye.stand(p.world._wings.position + p.world._wings.basis * Vector3(3.0, 3.5, -9.0), p.world._wings.position)
 	if opts.has("bare"):
 		p.selected.clear()
 	RenderingServer.render_loop_enabled = true
@@ -704,7 +709,7 @@ func _kingdom(tests: Node) -> Realm:
 		if Data.inventions[id].get("faith", r.crown.faith) == r.crown.faith:
 			r.known[id] = true
 	var town := r.home()
-	town.time = 5.0 * 1200.0 + float(opts.get("clock", "7")) * 60.0
+	town.time = 5.0 * 1200.0 + 7.0 * 60.0       # no stone is laid in winter, so the clock asked for is set afterwards
 	town.visit = {}
 	town.raid = {}
 	tests.stock_up(r)

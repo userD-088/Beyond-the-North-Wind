@@ -377,10 +377,15 @@ func let_captain_lead() -> void:
 	captain = true
 
 
-## A line is worth nothing once the foes are past it. Then everybody goes at them.
+## A line is worth nothing once the foes are past it, nor under a rain of stones. Then everybody goes at them, if there are enough.
 func _see_to_it() -> void:
 	var band: Array[Fighter] = men().filter(func(f: Fighter) -> bool: return f.order in [Order.MOVE, Order.HOLD, Order.FREE])
 	if band.is_empty() or not village.burning(target):
+		return
+	if phase == "camp":
+		if band.size() > _foes.size() * 1.5 and _foes.any(func(f: Fighter) -> bool: return f.unit.has("breaks")):
+			order_attack(band, null)
+			captain = true
 		return
 	var goal := village.hearth_spot(target)
 	var ours := band.reduce(func(sum: Vector2, f: Fighter) -> Vector2: return sum + f.pos, Vector2.ZERO) / band.size() as Vector2
@@ -452,7 +457,7 @@ func tick(dt: float) -> void:
 		raging += dt
 	_drop_stones(dt)
 	_command_foes()
-	if captain and _turn % 15 == 0 and phase in ["ride", "gather", "charge"]:
+	if captain and _turn % 15 == 0 and phase in ["ride", "camp", "gather", "charge"]:
 		_see_to_it()
 	for f in fighters:
 		f.speed = 0.0
@@ -555,7 +560,8 @@ func _burst(at: Vector2, unit: Dictionary, theirs: bool) -> void:
 			_hurt(o, float(unit.damage) * (float(unit.get("burns", 1.0)) if o.unit.has("hack") or o.unit.has("breaks") else 1.0))
 
 
-## An engine throws at the first wall on the way to what its people want, or at other engines, or at whoever stands still long enough.
+## An engine throws at the first wall on the way to what its people want, or at other engines, or at whoever stands still long
+## enough. Besiegers first spend their stones on the nearest wall, even where there is a way round it.
 func _work_engine(f: Fighter) -> bool:
 	f.speed = 0.0
 	if f.cool > 0.0:
@@ -568,6 +574,10 @@ func _work_engine(f: Fighter) -> bool:
 			if land.fences.has(Land.cell(p)):
 				to = Land.centre(Land.cell(p))
 				break
+		if f.theirs and (to == Vector2.INF or to.distance_to(f.pos) > reach):
+			for c in land.fences:
+				if Land.centre(c).distance_to(f.pos) < minf(reach, to.distance_to(f.pos)):
+					to = Land.centre(c)
 	if to == Vector2.INF or to.distance_to(f.pos) > reach:
 		var least := reach
 		for o in _ours if f.theirs else _foes:
@@ -767,6 +777,9 @@ func _judge(dt: float) -> void:
 		return
 	if phase in ["ride", "camp", "gather", "charge"] and courage(true) <= 0.0:
 		_enter("flee")
+		for f in _foes.duplicate():
+			if f.unit.has("hack") or f.unit.has("breaks"):      # nobody who runs for his life pulls a ram behind him
+				_hurt(f, f.hp)
 	if phase not in ["", "sail"] and _foes.is_empty():
 		finish(phase == "flee")
 	var band := men()

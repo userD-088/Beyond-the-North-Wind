@@ -1641,6 +1641,21 @@ func siege_test() -> void:
 		left[wall] = stakes - v.land.fences.size()
 		check(flown.size() >= 3 and flown.all(func(x: float) -> bool: return x > 1.0), "%s: an engine throws %d stones in ninety seconds, each %.1f s in the air, %d cells fall" % [wall, flown.size(), flown[0], left[wall]])
 	check(left.fence > 0 and left.stonewall == 0, "stone stands longer than stakes")
+	# with a way in between the walls it is still the walls it throws at, and nobody takes it along when they run
+	var o := Village.new(5)
+	for x in range(-16, 17):
+		if absi(x) > 2:
+			o.land.set_fence(Land.cell(Village.FIRE) + Vector2i(x, 16), 6)
+	var thrower := o.battle.enlist("foeengine", Vector2(0, 110))
+	var man := o.battle.enlist("spear", Vector2(1, 60))
+	o.battle.phase = "camp"
+	thrower.cool = 0.0
+	o.battle._work_engine(thrower)
+	check(o.land.fences.size() == 28 and o.battle.stones[0].to.distance_to(man.pos) > 9.0 and absf(o.battle.stones[0].to.y - 39.0) < 9.0, "an engine throws at walls, not at people: %s" % [o.battle.stones[0].to])
+	o.battle.enlist("footman", Vector2(3, 110)).hp = 0.1
+	o.battle.strength = {"foes": 40, "men": 1}
+	o.battle._judge(STEP)
+	check(o.battle.phase == "flee" and not thrower.up(), "and it stays behind when they run")
 	# a bolt goes through a shield, an arrow does not
 	var hits := {}
 	for kind: String in ["archer", "crossbow"]:
