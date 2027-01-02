@@ -19,9 +19,12 @@ void vertex() {
 	flow = UV2.x;
 }
 
-float scene_z(vec2 uv, mat4 inv) {
-	vec4 v = inv * vec4(uv * 2.0 - 1.0, textureLod(depth, uv, 0.0).r, 1.0);
-	return v.z / v.w;
+const float TALL = 70.0;       // nothing in the valley stands higher above the water
+
+// eye: the four numbers of the inverse projection that turn a depth into metres
+float scene_z(vec2 uv, vec4 eye) {
+	float d = textureLod(depth, uv, 0.0).r;
+	return (eye.x * d + eye.y) / (eye.z * d + eye.w);
 }
 
 // Plants are painted only after this picture of the screen was taken, and it is black where they stand. So the water thinks up its woods:
@@ -37,41 +40,44 @@ vec3 woods(vec3 p) {
 }
 
 // Follows the mirrored ray over what is already on the screen: banks, trees, houses, people.
-vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv, mat4 to_world) {
+vec4 mirror(vec3 from, vec3 dir, float rise, mat4 proj, mat4 inv, mat4 to_world) {
+	vec4 eye = vec4(inv[2].z, inv[3].z, inv[2].w, inv[3].w);
+	vec4 start = proj * vec4(from, 1.0), on = proj * vec4(dir, 0.0);      // on the screen the ray is a straight line too
 	float stride = 0.6;
-	vec3 p = from;
+	float t = 0.0, end = TALL / rise;
 	vec4 passed = vec4(0.0);          // the last thing beyond the water the ray went behind: woods have no holes one could see the sky through
-	for (int i = 0; i < steps; i++) {
-		vec3 next = p + dir * stride;
-		vec4 c = proj * vec4(next, 1.0);
+	for (int i = 0; i < steps && t < end; i++) {
+		float next = t + stride;
+		vec4 c = start + on * next;
 		vec2 uv = c.xy / c.w * 0.5 + 0.5;
 		if (c.w <= 0.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
 			return passed;
 		}
-		float gap = scene_z(uv, inv) - next.z;
+		float gap = scene_z(uv, eye) - (from.z + dir.z * next);
 		if (gap > 0.0 && gap < stride * 2.0 + 3.0) {
-			vec3 a = p, b = next;
+			float a = t, b = next;
 			for (int k = 0; k < 5; k++) {
-				vec3 half_way = (a + b) * 0.5;
-				vec4 h = proj * vec4(half_way, 1.0);
+				float half_way = (a + b) * 0.5;
+				vec4 h = start + on * half_way;
 				uv = h.xy / h.w * 0.5 + 0.5;
-				if (scene_z(uv, inv) > half_way.z) { b = half_way; } else { a = half_way; }
+				if (scene_z(uv, eye) > from.z + dir.z * half_way) { b = half_way; } else { a = half_way; }
 			}
-			vec4 e = proj * vec4(b, 1.0);
+			vec4 e = start + on * b;
 			uv = e.xy / e.w * 0.5 + 0.5;
+			float there = scene_z(uv, eye);
 			vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(1.0), vec2(0.94), uv);
 			vec4 found = vec4(textureLod(screen, uv, 0.0).rgb, edge.x * edge.y);
 			if (found.r + found.g + found.b < 1e-5) {
-				found.rgb = woods((to_world * vec4(b, 1.0)).xyz);
+				found.rgb = woods((to_world * vec4(from + dir * b, 1.0)).xyz);
 			}
-			if (scene_z(uv, inv) - b.z < 0.7 + stride * 0.15) {      // else the ray only passed behind something
+			if (there - (from.z + dir.z * b) < 0.7 + stride * 0.15) {      // else the ray only passed behind something
 				return found;
 			}
-			if (scene_z(uv, inv) < from.z - 2.0) {
+			if (there < from.z - 2.0) {
 				passed = found;
 			}
 		}
-		p = next;
+		t = next;
 		stride *= 1.17;
 	}
 	return passed;
@@ -137,10 +143,13 @@ void fragment() {
 	if (awake > 0) {
 		sky += elk_stars(shadow, vec2(0.62, 0.52), awake, pixel) * ice * star_amount * sleeps * smoothstep(64.0, 34.0, eye_reach);
 	}
-	vec4 hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
-	vec3 image = mix(sky, hit.rgb, hit.a) * mix(1.0, mix(0.78, 1.16, smoothstep(0.32, 0.66, n1 * 0.55 + n2 * 0.45)), 1.0 - ice);     // lanes of wind
 	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 5.0);
 	float shine = mix(mix(0.07, 1.0, fresnel), mix(0.55, 1.0, fresnel), ice) * (1.0 - drifts) * (1.0 - foam);
+	vec4 hit = vec4(0.0);
+	if (shine > 0.02) {       // snow on the ice shows nothing
+		hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, r.y, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
+	}
+	vec3 image = mix(sky, hit.rgb, hit.a) * mix(1.0, mix(0.78, 1.16, smoothstep(0.32, 0.66, n1 * 0.55 + n2 * 0.45)), 1.0 - ice);     // lanes of wind
 
 	ALBEDO = mix(body * (1.0 - shine * 0.6), vec3(0.88, 0.92, 0.97), drifts);
 	EMISSION = image * shine;
