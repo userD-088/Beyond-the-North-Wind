@@ -241,6 +241,13 @@ func _give(gives: Dictionary, share: float) -> void:
 # --- inventions --------------------------------------------------------------
 
 ## Why nobody can work on this now: "" if somebody could.
+## Everything this people can ever learn: what other faiths teach is out of reach once ours is chosen, and some things only show when they are known.
+func learnable() -> Array:
+	return Data.inventions.keys().filter(func(id: String) -> bool:
+		var def: Dictionary = Data.inventions[id]
+		return known.has(id) or int(def.age) <= LAST_AGE and (crown.faith == "" or def.get("faith", crown.faith) == crown.faith))
+
+
 func why_not_learn(id: String) -> String:
 	var def: Dictionary = Data.inventions[id]
 	if known.has(id):

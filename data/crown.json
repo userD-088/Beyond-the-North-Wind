@@ -10,11 +10,11 @@
 	"taxes":        {"per_family": 0.1, "minted": 0.25, "levels": {"none": [0, 0], "mild": [0.5, -1], "usual": [1.0, -4], "hard": [1.6, -9]}},
 	"standing":     {"men": 10, "pay": 3},
 	"faiths":       {
-		"old":        {"icon": "idol", "house": "temple", "great": "greattemple", "friend": "finns", "foes": ["franks"], "relations": {"finns": 15, "franks": -40, "greeks": -10}, "gives": {"mood": 3, "court.priests": 14}},
-		"greek":      {"icon": "church", "house": "church", "great": "cathedral", "friend": "greeks", "foes": ["bulgars", "franks"], "relations": {"greeks": 35, "bulgars": -20, "franks": -15}, "gives": {"learning": 0.1, "envoy": 0.3}},
-		"rome":       {"icon": "kirk", "house": "kirk", "great": "minster", "friend": "franks", "foes": ["bulgars"], "relations": {"franks": 35, "bulgars": -20, "greeks": -12}, "gives": {"stone": 0.4, "build": 0.05}},
-		"islam":      {"icon": "mosque", "house": "mosque", "great": "grandmosque", "friend": "bulgars", "foes": ["franks", "greeks"], "relations": {"bulgars": 40, "franks": -25, "greeks": -15}, "gives": {"trade": 0.1, "health": 0.06}},
-		"jewish":     {"icon": "synagogue", "house": "synagogue", "great": "academy", "friend": "", "foes": [], "relations": {}, "gives": {"learning": 0.15, "mood": 1, "court.all": 4}}
+		"old":        {"icon": "idol", "house": "temple", "great": "greattemple", "friend": "finns", "foes": ["franks"], "gift": {"wine": 12}, "relations": {"finns": 15, "franks": -40, "greeks": -10}, "gives": {"mood": 3, "court.priests": 14}},
+		"greek":      {"icon": "church", "house": "church", "great": "cathedral", "friend": "greeks", "foes": ["bulgars", "franks"], "gift": {"icon": 2, "bell": 1}, "relations": {"greeks": 35, "bulgars": -20, "franks": -15}, "gives": {"learning": 0.1, "envoy": 0.3}},
+		"rome":       {"icon": "kirk", "house": "kirk", "great": "minster", "friend": "franks", "foes": ["bulgars"], "gift": {"bell": 1, "flemish": 4}, "relations": {"franks": 35, "bulgars": -20, "greeks": -12}, "gives": {"stone": 0.4, "build": 0.05}},
+		"islam":      {"icon": "mosque", "house": "mosque", "great": "grandmosque", "friend": "bulgars", "foes": ["franks", "greeks"], "gift": {"carpet": 3, "paper": 12}, "relations": {"bulgars": 40, "franks": -25, "greeks": -15}, "gives": {"trade": 0.1, "health": 0.06}},
+		"jewish":     {"icon": "synagogue", "house": "synagogue", "great": "academy", "friend": "", "foes": [], "gift": {"book": 4}, "relations": {}, "gives": {"learning": 0.15, "mood": 1, "court.all": 4}}
 	},
 	"strict":       {"court.clergy": 8, "court.priests": -14, "mood.farm": -3},
 	"tolerant":     {"court.clergy": -8, "court.priests": 6, "mood": 1},

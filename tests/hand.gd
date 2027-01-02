@@ -702,7 +702,7 @@ func sizes() -> void:
 					bad.append(page)
 			play.close_menu()
 			check(bad.is_empty(), "%d x %d, %s %s" % [screen.x, screen.y, code, bad])
-	await begin(Game.load_game(Menu.GROWN))      # nowhere are the pages as full as in a grown principality
+	await begin(Game.load_game(Menu.GROWN.kingdom))      # nowhere are the pages as full as in a kingdom
 	play.realm.masters[0] = "stone_song"
 	play.pick(play.village.sites.filter(func(s: Dictionary) -> bool: return s.type == "house")[0])
 	for screen: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 800), Vector2i(2560, 1080)]:

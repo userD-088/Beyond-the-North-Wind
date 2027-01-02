@@ -2,8 +2,8 @@ class_name Steward extends RefCounted
 ## Builds a town in the place of the player: what is missing first, then what the prince has asked for, and now and then
 ## what the steward's own friends would like. Also finds the ground for a building, for the towns of others and for the tests.
 
-const RINGS := 46             # cells from the fire where a steward still builds
-const LOOKS := 60             # places looked at in one step, so nobody notices the search
+const RINGS := 70             # cells from the fire where a steward still builds
+const LOOKS := 24             # places looked at in one step, so nobody notices the search
 const NEVER := ["why.goods", "why.season", "why.raid", "why.unknown", "why.salt", "why.one", "why.great", "why.frost"]      # no other place would help
 const ROOFS := ["stonehouse", "tallhouse", "clanhouse", "pilehouse", "house"]
 
@@ -53,8 +53,8 @@ static func choose(v: Village) -> String:
 		return "house"
 	if count.call("woodcutter") < 1 + v.families / 10:
 		return "woodcutter"
-	if v.families > 4 and Advice.larder(v) < v.people.mouths() * 26.0 * (1.0 - v.power("less_food")):
-		return "field" if v.season() <= Village.SUMMER and v.clock() < 480.0 and count.call("field") <= count.call("pier") else "pier"
+	if v.families > 4 and Advice.feeds(v) != "":
+		return Advice.feeds(v)
 	if v.free_families() <= 0 or v.stock.wood < v.firewood() and late:
 		return ""
 	if count.call("store") == 0 and v.unlocked("store"):
@@ -163,10 +163,14 @@ static func wooded(v: Village, type: String) -> Vector2:
 	for y in range(-8, 27 * far, 3 * far):
 		for x in range(-33 * far, 34 * far, 3 * far):
 			var c := Land.cell(Village.FIRE) + Vector2i(x, y)
-			var trees := v.land.trees_near(c, Data.buildings[type].forest).size() if v.why_not(type, c, 0) in ["", "why.goods"] else 0
-			if trees > most:
+			var trees := v.land.trees_near(c, Data.buildings[type].forest).size()
+			if trees > most and v.why_not(type, c, 0) in ["", "why.goods"]:
 				most = trees
 				best = Land.centre(c)
+	for ring in range(36, 240, 8) if most < 10 else []:       # nothing left within a walk
+		var c := v.wood_at(type, Land.cell(Village.FIRE), ring)
+		if c.x >= 0:
+			return Land.centre(c)
 	return best
 
 

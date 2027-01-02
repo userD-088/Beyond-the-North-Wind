@@ -21,7 +21,7 @@ static func _word(v: Village) -> Dictionary:
 		return _on_guard(v)
 	var hands := _wants_hands(v)
 	for s in v.sites:
-		if s.note == "no_trees" or s.note == "little_game" and s.game < 0.2:
+		if (s.note == "no_trees" or s.note == "little_game" and s.game < 0.2) and (v.power("regrow") <= 0.0 or s.get("spent", 0.0) > 60.0):       # foresters move on by themselves
 			return {"key": "no_trees", "site": s.id}
 		if hands and s.staffed and s.get("idle", 0.0) > 20.0:
 			return {"key": "leave", "site": s.id}
@@ -103,24 +103,40 @@ static func larder(v: Village) -> float:
 			"garden": sum += v.bears(s, "cabbage")
 			"gatherer": sum += 28.0
 			"hunter": sum += 14.0
+			"fishpond": sum += 48.0
 			"farmyard": sum += 36.0 * v.skill("farmyard") * Village.breadth(s)
 			"orchard": sum += 60.0 * Village.breadth(s)
 	return sum
 
 
+## What would fill the bowls of a year: ovens while the grain lies idle, a field in its season, a pier while the bank has room.
+## "" if there is enough, or nothing to be done now.
+static func feeds(v: Village) -> String:
+	var mouths := v.people.mouths()
+	if _planned_count(v, "bakery") <= int(mouths / 60.0) and v.stock.rye + v.stock.flour > mouths * 2.0:
+		return "bakery"
+	if larder(v) >= mouths * 28.0 * (1.0 - v.power("less_food")):
+		return ""
+	var bank := _planned_count(v, "pier") < 14
+	if v.season() <= Village.SUMMER and v.clock() < 480.0 and (not bank or _planned_count(v, "field") <= _planned_count(v, "pier")):
+		return "field"
+	return "pier" if bank else ""
+
+
 ## The workshops in the order in which each one finds what it needs.
 const CHAIN := ["sawpit", "store", "beekeeper", "idol", "weaver", "tailor", "gatherer", "claypit", "potter", "garden", "brewery", "farmyard", "smokehouse", "herbalist", "feasthall", "well", "carpenter", "tanner",
 	"bowyer", "mill", "collier", "bogpit", "bloomery", "orchard", "bath", "carver", "chandler", "market", "boatyard", "furrier", "cooper", "cartwright", "tarkiln", "ropewalk", "barracks", "stable", "armourer", "goldsmith", "temple", "clanhouse",
-	"watermill", "ashburner", "locksmith", "soapmaker", "dyer", "harbour", "boyarcourt", "falconer", "elkyard", "sturgeon", "ramyard"]
-## A principality wants to sign and to sail before anything else.
-const PRINCELY := ["chancery", "shipyard"]
+	"watermill", "ashburner", "locksmith", "soapmaker", "dyer", "harbour", "boyarcourt", "falconer", "elkyard", "sturgeon", "ramyard", "school", "fishpond", "bellfounder", "lodge", "mint", "fountain", "hospital", "picklecellar", "windmill", "mine", "hammermill", "fullingmill", "iconpainter", "monastery", "enameller", "tradehouse",
+	"caravanserai", "firehouse", "wingmaker", "windtower"]
+## A principality wants to sign and to sail before anything else, a kingdom to write and to build in stone, and it needs a mantle to be crowned in.
+const FIRST := ["chancery", "shipyard", "scribe", "quarry", "sandpit", "limekiln", "brickyard", "glassworks", "courttailor"]
 
 ## Once the first plan is fulfilled: more people, more kinds of goods, and the steps to the next age.
 static func _beyond(v: Village) -> Dictionary:
 	var r := v.realm
 	var season := v.season()
 	if r.can_elect():
-		return {"key": "elect" if r.age == 1 else "prince", "page": "goals"}
+		return {"key": ["elect", "prince", "king"][r.age - 1], "page": "goals"}
 	if r.age >= 3 and v == r.home():
 		var word := _at_court(r)
 		if not word.is_empty():
@@ -138,16 +154,12 @@ static func _beyond(v: Village) -> Dictionary:
 	var couples := mini(v.people.waiting, 6)
 	if v.homes() <= v.families + 2 + couples and v.clock() < Village.season_start(Village.AUTUMN):
 		var why := "couples" if couples > 0 else "house_more"
-		for t: String in ["tallhouse", "clanhouse"]:
+		for t: String in ["stonehouse", "tallhouse", "clanhouse"]:
 			if v.unlocked(t) and v.can_pay(Village.price(t)) and v.put_by.is_empty():
 				return _wish(v, t, why)
 		return _wish(v, "house", why)
-	var mouths := v.people.mouths()
-	if larder(v) < mouths * 28.0 * (1.0 - v.power("less_food")) and v.families > 6 and v.food() < mouths * 14.0:
-		if season <= Village.SUMMER and v.clock() < 480.0 and _planned_count(v, "field") <= _planned_count(v, "pier"):
-			return _wish(v, "field", "more_food")
-		if _planned_count(v, "pier") < 14:       # the bank has room for no more
-			return _wish(v, "pier", "more_food")
+	if v.families > 6 and v.food() < v.people.mouths() * 14.0 and feeds(v) != "":
+		return _wish(v, feeds(v), "more_food")
 	if _planned_count(v, "store") < 1 + v.families / 35:
 		return _wish(v, "store", "more_room")
 	if _planned_count(v, "woodcutter") < 3 + v.families / 7:
@@ -157,6 +169,14 @@ static func _beyond(v: Village) -> Dictionary:
 		return short
 	if _planned_count(v, "thing") == 0:
 		return _wish(v, "thing", "thing")
+	if v.loyalty < 60.0:
+		var word := _missed(v)
+		if not word.is_empty():
+			return word
+	var house: String = r.crown.house()
+	var prays := r.crown.faith == "" or r.crown.seats(v) >= v.families or not v.unlocked(house) or _planned_count(v, house) > v.count(house)      # there is room for everyone, or soon
+	if not prays and v.can_pay(Village.price(house)):
+		return {"key": "pray", "type": house}
 	if r.why_no_vote() == "" and r.laws.size() < r.law_slots() and best_law(r) != "":
 		return {"key": "vote", "page": "thing"}
 	if v == r.home() and season < Village.WINTER:
@@ -185,11 +205,11 @@ static func _beyond(v: Village) -> Dictionary:
 		for s in v.sites:
 			if s.type == "house" and v.why_not_add(s, "wing", v.spot_for(s, "wing")) == "":
 				return {"key": "annex", "site": s.id}
-	var first := ""
+	var first := "" if prays else house
 	if v.free_families() > 0:
-		for t: String in PRINCELY + CHAIN if r.age >= 3 else CHAIN:
+		for t: String in FIRST + CHAIN if r.age >= 3 else CHAIN:
 			if v.unlocked(t) and _planned_count(v, t) == 0 and not (Data.buildings[t].has("crops") and season >= Village.AUTUMN):
-				if (_spare(v, Village.price(t)) or t in PRINCELY and v.can_pay(Village.price(t))) and v.stock.wood - int(Village.price(t).get("wood", 0)) >= (v.families * 5 if season >= Village.AUTUMN else 10):
+				if (_spare(v, Village.price(t)) or t in FIRST and v.can_pay(Village.price(t))) and v.stock.wood - int(Village.price(t).get("wood", 0)) >= mini(v.firewood(), v.families * 5):
 					return {"key": "chain", "type": t}
 				first = t if first == "" else first
 	if v == r.home():
@@ -199,34 +219,23 @@ static func _beyond(v: Village) -> Dictionary:
 	if first == "":
 		return {}
 	for good: String in Village.price(first):
-		if v.stock[good] < int(Village.price(first)[good]):
-			var t := _missing_for(v, good)
-			if t != "" and v.can_pay(Village.price(t)):
-				return {"key": "chain", "type": t}
-	return {"key": "wait_goods", "type": first} if season < Village.WINTER else {}
+		var word := _more_of(v, good, int(Village.price(first)[good]))
+		if v.stock[good] < int(Village.price(first)[good]) and word.get("key", "wait_goods") != "wait_goods":
+			return word
+	return {"key": "wait_goods", "type": first} if season < Village.WINTER and not v.can_pay(Village.price(first)) else {}
 
 
 ## What a workshop has been waiting for: a crop that is sown nowhere, something only merchants have, or more hands who make it.
 ## And what there is too much of.
 static func _short(v: Village) -> Dictionary:
+	var asked := {}
 	for s in v.sites:
-		if not s.note.begins_with("lack:") or s.get("idle", 0.0) < 20.0 and not s.waiting:
+		if not s.note.begins_with("lack:") or asked.has(s.note) or s.get("idle", 0.0) < 20.0 and not s.waiting:
 			continue
-		var good: String = s.note.trim_prefix("lack:")
-		var fields := v.sites.filter(func(f: Dictionary) -> bool: return Data.buildings[f.type].get("crops", {}).has(good) and f.built >= 1.0)
-		if not fields.is_empty():
-			var bare := fields.filter(func(f: Dictionary) -> bool: return f.sown < 0.0 and f.crop != good and good in v.crops_of(f.type))
-			if v.season() < Village.AUTUMN and fields.filter(func(f: Dictionary) -> bool: return f.crop == good).size() < 1 + v.families / 40:
-				if not bare.is_empty():
-					return {"key": "sow", "site": bare[0].id, "good": good}
-				if v.free_families() > 0 and fields.size() < 4 + v.families / 12 and _spare(v, Village.price(fields[0].type)):
-					return {"key": "chain", "type": fields[0].type}
-		elif _only_bought(v, good):
-			return {"key": "buy", "page": "stores", "good": good}
-		elif v.free_families() > 0:
-			var t := _missing_for(v, good)
-			if t != "" and _spare(v, Village.price(t)):
-				return {"key": "chain", "type": t}
+		asked[s.note] = true
+		var word := _more_of(v, s.note.trim_prefix("lack:"))
+		if word.get("key", "wait_goods") != "wait_goods" and (not word.has("type") or _spare(v, Village.price(word.type))):
+			return word
 	if v.dock() and v.stock.silver < 20:
 		for good: String in v.stock:
 			if not v.sells.has(good) and not Data.goods[good].has("eat") and Data.goods[good].group not in ["timber", "arms"] and v.stock[good] > v.room(good) * 0.9:
@@ -234,10 +243,23 @@ static func _short(v: Village) -> Dictionary:
 	return {}
 
 
-## Something merchants bring, nobody here can make, and nobody has asked for yet.
-static func _only_bought(v: Village, good: String) -> bool:
-	return v.buys.get(good, 0) < 10 and v.dock() and v.realm.neighbours().any(func(p: String) -> bool: return v.realm.sells(p).has(good)) \
-			and not Data.buildings.keys().any(func(t: String) -> bool: return v.unlocked(t) and v.recipes_of(t).any(func(r: Dictionary) -> bool: return r.makes.has(good)))
+## What people long for most, and who could make more of it.
+static func _missed(v: Village) -> Dictionary:
+	var needs: Dictionary = Data.rules.needs
+	var list := v.needs_of("craft").filter(func(n: String) -> bool: return needs[n].has("goods") and v.comfort[n] < 0.5)
+	list.sort_custom(func(a: String, b: String) -> bool: return needs[a].joy > needs[b].joy)
+	for n: String in list:
+		for good: String in needs[n].goods:
+			var word := _more_of(v, good)
+			if word.get("key", "") == "chain" and _spare(v, Village.price(word.type)):
+				return {"key": "missed", "type": word.type, "good": good}
+	return {}
+
+
+## Something merchants bring, nobody here can make, and nobody has asked for so many yet.
+static func _only_bought(v: Village, good: String, pieces := 0) -> bool:
+	return v.buys.get(good, 0) < maxi(pieces, 10) and v.dock() and v.realm.neighbours().any(func(p: String) -> bool: return v.realm.sells(p).has(good)) \
+			and not makers(good).any(func(t: String) -> bool: return v.unlocked(t) and v.recipes_of(t).any(func(r: Dictionary) -> bool: return r.makes.has(good)))
 
 
 ## Can it be paid without what the great work is saving for?
@@ -251,6 +273,15 @@ static func _at_court(r: Realm) -> Dictionary:
 		return {"key": "fate", "page": "fate"}
 	if not r.court.request.is_empty():
 		return {"key": "request", "page": "court"}
+	if r.age >= 4:
+		if r.crown.crowned < 0 and r.crown.why_not_crown() == "":
+			return {"key": "crown", "page": "crown"}
+		if r.crown.why_not_believe() == "":
+			return {"key": "faith", "page": "faith"}
+		if r.crown.crowned >= 0 and r.crown.level == "none" and r.known.has("taxes"):
+			return {"key": "taxes", "page": "crown"}
+		if r.crown.why_not_volga("trade") == "":
+			return {"key": "volga", "page": "crown"}
 	if r.known.has("court_offices") and r.court.offices.size() < Data.court.offices.size():
 		return {"key": "office", "page": "court"}
 	if r.known.has("stewards"):
@@ -278,18 +309,22 @@ static func _out_there(r: Realm) -> Dictionary:
 	if not r.towns.any(func(t: Village) -> bool: return Data.plots[t.plot].ground == "steppe") and r.why_not_found("black_earth") == "":
 		return {"key": "steppe", "page": "realm", "of": "black_earth"}
 	for place: String in Data.places:
-		if int(Data.places[place].get("age", 1)) == 3 and r.why_not_explore(place) == "":
+		if int(Data.places[place].get("age", 1)) >= 3 and r.why_not_explore(place) == "":
 			return {"key": "place", "page": "realm", "of": place}
 	return {}
 
 
-## Of the four works of a prince the one that is begun, because the others have to wait for it, or else the next one.
+## Of the works of princes and kings those that are begun, because the others have to wait for them, or else the next one.
 static func _princely_work(v: Village) -> Dictionary:
 	var r := v.realm
-	var begun := r.towns.any(func(t: Village) -> bool: return t.sites.any(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0))
-	for great: String in ["highfort", "dragonyard", "suntower", "birdship"]:
-		if v.unlocked(great) and not r.deeds.has(great) and (_planned(v, great) or not begun):
-			return _great_work(v, great)
+	var begun: int = r.towns.reduce(func(sum: int, t: Village) -> int: return sum + t.sites.filter(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0).size(), 0)
+	var most := 2 if r.towns.any(func(t: Village) -> bool: return t.has("lodge")) else 1
+	for great: String in ["highfort", "dragonyard", "cathedral", "greattemple", "minster", "grandmosque", "academy", "goldpalace", "citadel", "stoneharbour", "suntower", "birdship", "observatory"]:
+		var frost: bool = Data.buildings[great].has("stone") and v.season() == Village.WINTER      # nobody lays the first stone in the snow
+		if v.unlocked(great) and not r.deeds.has(great) and (_planned(v, great) or begun < most and not frost):
+			var word := _great_work(v, great)
+			if not word.is_empty():
+				return word
 	return {}
 
 
@@ -297,7 +332,7 @@ static func _princely_work(v: Village) -> Dictionary:
 static func _great_work(v: Village, type: String) -> Dictionary:
 	var all := v.sites.filter(func(s: Dictionary) -> bool: return s.type == type)
 	if all.is_empty():
-		return {"key": type, "type": type}
+		return {"key": type if type in ["greathall", "highfort", "dragonyard"] else "great", "type": type}
 	var s: Dictionary = all[0]
 	if s.built >= 1.0 or s.staffed:
 		return {}
@@ -312,13 +347,9 @@ static func _great_work(v: Village, type: String) -> Dictionary:
 		if not bare.is_empty() and not fields.any(func(f: Dictionary) -> bool: return f.crop == "flax"):
 			return {"key": "flax", "site": bare[0].id}
 	for good: String in lack:
-		if _only_bought(v, good):
-			return {"key": "buy", "page": "stores", "good": good}
-	if v.free_families() > 0:
-		for good: String in lack:
-			var t := _missing_for(v, good)
-			if t != "":
-				return _wish(v, t, "chain")
+		var word := _more_of(v, good, int(v.put_by[good]))
+		if not word.is_empty():
+			return word
 	return {"key": "great_goods", "site": s.id}
 
 
@@ -327,25 +358,63 @@ static func _lacking(v: Village) -> Array:
 	return v.put_by.keys().filter(func(good: String) -> bool: return v.stock[good] < int(v.put_by[good]))
 
 
-## What has to be built so that more of this good comes in: who makes it, a second one if the first has all it needs,
-## or who brings what is short there. A big town needs more than two of a kind. "" if nobody can be built for it.
-static func _missing_for(v: Village, good: String, deep := 0) -> String:
-	for t: String in Data.buildings:
+## How to have so many pieces of a good one day: sow it, buy it, or build who makes it, another one if all the others are
+## busy and would still need long, or who brings what is short there. A big town needs more than two of a kind.
+## {} if nothing can be done for it now.
+static func _more_of(v: Village, good: String, pieces := 1 << 20, deep := 0) -> Dictionary:
+	var fields := v.sites.filter(func(f: Dictionary) -> bool: return Data.buildings[f.type].get("crops", {}).has(good) and f.built >= 1.0)
+	if not fields.is_empty():
+		if v.season() < Village.AUTUMN and fields.filter(func(f: Dictionary) -> bool: return f.crop == good).size() < 1 + v.families / 40:
+			for f: Dictionary in fields:
+				if f.sown < 0.0 and f.crop != good and good in v.crops_of(f.type):
+					return {"key": "sow", "site": f.id, "good": good}
+			if v.free_families() > 0 and fields.size() < 4 + v.families / 12:
+				return _wish(v, fields[0].type, "chain")
+		return {}
+	if _only_bought(v, good, pieces if pieces < 1 << 20 else 0):
+		return {"key": "buy", "page": "stores", "good": good, "n": maxi(ceili(pieces / 10.0) * 10, 20) if pieces < 1 << 20 else 20}
+	if v.free_families() <= 0:
+		return {}
+	var dear := {}            # could make it, but nobody can pay for it yet
+	for t in makers(good):
 		if not v.unlocked(t):
 			continue
 		for r: Dictionary in v.recipes_of(t):
 			if not r.makes.has(good):
 				continue
-			if _planned_count(v, t) == 0:
-				return t
+			var n := _planned_count(v, t)
+			if n == 0:
+				if v.can_pay(Village.price(t)):
+					return {"key": "chain", "type": t}
+				dear = {"key": "wait_goods", "type": t}
+				continue
+			var here := v.sites.filter(func(s: Dictionary) -> bool: return s.type == t)
 			var short: Array = r.get("takes", {}).keys().filter(func(g: String) -> bool:
-				return v.stock[g] < int(r.takes[g]) or v.sites.any(func(s: Dictionary) -> bool: return s.type == t and s.note == "lack:" + g))
+				return v.stock[g] < int(r.takes[g]) or here.any(func(s: Dictionary) -> bool: return s.note == "lack:" + g))
 			if short.is_empty():
-				return t if _planned_count(v, t) < 2 + v.families / 50 else ""
-			var before := _missing_for(v, short[0], deep + 1) if deep < 3 else ""
-			if before != "":
+				if here.any(func(s: Dictionary) -> bool: return s.built < 1.0 or not s.staffed or s.note != ""):
+					return dear       # those who are there could do more
+				var others: float = v.flows(3).get(good, {"out": 0}).out / 3.0
+				if n < 2 + v.families / 50 and pieces - v.stock[good] > 4.0 * (n * float(r.per_minute) * int(r.makes[good]) - others):
+					return _wish(v, t, "chain")
+				return dear
+			var before := _more_of(v, short[0], 1 << 20, deep + 1) if deep < 3 else {}
+			if not before.is_empty():
 				return before
-	return ""
+	return dear
+
+
+static var _makers := {}
+
+## The kinds of buildings that make a good.
+static func makers(good: String) -> Array:
+	if _makers.is_empty():
+		for t: String in Data.buildings:
+			for r: Dictionary in Data.buildings[t].get("recipes", []):
+				for g: String in r.makes:
+					if t not in _makers.get_or_add(g, []):
+						_makers[g].append(t)
+	return _makers.get(good, [])
 
 
 static func _wish(v: Village, type: String, key: String) -> Dictionary:

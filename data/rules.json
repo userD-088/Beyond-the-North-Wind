@@ -23,6 +23,7 @@
 	"explorers_wait":       120,
 	"trees_for_full_hunt":  45,
 	"regrow_seconds":       4.0,
+	"wood":                 30,
 	"fighters_per_family":  2,
 	"masters":              {"work_bonus": 0.2},
 	"age2":                 {"families": 16, "inventions": 10, "loyalty": 55},

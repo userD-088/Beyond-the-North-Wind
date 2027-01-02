@@ -275,7 +275,7 @@ func village() -> void:
 
 
 ## Things one looks at from the front; everything else is seen a little from above.
-const UPRIGHT := ["fish", "smoked", "fur", "hide", "clothes", "coat", "comb", "bow", "shield", "sword", "spear", "tools", "axe", "banner", "horn", "horse", "idea", "map", "loyalty", "fence", "family", "herbs", "candle", "ermine", "seal", "lock", "hornbow", "sabre", "mail", "lamellar", "horseshoe", "wine", "oil", "skis", "stars", "scythe", "helmet", "lyre", "tally", "sail", "bucket", "warmth"]
+const UPRIGHT := ["fish", "smoked", "fur", "hide", "clothes", "coat", "comb", "bow", "shield", "sword", "spear", "tools", "axe", "banner", "horn", "horse", "idea", "map", "loyalty", "fence", "family", "herbs", "candle", "ermine", "seal", "lock", "hornbow", "sabre", "mail", "lamellar", "horseshoe", "wine", "oil", "skis", "stars", "scythe", "helmet", "lyre", "tally", "sail", "bucket", "warmth", "mantle", "crossbow", "damask", "lance", "icon", "bell", "enamel"]
 
 
 ## Renders the pictures for the buttons from the models of the game into assets/icons:  icons list=fish,bread part=0/4 w=480 h=480
@@ -300,7 +300,7 @@ func icons() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
 	add_child(cam)
-	var names: Array = Data.goods.keys() + Data.buildings.keys() + ["family", "loyalty", "axe", "ice", "idea", "horn", "map", "sled", "cow", "dog", "plough", "skis", "stars", "cradle", "bucket", "scythe", "quern", "helmet", "shoes", "lyre", "tally", "sail", "bridge", "net", "warmth"]
+	var names: Array = Data.goods.keys() + Data.buildings.keys() + ["family", "loyalty", "axe", "ice", "idea", "horn", "map", "sled", "cow", "dog", "plough", "skis", "stars", "cradle", "bucket", "scythe", "quern", "helmet", "shoes", "lyre", "tally", "sail", "bridge", "net", "warmth", "crown", "dome", "lance", "crane_wheel", "stonebird"]
 	if opts.has("list"):
 		names = opts.list.split(",")
 	var part: String = opts.get("part", "0/1")
@@ -310,13 +310,13 @@ func icons() -> void:
 		var name: String = names[n]
 		var things: Array[Node3D] = []
 		var box := AABB(Vector3(-0.8, 0.0, -0.4), Vector3(1.6, 1.75, 0.8))
-		if name in ["family", "horse", "elk", "cow", "dog"]:
+		if name in ["family", "horse", "elk", "cow", "dog", "camel"]:
 			var crowd := Crowd.new()
 			add_child(crowd)
 			crowd.begin(0.0)
 			if name != "family":
 				crowd.add(name, Vector3.ZERO, Vector2(1.0, 0.55), 0.3, Crowd.Act.WALK, Crowd.Hand.COLLAR if name == "elk" else Crowd.Hand.NOTHING)
-				box = AABB(Vector3(-1.3, 0, -0.9), Vector3(2.6, {"horse": 2.1, "cow": 1.9, "elk": 2.9}.get(name, 1.0), 1.8)) if name != "dog" else AABB(Vector3(-0.6, 0, -0.4), Vector3(1.2, 0.9, 0.8))
+				box = AABB(Vector3(-1.3, 0, -0.9), Vector3(2.6, {"horse": 2.1, "cow": 1.9, "elk": 2.9, "camel": 2.6}.get(name, 1.0), 1.8)) if name != "dog" else AABB(Vector3(-0.6, 0, -0.4), Vector3(1.2, 0.9, 0.8))
 			else:
 				crowd.add("man", Vector3(-0.40, 0, 0), Vector2(0.25, 1), 0, 0, 0, 1)
 				crowd.add("woman", Vector3(0.36, 0, 0), Vector2(-0.25, 1), 0, 0, 0, 5)
@@ -352,7 +352,9 @@ func icons() -> void:
 		else:
 			var m := put(Models.rampart() if name == "rampart" else (Models.building(name) if Data.buildings.get(name, {"shore": true}).get("shore", false) else _above(Models.building(name))), "wood", Vector3.ZERO)
 			things.append(m)
-			box = m.mesh.get_aabb()
+			if name == "glider":       # seen in a turn, so that its wings show
+				m.basis = Basis(Vector3.BACK, 0.45) * Basis(Vector3.RIGHT, 0.75) * Basis(Vector3.UP, 0.35)
+			box = m.transform * m.mesh.get_aabb()
 			if name in ["rampart", "earthwall", "plankroad"]:       # three stretches of it
 				for x: float in [-2.0, 2.0]:
 					things.append(put(m.mesh, "wood", Vector3(x, 0, 0)))
@@ -426,7 +428,7 @@ func game() -> void:
 	Game.settings.quality = opts.get("quality", "high")
 	Game.settings.cozy = opts.has("cozy")
 	Game.apply()
-	var r := Realm.restore(FileAccess.open(opts.load, FileAccess.READ).get_var()) if opts.has("load") else Realm.begin(int(opts.get("seed", "5")), opts.has("cozy"), opts.has("settled"))
+	var r: Realm = load("res://tests/run.gd").opened(opts.load) if opts.has("load") else Realm.begin(int(opts.get("seed", "5")), opts.has("cozy"), opts.has("settled"))
 	if opts.has("town"):
 		r.visit_town(opts.town)
 	var tests: Node = load("res://tests/run.gd").new()
@@ -719,6 +721,15 @@ func _kingdom(tests: Node) -> Realm:
 		s.waiting = false
 	Showcase.extend(town)
 	tests.stock_up(r)
+	if opts.has("unchosen"):        # the envoys are still waiting
+		r.crown.faith = ""
+	if opts.has("form"):            # crowned three years ago:  form=republic taxes=usual volga=trade
+		r.crown.form = opts.form
+		r.crown.crowned = r.year() - 3
+		r.crown.judged = r.crown.crowned
+		r.crown.level = opts.get("taxes", "usual")
+		r.crown.volga = opts.get("volga", "")
+		r.crown.piety = 62.0
 	r._sum()
 	if opts.has("list"):
 		print(town.sites.map(func(s: Dictionary) -> String: return "%s %s" % [s.type, Village.middle(s)] if s.type != "house" else "").filter(func(t: String) -> bool: return t != ""))

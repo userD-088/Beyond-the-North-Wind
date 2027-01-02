@@ -43,15 +43,34 @@ func check(ok: bool, what: String) -> void:
 		failed += 1
 
 
+var _looked := {}         # [village, type]: how far round the fire there was no room for it, so that nobody looks there twice
+
 func put(v: Village, type: String, from := Vector2(0, 8)) -> bool:
 	if Data.buildings[type].has("forest"):   # cutters and hunters want trees around them
 		from = Steward.wooded(v, type)
 	elif Data.buildings[type].has("near_water"):
-		from = Vector2(-20.0, v.land.river_z(-20.0) + v.land.river_half(-20.0) + 10.0)
+		var x: float = -20.0 + [0, 150, -150, 300, -300][v.count(type) / 8 % 5]       # further along the bank when this stretch is full
+		from = Vector2(x, v.land.river_z(x) + v.land.river_half(x) + 10.0)
 	elif Data.buildings[type].has("bog"):
 		from = v.land.lake + Vector2(0, 46)
-	var place := Steward.search(v, type, from)
+	var key := [v.get_instance_id(), type]
+	var n: int = _looked.get(key, 0) if from == Vector2(0, 8) and not Data.buildings[type].get("shore", false) else 0
+	if v.why_not(type, Land.cell(from), 0) in Steward.NEVER:
+		return false
+	var place := []
+	while place.is_empty() and n < (2 * Steward.RINGS + 1) * (2 * Steward.RINGS + 1):
+		place = Steward.search(v, type, from, n, 400)
+		n += 400
+	if from == Vector2(0, 8):
+		_looked[key] = n - 400
 	return not place.is_empty() and v.build(type, place[0], place[1])
+
+
+## The realm in a file, whether the game saved it, with a note for the menu in front, or a test did.
+static func opened(path: String) -> Realm:
+	var f := FileAccess.open(path, FileAccess.READ)
+	var d: Dictionary = f.get_var()
+	return Realm.restore(d if d.has("rng") else f.get_var())
 
 
 func run(v: Village, seconds: float) -> void:
@@ -146,7 +165,7 @@ func texts_test() -> void:
 	want.call("", de.keys().filter(func(k: String) -> bool: return k.begins_with("keyname.")))
 	want.call("loading.", ["land", "ground", "river", "forest", "stones", "houses"])
 	want.call("menu.", ["mood", "bench"])
-	want.call("new.", ["shore", "shore.d", "village", "village.d", "grown", "grown.d"])
+	want.call("new.", ["shore", "shore.d", "village", "village.d", "grown", "grown.d", "kingdom", "kingdom.d"])
 	for i in Menu.NAMES:
 		want.call("village.%d" % (i + 1), [""])
 	for i in Loading.HINTS:
@@ -166,9 +185,21 @@ func texts_test() -> void:
 	want.call("flows.for.", ["found", "eat", "fire", "need", "build", "trade", "town", "army", "gift", "feast", "lost", "loot", "journey", "court"])
 	for cause: String in ["infancy", "childbed", "sickness", "age", "hunger", "cold", "battle"]:
 		want.call("people.dead." + cause, [""])
+	for how: String in Data.crown.forms:
+		want.call("crown." + how, ["", ".d"])
+	for level: String in Data.crown.taxes.levels:
+		want.call("tax." + level, [""])
+	for how: String in Data.crown.volga:
+		want.call("volga." + how, ["", ".d"])
+		want.call("volga.go." + how, [""])
+	for how: String in Data.crown.faiths:
+		want.call("faith." + how, ["", ".says", ".d"])
+		want.call("news.believed." + how, [""])
+	want.call("news.", ["crowned", "election_won", "election_lost", "quarrel", "no_pay", "tolerated", "forbidden", "volga.war", "volga.trade", "volga.pact", "guards_home", "rise.clergy"])
+	want.call("goals.elect.", ["2", "3"])
 	for list: String in ["sell", "buy"]:
 		want.call("stores." + list, [".on", ".off"])
-	for page: String in ["goals", "learn", "thing", "talk", "court"]:
+	for page: String in ["goals", "learn", "thing", "talk", "court", "crown", "faith"]:
 		want.call("page." + page, [".calls"])
 	for kind: String in ["settlers", "explorers", "caravan", "journey", "voyage"]:
 		want.call("party." + kind, [""])
@@ -224,6 +255,10 @@ func texts_test() -> void:
 		wanted["news." + m.get_string(1)] = 1
 	var missing := wanted.keys().filter(func(k: String) -> bool: return not de.has(k) and not de.has("news." + k))
 	check(missing.is_empty(), "every text the code names exists %s" % [missing])
+	var said := FileAccess.get_file_as_string("res://src/sim/advice.gd")
+	var advice := RegEx.create_from_string("\"key\": \"(\\w+)\"|_wish\\(v, [^,]+, \"(\\w+)\"\\)|\\[\"\\w+\", \\d, \"(\\w+)\"\\]").search_all(said).map(func(m: RegExMatch) -> String: return m.get_string(1) + m.get_string(2) + m.get_string(3))
+	advice.append_array(["elect", "prince", "king", "greathall", "highfort", "dragonyard", "great"])
+	check(advice.size() > 70 and advice.all(func(k: String) -> bool: return k == "none" or de.has("advice." + k)), "the elders never lack words %s" % [advice.filter(func(k: String) -> bool: return k != "none" and not de.has("advice." + k))])
 	# these are put together while playing; advice_test hears the ones about the village
 	var spare := de.keys().filter(func(k: String) -> bool: return not wanted.has(k) and k.get_slice(".", 0) not in ["quality", "set", "key", "do", "note", "tool", "side", "news", "advice", "chron", "bench"])
 	check(spare.is_empty(), "no text is left over %s" % [spare])
@@ -389,7 +424,9 @@ func goods(v: Village) -> String:
 
 ## Which inventions somebody wants who follows the goals: first what the village needs, then what leads to the great hall.
 const PATH := ["tally_stick", "brewing", "wells", "herbs", "ropes", "tanning", "charcoal", "bloomery", "bows", "shields", "stars", "drying", "hook_plough", "elders", "horns", "seed_choice", "rampart", "owners_marks", "nails", "shingles", "guest_right", "pitch", "old_signs", "loom", "goldsmithing",
-	"court_offices", "envoys", "seals", "tall_houses", "stewards", "tribute_round", "ships", "three_fields", "dragon_taming", "mail", "horn_bows", "lamellar", "wire", "marriages", "harbour", "potash", "soap", "dyeing"]
+	"court_offices", "envoys", "seals", "tall_houses", "stewards", "tribute_round", "ships", "three_fields", "dragon_taming", "mail", "horn_bows", "lamellar", "wire", "marriages", "harbour", "potash", "soap", "dyeing",
+	"lime_burning", "brick_burning", "faith_talks", "writing", "glassmaking", "court_tailoring", "bell_casting", "taxes", "coinage", "friday_mosque", "ink_making", "parchment", "book_craft", "study_house", "great_offering", "icon_painting", "stone_walls", "crane", "builders_lodge", "fire_gilding", "enamelling", "domes", "cathedral_lodge",
+	"cucumbers", "fish_ponds", "water_pipes", "schools", "hospital", "written_law", "trading_post"]
 
 ## Does what the elders say, nothing else. Every second of play is enough.
 func obey(v: Village, a: Dictionary) -> void:
@@ -399,7 +436,7 @@ func obey(v: Village, a: Dictionary) -> void:
 		"leave": v.staff(v.site(a.site), false)
 		"wait_wood", "wait_goods", "great_goods": pass
 		"flax", "sow": v.site(a.site).crop = a.get("good", "flax")
-		"buy": v.buys[a.good] = 20
+		"buy": v.buys[a.good] = a.n
 		"sell": v.sells[a.good] = 40
 		"town_roofs", "town_food": put(r.town(a.town), "house" if a.key == "town_roofs" else "pier")
 		"no_trees":
@@ -428,7 +465,11 @@ func obey(v: Village, a: Dictionary) -> void:
 			r.learn(can[0])
 		"befriend", "peace": r.give(a.of, r.gifts(a.of)[0])
 		"vote": r.propose(Advice.best_law(r))
-		"elect", "prince": r.elect()
+		"elect", "prince", "king": r.elect()
+		"crown": r.crown.be_crowned(word("form") if word("form") != "" else "crown")
+		"faith": r.crown.believe(word("faith") if word("faith") != "" else "greek")
+		"taxes": r.crown.set_taxes("mild")
+		"volga": r.crown.settle_volga("trade")
 		"fate": r.abroad.decide("grow" if r.towns.size() < 5 else "tribute")
 		"request": if not r.court.answer(true): r.court.answer(false)
 		"office":
@@ -474,7 +515,7 @@ func follow(r: Realm, but := "") -> String:
 func grow() -> void:
 	var r := Realm.begin(arg("seed", 43))
 	if word("load") != "":
-		r = Realm.restore(FileAccess.open(word("load"), FileAccess.READ).get_var())
+		r = opened(word("load"))
 	var v := r.home()
 	var last := -1
 	var great := ["highfort", "suntower", "birdship"]
@@ -507,6 +548,46 @@ func grow() -> void:
 	var saves := Game.saves
 	Game.saves = ""
 	check(v.over == "" and Game.save_game("", r, word("to").trim_suffix(".save")), "the realm is kept")
+	Game.saves = saves
+
+
+## No check: lets that realm go on until it has elected a king and fired its first bricks, in about two minutes.
+##   godot --headless --path . res://tests/run.tscn -- grow_king to=assets/kingdom.save
+func grow_king() -> void:
+	var r := Game.load_game(Menu.GROWN.grown)
+	var v := r.home()
+	for place: Array in [["dragon_swamp", "dragon_taming"], ["golden_mountain", "eternal_fire"], ["stone_head", "stone_song"]]:
+		r.found[place[0]] = true
+		r.known[place[1]] = true
+	r.deeds.steppe = true
+	r._sum()
+	var first := ["lime_burning", "brick_burning"]
+	while v.over == "" and v.year() < 20 and not (v.has("brickyard") and v.clock() > 390.0 and v.clock() < 410.0):
+		for good: String in Data.rules.found.stock:
+			v.stock[good] = maxi(v.stock[good], int(Data.rules.found.stock[good]))
+		if r.town("black_earth") == null:
+			r.settle("black_earth")
+		for s in v.sites:
+			if s.has("stage") and s.stage < 4:
+				var lacks: Dictionary = Data.buildings[s.type].stages[s.stage]
+				for good: String in lacks:
+					v.stock[good] = maxi(v.stock[good], int(lacks[good]))
+		for id: String in first:
+			if r.why_not_learn(id) == "":
+				r.learn(id)
+		for type: String in ["dragonyard", "quarry", "sandpit", "limekiln", "brickyard"]:
+			if v.unlocked(type) and not r.deeds.has(type) and v.sites.all(func(s: Dictionary) -> bool: return s.type != type):
+				for good: String in Village.price(type):
+					v.stock[good] = maxi(v.stock[good], int(Village.price(type)[good]))
+				put(v, type)
+		follow(r, "learn" if r.age == 4 else "")
+	for t in r.towns:
+		for good: String in ["wood", "planks", "clay"]:
+			t.stock[good] = maxi(t.stock[good], t.room(good) / 3)
+	print("   year %d, age %d, %s, %s families, works %s, stock %s" % [v.year() + 1, r.age, v.over, r.towns.map(func(t: Village) -> int: return t.families), r.deeds.keys(), goods(v)])
+	var saves := Game.saves
+	Game.saves = ""
+	check(v.over == "" and r.age == 4 and Game.save_game("", r, word("to").trim_suffix(".save")), "the kingdom is kept")
 	Game.saves = saves
 
 
@@ -590,6 +671,31 @@ func advice_test() -> void:
 		check(v.over == "" and v.tally.get("lost", 0) == 0, "whoever follows the elders sees the spring: %d hearths, %d families, raid %s, %s" % [v.hearths_burning(), v.families, v.done.get("raid_result", "-"), v.tally])
 
 
+## Whoever lives off the forest follows it once they have learned to look after it, and not before.
+func forest_test() -> void:
+	for known: bool in [false, true]:
+		var r := Realm.begin(44)
+		var v := r.home()
+		if known:
+			r.known.forest_care = true
+			r._sum()
+		for type: String in ["woodcutter", "hunter"]:
+			put(v, type)
+			var s: Dictionary = v.sites[-1]
+			s.built = 1.0
+			s.staffed = true
+			for c in v.land.trees_near(Land.cell(Village.middle(s)), 34.0):
+				v.land.fell(c)
+		var was := v.sites.map(func(s: Dictionary) -> Vector2i: return s.cell)
+		for i in 600:
+			r.tick(STEP)
+		var moved := v.sites.filter(func(s: Dictionary) -> bool: return s.cell != was[v.sites.find(s)])
+		if known:
+			check(moved.size() == 2 and v.sites.all(func(s: Dictionary) -> bool: return s.built >= 1.0 and s.staffed and s.note == "" and v.land.trees_near(Land.cell(Village.middle(s)), 26.0).size() > 15), "foresters move on to the next wood and go on working %s" % [v.sites.map(func(s: Dictionary) -> String: return "%s %s %.1f %s %s %d" % [s.type, s.note, s.built, s.staffed, s.cell, v.land.trees_near(Land.cell(Village.middle(s)), 26.0).size()])])
+		else:
+			check(moved.is_empty() and v.sites[0].note == "no_trees" and Advice.of(v).key == "no_trees", "nobody else moves house without being told to")
+
+
 ## Every workshop makes what it promises once it has the goods, and everything that is needed can be made or bought somewhere.
 func chains_test() -> void:
 	var made := {}
@@ -610,7 +716,8 @@ func chains_test() -> void:
 	for people: String in Data.peoples:
 		bought.merge(Data.peoples[people].sells)
 		bought.merge(Data.peoples[people].get("later", {}))
-	for good: String in Data.rules.voyage.brings:
+		bought.merge(Data.peoples[people].get("crown", {}))
+	for good: String in Data.rules.voyage.brings + Data.rules.voyage.crown_brings:
 		bought[good] = 1
 	for tribe: String in Data.tribes:
 		bought.merge(Data.tribes[tribe].pays)
@@ -1774,7 +1881,7 @@ func trek(sleds: int, luck: int) -> Realm:
 func years_test() -> void:
 	var r := Realm.begin(arg("seed", 40))
 	if word("load") != "":
-		r = Realm.restore(FileAccess.open(word("load"), FileAccess.READ).get_var())
+		r = opened(word("load"))
 	elif arg("age", 1) == 3:
 		r = prince(arg("seed", 40))
 		for id: String in Data.inventions:
@@ -2050,15 +2157,18 @@ func save_test() -> void:
 	check(w.battle.raiding(), "the battle is still on after loading")
 	play_year(w, 3)
 	check(w.over != "" or w.done.has("raid_result"), "and the year goes on to its end: %s, raid %s" % [w.over, w.done.get("raid_result", "-")])
-	var r := Game.load_game(Menu.GROWN)
+	var k := Game.load_game(Menu.GROWN.kingdom)
+	check(k != null and k.age == 4 and k.crown.crowned < 0 and k.crown.faith == "" and not k.known.has("faith_talks") and k.home().has("brickyard"), "the young kingdom opens, and nothing is decided yet")
+	var r := Game.load_game(Menu.GROWN.grown)
 	check(r != null and r.age == 3 and r.deeds.has_all(["highfort", "suntower", "birdship"]) and not r.known.has("dragon_taming"), "the grown realm opens")
 	var gated: Village = prince(8).home()
 	var gate: Vector2i = gated.land.gates.keys()[0]
 	gated.land.set_fence(gate, 7, -1, true)
 	check(Village.restore(gated.save()).land.fences[gate] == 7, "a battered gate is as battered after loading")
-	for i in 600:
-		r.tick(STEP)
-	check(r.home().over == "" and r.towns.size() > 1, "and goes on: %d families, %d towns, %d at court" % [r.home().families, r.towns.size(), r.court.offices.size()])
+	for big: Realm in [r, k]:
+		for i in 600:
+			big.tick(STEP)
+		check(big.home().over == "" and big.towns.size() > 1, "and goes on: %d families, %d towns, %d at court" % [big.home().families, big.towns.size(), big.court.offices.size()])
 	var stored: Dictionary = FileAccess.open("res://tests/realm_0_2.var", FileAccess.READ).get_var()      # kept by version 0.2.0 in the middle of a raid
 	var old := Realm.restore(stored)
 	check(Realm.opens(stored) and old.home().families == stored.towns[0].families and old.home().battle.raiding(), "a realm from version 0.2 opens")

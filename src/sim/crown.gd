@@ -26,10 +26,14 @@ func _init(of: Realm) -> void:
 	_realm = weakref(of)
 
 
+var _wait := 0.0
+
 func tick(dt: float) -> void:
-	if realm.age < 4:
+	_wait += dt
+	if realm.age < 4 or _wait < 1.0:
 		return
-	piety = move_toward(piety, devotion(), dt / 60.0 * 8.0)
+	piety = move_toward(piety, devotion(), _wait / 60.0 * 8.0)
+	_wait = 0.0
 	if settled_in != realm.season_count():
 		settled_in = realm.season_count()
 		_settle_accounts()
@@ -181,6 +185,8 @@ func believe(how: String) -> bool:
 	kept = realm.towns.any(func(t: Village) -> bool: return t.has("idol") or t.has("temple"))
 	for people: String in Data.crown.faiths[how].relations:
 		realm._warm(people, float(Data.crown.faiths[how].relations[people]))
+	for good: String in Data.crown.faiths[how].gift:      # what the first house of worship cannot do without
+		realm.home().gain(good, int(Data.crown.faiths[how].gift[good]), "gift")
 	if converted():
 		realm.patron = ""
 		realm.court.touch("priests", -12.0)

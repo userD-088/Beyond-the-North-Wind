@@ -290,6 +290,8 @@ func _together() -> Dictionary:
 			continue
 		sums.standing[s.type] = sums.standing.get(s.type, 0) + 1
 		var def: Dictionary = Data.buildings[s.type]
+		if not def.has("room") and not def.has("helps") and not def.has("joy"):
+			continue
 		var busy: bool = s.staffed and s.note == ""
 		for group: String in def.get("room", {}):
 			sums[group] = sums.get(group, 0.0) + float(def.room[group])
@@ -304,9 +306,8 @@ func _together() -> Dictionary:
 ## What can be eaten as it is.
 func food() -> int:
 	var sum := 0
-	for good: String in Data.goods:
-		if Data.goods[good].has("eat"):
-			sum += stock[good]
+	for good: String in _edible:
+		sum += stock[good]
 	return sum
 
 
@@ -1141,6 +1142,26 @@ func _work(dt: float) -> void:
 		if busy and (def.has("eats") or def.has("burns")):
 			_consume(s, def, dt / 60.0)
 		s.idle = s.get("idle", 0.0) + dt if busy and s.note not in ["", "sowing", "harvesting", "little_game"] else 0.0
+		if def.has("forest") and busy and power("regrow") > 0.0:
+			s.spent = s.get("spent", 0.0) + dt if s.get("game", 1.0) < 0.2 else 0.0
+			if s.spent > 2.0 and roundi(time / dt) % roundi(3.0 / dt) == s.id % roundi(3.0 / dt):
+				_wander(s)
+
+
+## Those who look after the forest leave the last trees standing and follow it: every three seconds they look a little further from their hut for a wood.
+func _wander(s: Dictionary) -> void:
+	var c := wood_at(s.type, Land.cell(middle(s)), 12 + int(s.spent / 3.0) * 8 % 232)
+	if c.x >= 0:
+		move(s, c, 0)
+
+
+## The first place with a wood around it on a ring so many cells away, or (-1, -1).
+func wood_at(type: String, from: Vector2i, ring: int) -> Vector2i:
+	for i in 12:
+		var c := from + Vector2i(Vector2.from_angle(i * TAU / 12.0 + ring) * ring)
+		if Land.inside(c, 8) and land.trees_near(c, Data.buildings[type].forest).size() >= int(Data.rules.wood) and why_not(type, c, 0) in ["", "why.goods"]:
+			return c
+	return Vector2i(-1, -1)
 
 
 ## What this one gets done compared with the plain numbers.
@@ -1224,6 +1245,9 @@ func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 			s.note = "winter"
 			return
 	if def.has("forest"):
+		if time >= s.get("looks", 0.0) or not s.has("game"):      # counting trees takes long
+			s.looks = time + 5.0
+			s.game = clampf(land.trees_near(Land.cell(middle(s)), def.forest).size() / float(Data.rules.trees_for_full_hunt), 0.0, 1.0)
 		if s.type == "woodcutter":
 			if not s.has("tree") or land.tree(s.tree) == Land.Plant.NONE:
 				s.erase("tree")
@@ -1235,9 +1259,6 @@ func _produce(s: Dictionary, def: Dictionary, minutes: float) -> void:
 					s.note = "no_trees"
 					return
 		else:
-			if time >= s.get("looks", 0.0) or not s.has("game"):      # counting trees takes long
-				s.looks = time + 5.0
-				s.game = clampf(land.trees_near(Land.cell(middle(s)), def.forest).size() / float(Data.rules.trees_for_full_hunt), 0.0, 1.0)
 			speed *= s.game
 			if s.game < 0.5:
 				s.note = "little_game"
@@ -1401,8 +1422,10 @@ func _live(dt: float) -> void:
 		loyalty += moods[e] * here[e] / maxf(families, 1.0)
 
 
+static var _edible := Data.goods.keys().filter(func(good: String) -> bool: return Data.goods[good].has("eat"))
+
 static func edible() -> Array:
-	return Data.goods.keys().filter(func(good: String) -> bool: return Data.goods[good].has("eat"))
+	return _edible
 
 
 ## How many kinds of food there is enough of for everybody.
