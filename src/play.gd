@@ -169,7 +169,16 @@ func _face_trial() -> void:
 		trial.over.connect(func() -> void:
 			Sound.ui("gusli")
 			hud.card("trial.song.won", "trial.song.won.d"))
+	if trial is Wind:
+		trial.changed.connect(func(sings: bool) -> void:
+			if sings:
+				Sound.ui("hum", 0.75))
 	match trial.kind:
+		"wind":
+			eye.turn = 2.6
+			eye.tilt = -0.24
+			eye.lift = 0.10
+			eye.go(trial.ground(), 38.0)
 		"watch", "song":
 			var out := (village.foot_of_hill() - village.land.hill).normalized()
 			eye.turn = atan2(-out.x, out.y) + 0.35
@@ -422,7 +431,7 @@ func _key(e: InputEventKey) -> void:
 	elif Keys.where(e) >= KEY_0 and Keys.where(e) <= KEY_9:
 		_number(Keys.where(e) - KEY_0, e.ctrl_pressed)
 	elif Keys.page(e) != "":
-		if Keys.page(e) != "court" or realm.age >= 3:
+		if Hud.has_page(Keys.page(e), realm):
 			open_page(Keys.page(e))
 	elif tool == Tool.BUILD and "turn" in does:
 		rot = (rot + 1) % 4
@@ -533,6 +542,10 @@ func _click(mouse: Vector2) -> void:
 		var i := _fire_at(mouse)
 		if i >= 0:
 			village.trial.play(i)
+		return
+	if village.trial is Wind:
+		village.trial.face_to(eye.ground_at(mouse))
+		Sound.ui("order")
 		return
 	if village.trial and village.trial.kind == "watch":
 		var i := _fire_at(mouse)
@@ -782,6 +795,16 @@ func _mark_trial(mouse: Vector2) -> void:
 	if trial is Song:
 		if trial.listening() and _fire_at(mouse) >= 0:
 			marks.put(Marks.RING, trial.on_ring(trial.turn_of(_fire_at(mouse))), 1.4, Look.HONEY)
+		return
+	if trial is Wind:       # where it looks, where it is being turned to, and where the next click would turn it
+		var at: Vector2 = trial.ground()
+		var arrow := func(turn: float, away: float, size: float, color: Color) -> void:
+			marks.put(Marks.ARROW, at + Vector2.from_angle(turn) * away, size, color, Vector2.from_angle(turn))
+		arrow.call(trial.turn, 11.5, 1.7, Look.TURQUOISE if trial.sings() else Look.HONEY)
+		if absf(angle_difference(trial.turn, trial.goal)) > 0.06:
+			arrow.call(trial.goal, 11.5, 1.1, Color(Look.HONEY, 0.45 + 0.35 * beat))
+		if eye.ground_at(mouse).distance_to(at) > 2.0:
+			arrow.call((eye.ground_at(mouse) - at).angle(), 14.5, 1.0, Color(Look.CREAM, 0.6))
 		return
 	if trial.kind == "watch":
 		var over := _fire_at(mouse)

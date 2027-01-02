@@ -1,5 +1,5 @@
 JENSEITS DES NORDWINDES
-Ein Reich in Hyperborea  -  Version 0.3.2: Das Fürstentum
+Ein Reich in Hyperborea  -  Version 0.4.0: Das Königreich
 
 (English below)
 
@@ -24,8 +24,9 @@ kleinen Dorf, das schon steht. Ein Jahr dauert zwanzig Minuten. Verloren hat, we
 das letzte Herdfeuer ausgeht. Der Rat der Alten oben links sagt, was als Nächstes
 hilft; ein Klick darauf öffnet die passende Tafel. F1 bis F4 zeigen Erfindungen,
 Versammlung, Nachbarn und Reichskarte, F6 den Hof, F7 die Zeitalter, F8 die
-Bevölkerung, F10 Vorräte mit Verbrauch und Erzeugung. Alle Tasten stehen in den
-Einstellungen unter "Steuerung und Tasten" und lassen sich dort umlegen.
+Bevölkerung, F10 Vorräte mit Verbrauch und Erzeugung, im Königreich K die Krone und
+L den Glauben. Alle Tasten stehen in den Einstellungen unter "Steuerung und Tasten"
+und lassen sich dort umlegen.
 
 
 Wie schnell läuft es?
@@ -34,6 +35,24 @@ Auf dem Titelbild unter Einstellungen, ganz unten: Die Belastungsprobe baut 500
 Häuser und 800 Figuren auf und misst eine Dreiviertelminute lang die Bilder je
 Sekunde. "Ergebnis kopieren" legt die Zahlen in die Zwischenablage. Daneben steht
 der Stimmungstest mit Sommerabend und Winternacht.
+
+
+Neu in 0.4
+----------
+Das vierte Zeitalter: das Königreich, ab dem Jahr 988. Wer es gleich sehen will,
+findet im Menü unter "Neues Dorf" den Anfang "Junges Königreich".
+Krone: Krönung mit Mantel und Festmahl, drei Formen der Herrschaft, Steuern in vier
+Stufen, eigene Münzen und ein stehendes Heer.
+Glaube: Gesandte aus vier Himmelsrichtungen kommen in die Halle. Fünf Wege, alle
+gleich stark, jeder mit eigenen Gotteshäusern, eigenem Großbau und eigenen Kriegern.
+Stein: Steinbruch, Kalkofen, Ziegelei, steinerne Häuser, Mauern, Tore und Türme,
+dazu neun neue Großbauten vom Goldenen Palast bis zur Sternwarte.
+Nachbarn und Krieg: Kumanen, Ordensritter und das Reich an der Wolga. Steinwerfer,
+Armbrüste, flüssiges Feuer und Gleitflügel, mit denen Späher das Lager der Feinde
+finden.
+Ein fünfter alter Ort in der Steppe, 63 Erfindungen und 40 neue Waren.
+Holzfäller und Jäger ziehen nach der Erfindung "Waldhege" von selbst weiter, wenn
+ihr Wald leer ist.
 
 
 Neu in 0.3.2
@@ -85,6 +104,7 @@ Die Ordner "data" und "lang" enthalten einfache Textdateien. Mit dem Editor
    data/laws.json         Gesetze der Versammlung
    data/gods.json         die alten Götter
    data/court.json        Ämter und Fraktionen des Hofes
+   data/crown.json        Krönung, Herrschaft, Steuern und Glaubenswege
    data/peoples.json      Nachbarn
    data/tribes.json       Stämme
    data/plots.json        Bauplätze auf der Reichskarte
@@ -99,13 +119,14 @@ Spielstände
 -----------
 %APPDATA%\BeyondTheNorthWind\saves   (eine Datei je Spielstand)
 
-Spielstände aus Version 0.2 laufen weiter. Die aus Version 0.1 passen nicht mehr.
+Spielstände aus den Versionen 0.2 und 0.3 laufen weiter. Die aus Version 0.1 passen
+nicht mehr.
 
 
 --------------------------------------------------------------------------------
 
 BEYOND THE NORTH WIND
-A Realm in Hyperborea  -  version 0.3.2: The Principality
+A Realm in Hyperborea  -  version 0.4.0: The Kingdom
 
 1. Unpack the whole ZIP file.
 2. Double-click "Jenseits des Nordwindes.exe". Nothing gets installed.
@@ -118,7 +139,20 @@ graphics to "Medium" or "Low" there, or let the game lower the sharpness when ne
 
 The folders "data" and "lang" hold all numbers and texts as plain text files. Edit
 them, save, restart the game. If a file is missing or broken, the game uses the
-built-in one. Saves from version 0.2 go on, those from version 0.1 no longer fit.
+built-in one. Saves from versions 0.2 and 0.3 go on, those from version 0.1 no longer
+fit.
+
+New in 0.4: the fourth age, the kingdom, from the year 988 on. To see it at once, look
+under "New village" in the menu for "Young kingdom". There is a coronation with mantle
+and feast, three forms of rule, taxes, your own coins and a standing army. Envoys come
+to your hall and offer five ways of faith, all equally strong, each with its own houses
+of worship, great work and warriors. You build in stone: quarry, lime kiln and
+brickyard, stone houses, walls, gates and towers, and nine new great works from the
+golden palace to the observatory. New neighbours are the Cumans, the knights of the
+orders and the realm on the Volga; new in battle are stone throwers, crossbows, liquid
+fire and gliders that find the enemy's camp. Woodcutters and hunters move on by
+themselves once you know "Forest Care" and their wood is empty. Key K opens the crown,
+key L the faith.
 
 New in 0.3.2: a map four times as large, a wider river and a camera that goes further
 out and lower down. Roads, fields and gardens are drawn by hand in any size, palisades

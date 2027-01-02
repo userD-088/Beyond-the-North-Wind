@@ -55,7 +55,7 @@ func _init(of: Realm, which: String) -> void:
 # --- where everything stands --------------------------------------------------
 
 func _plan() -> void:
-	var ids := Data.inventions.keys().filter(func(id: String) -> bool: return int(Data.inventions[id].age) <= Realm.LAST_AGE or realm.known.has(id))
+	var ids := realm.learnable()
 	var of := func(id: String) -> int: return mini(int(Data.inventions[id].age), Realm.LAST_AGE)
 	var near := func(id: String) -> Array: return Data.inventions[id].get("after", []).filter(func(p: String) -> bool: return of.call(p) == of.call(id))       # what it needs from its own age
 	# how many steps of its age lie before it, and how many behind
@@ -70,7 +70,9 @@ func _plan() -> void:
 				before[id] = maxi(before[id], before[p] + 1)
 				behind[p] = maxi(behind[p], behind[id] + 1)
 	var column := {}
-	var wide := [0, 0, 0, 0]
+	var wide := []
+	wide.resize(Realm.LAST_AGE + 1)
+	wide.fill(0)
 	for id: String in ids:
 		wide[of.call(id)] = maxi(wide[of.call(id)], before[id])
 	var full := {}              # [branch, age, column] -> how many

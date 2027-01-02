@@ -7,13 +7,13 @@ const USUAL := {
 	"closer": KEY_PAGEUP, "farther": KEY_PAGEDOWN, "flatter": KEY_C, "steeper": KEY_X, "home": KEY_HOME,
 	"pause": KEY_SPACE, "faster": KEY_TAB, "turn": KEY_R, "names": KEY_N, "save": KEY_F5, "load": KEY_F9,
 	"muster": KEY_G, "form": KEY_F, "hold": KEY_H, "retreat": KEY_R,
-	"learn": KEY_F1, "thing": KEY_F2, "talk": KEY_F3, "realm": KEY_F4, "court": KEY_F6, "goals": KEY_F7, "people": KEY_F8, "stores": KEY_F10, "gods": KEY_F11,
+	"learn": KEY_F1, "thing": KEY_F2, "talk": KEY_F3, "realm": KEY_F4, "court": KEY_F6, "crown": KEY_K, "faith": KEY_L, "goals": KEY_F7, "people": KEY_F8, "stores": KEY_F10, "gods": KEY_F11,
 }
 const GROUPS := {
 	"camera": ["up", "left", "down", "right", "turn_left", "turn_right", "closer", "farther", "flatter", "steeper", "home"],
 	"battle": ["muster", "form", "hold", "retreat"],
 	"village": ["pause", "faster", "turn", "names", "save", "load"],
-	"pages": ["goals", "people", "learn", "thing", "court", "gods", "talk", "realm", "stores"],
+	"pages": ["goals", "people", "learn", "thing", "court", "crown", "faith", "gods", "talk", "realm", "stores"],
 }
 const TOGETHER := ["turn", "retreat"]      # never wanted at the same moment, so they may share a key
 const TAKEN := [KEY_ESCAPE, KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_SHIFT, KEY_CTRL, KEY_ALT, KEY_META, KEY_0, KEY_1, KEY_2, KEY_3, KEY_4, KEY_5, KEY_6, KEY_7, KEY_8, KEY_9]

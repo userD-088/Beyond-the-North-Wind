@@ -63,8 +63,8 @@ class Picture extends Control:
 		if age <= Realm.LAST_AGE:
 			_shown = load("res://assets/ages/%d.webp" % age)
 		else:       # not built yet: only shapes against the evening sky
-			for name: String in [["highfort", "greathall", "suntower"], ["horse", "horse", "horse"]][age - 4]:
-				_shapes.append(load("res://assets/icons/%s.png" % name))
+			for i in 3:
+				_shapes.append(load("res://assets/icons/horse.png"))
 
 	func _draw() -> void:
 		if _shown:      # fills the frame and is cut off, never pressed
@@ -72,10 +72,10 @@ class Picture extends Control:
 			var part := size * minf(full.x / size.x, full.y / size.y)
 			draw_texture_rect_region(_shown, Rect2(Vector2.ZERO, size), Rect2((full - part) * 0.5, part), Color.WHITE if age <= now else Color(0.42, 0.46, 0.62))
 		else:
-			var sky := [Color(0.13, 0.16, 0.30), Color(0.62, 0.42, 0.34)] if age == 4 else [Color(0.16, 0.08, 0.10), Color(0.60, 0.22, 0.13)]
+			var sky := [Color(0.16, 0.08, 0.10), Color(0.60, 0.22, 0.13)]
 			draw_polygon([Vector2.ZERO, Vector2(size.x, 0), size, Vector2(0, size.y)], [sky[0], sky[0], sky[1], sky[1]])
 			for i in _shapes.size():
-				var tall: float = size.y * ([0.86, 0.62, 0.74][i] if age == 4 else [0.62, 0.50, 0.56][i])
+				var tall: float = size.y * [0.62, 0.50, 0.56][i]
 				var at: float = size.x * ([0.48, 0.20, 0.80][i])
 				draw_texture_rect(_shapes[i], Rect2(at - tall * 0.5, size.y - tall + 4.0, tall, tall), false, Color(0.07, 0.06, 0.11))
 			draw_rect(Rect2(0, size.y - 6.0, size.x, 6.0), Color(0.07, 0.06, 0.11))

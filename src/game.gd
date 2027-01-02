@@ -252,7 +252,7 @@ func new_game(how := {}) -> void:
 
 func _found(how: Dictionary) -> Realm:
 	var start: String = how.get("start", "shore")
-	var realm := load_game(Menu.GROWN) if start == "grown" else Realm.begin(how.get("seed", randi() % 1000000), settings.cozy, start == "village")
+	var realm := load_game(Menu.GROWN[start]) if Menu.GROWN.has(start) else Realm.begin(how.get("seed", randi() % 1000000), settings.cozy, start == "village")
 	realm.cozy = settings.cozy
 	realm.home().title = how.get("name", "")
 	return realm

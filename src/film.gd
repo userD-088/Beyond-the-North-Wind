@@ -163,6 +163,7 @@ static func arrival(play: Play) -> Array[Dictionary]:
 		"watch": return _stone(play)
 		"torch": return _mountain(play)
 		"hunt": return _swamp(play)
+		"wind": return _steppe(play)
 	return []
 
 
@@ -174,6 +175,7 @@ static func gift(play: Play) -> Array[Dictionary]:
 		"watch": return _sunrise(play)
 		"torch": return _eternal(play)
 		"hunt": return _caught(play)
+		"wind": return _sung(play)
 	return []
 
 
@@ -272,3 +274,21 @@ static func _eternal(play: Play) -> Array[Dictionary]:
 		{"tune": "ancient", "s": 7.5, "eye": [by.call(0.40, 1.5, 2.4), by.call(0.41, 4.0, 4.2)], "look": [by.call(0.43, 0.0, 1.5), by.call(0.45, 0.0, 2.6)], "say": "film.gold.2", "run": go.call(0.56, 0.575, 0.0)},
 		{"s": 6.0, "eye": [Vector3(top.x - 120.0, 70.0, top.z + 330.0), Vector3(top.x - 30.0, 130.0, top.z + 300.0)], "look": [top + Vector3(0, -110, 0), top + Vector3(0, -70, 0)], "run": go.call(0.60, 0.94, 0.0)},
 		{"s": 10.0, "eye": [top + Vector3(8.5, 2.4, -8.0), top + Vector3(-5.0, 6.5, -14.5)], "look": [top + Vector3(0, 1.7, 0), top + Vector3(0, 0.6, 6.0)], "title": "trial.torch.won", "say": "trial.torch.won.d", "run": go.call(0.985, 1.0, 1.0)}]
+
+
+static func _steppe(play: Play) -> Array[Dictionary]:
+	var at := play.village.trial.ground()
+	var p := _from(play.village.land, at, Vector2.DOWN)
+	return [
+		{"tune": "ancient", "s": 7.5, "eye": [p.call(38.0, 40.0, 1.0), p.call(20.0, 30.0, 2.2)], "look": [p.call(0.0, 0.0, 3.6), p.call(0.0, 0.0, 3.2)], "minutes": [8.1, 8.25], "say": "film.wind.0"},
+		{"s": 7.0, "eye": [p.call(-9.5, 7.0, 2.2), p.call(-3.0, 11.5, 4.6)], "look": [p.call(0.0, 1.0, 4.4), p.call(0.0, 0.5, 4.8)], "minutes": [8.25, 8.4], "say": "film.wind.1"},
+		{"s": 8.5, "eye": [p.call(-20.0, 16.0, 12.0), p.call(-6.0, 27.0, 7.0)], "look": [p.call(0.0, 0.0, 1.5), p.call(0.0, 0.0, 2.4)], "minutes": [8.4, 8.6], "title": "place.stone_bird", "say": "film.wind.2"}]
+
+
+## For a moment it looks as if it were about to take off.
+static func _sung(play: Play) -> Array[Dictionary]:
+	var trial: Wind = play.village.trial
+	var p := _from(play.village.land, trial.ground(), Vector2.from_angle(trial.turn))
+	var rise := func(t: float) -> void: play.world.trial.lift = smoothstep(0.15, 0.45, t) * smoothstep(1.0, 0.72, t)
+	return [
+		{"tune": "signs", "s": 10.0, "eye": [p.call(12.0, 17.0, 1.2), p.call(-9.0, 20.0, 3.0)], "look": [p.call(0.0, 1.0, 4.3), p.call(0.0, 0.0, 4.2)], "title": "trial.wind.won", "say": "trial.wind.won.d", "run": rise}]

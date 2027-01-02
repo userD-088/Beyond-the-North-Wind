@@ -2,7 +2,7 @@ class_name Loading extends CanvasLayer
 ## Stands in front of everything while the next scene is made: a picture of the land, how far it is, and something worth knowing.
 
 const PICTURES := ["winter", "summer", "fort", "autumn", "battle"]
-const HINTS := 24
+const HINTS := 32
 
 static var _last := -1          # never the same picture twice in a row
 

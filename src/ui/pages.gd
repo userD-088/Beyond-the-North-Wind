@@ -1,12 +1,12 @@
 class_name Pages extends Control
-## The large pages about the whole people, written on embroidered linen: goals, inventions, assembly, court, gods, neighbours, the map of the realm and the stores.
+## The large pages about the whole people, written on embroidered linen: goals, inventions, assembly, court, crown, faith, gods, neighbours, the map of the realm and the stores.
 ## The game waits while one of them is open.
 
 const BRANCHES := ["field", "wild", "kitchen", "craft", "metal", "build", "ways", "tactics", "arms", "law", "lore", "healing", "faith", "old"]
 const OFFERINGS := ["honey", "mead", "meat", "bread", "smoked", "linen", "candle", "jewel", "amber", "silver"]
 const ESTATE_COLORS := {"farm": Color(0.28, 0.45, 0.12), "craft": Color(0.64, 0.37, 0.06), "war": Color(0.62, 0.15, 0.10), "trade": Color(0.10, 0.36, 0.56),
-	"priests": Color(0.42, 0.24, 0.50), "boyars": Color(0.06, 0.42, 0.37), "settled": Color(0.44, 0.37, 0.26)}
-const FACTIONS := {"farm": "rye", "craft": "tools", "war": "sword", "trade": "silver", "priests": "idol", "boyars": "seal", "settled": "horse"}      # and what they are known by
+	"priests": Color(0.42, 0.24, 0.50), "boyars": Color(0.06, 0.42, 0.37), "settled": Color(0.44, 0.37, 0.26), "clergy": Color(0.66, 0.48, 0.08)}
+const FACTIONS := {"farm": "rye", "craft": "tools", "war": "sword", "trade": "silver", "priests": "idol", "boyars": "seal", "settled": "horse", "clergy": "candle"}      # and what they are known by
 const OFFICES := {"warleader": "banner", "treasurer": "treasury", "judge": "thing", "envoy": "map", "highpriest": "candle"}
 const STEWARD := {"food": "bread", "goods": "linen", "trade": "silver", "fort": "shield"}
 const TROUGH := Color(0.24, 0.15, 0.08, 0.34)
@@ -127,7 +127,7 @@ func _unhandled_key_input(e: InputEvent) -> void:
 		var to := Keys.page(e)
 		if page not in ALONE and (e.keycode == KEY_ESCAPE or to == page):
 			play.close_menu()
-		elif page not in ALONE and to != "" and (to != "court" or realm.age >= 3):
+		elif page not in ALONE and to != "" and Hud.has_page(to, realm):
 			_chosen = ""
 			open(to)
 		get_viewport().set_input_as_handled()
@@ -142,8 +142,9 @@ func open(what: String) -> void:
 	if not alone:
 		var tabs := _tabs()
 		_inside.add_child(tabs)
-		if tabs.get_combined_minimum_size().x > get_viewport_rect().size.x - 52.0 - _frame.get_theme_stylebox("panel").get_minimum_size().x:
-			for b in tabs.get_children():      # with the largest type there is no room for pictures beside the words
+		var wide := tabs.get_children().reduce(func(sum: float, c: Control) -> float: return sum + c.get_combined_minimum_size().x + 6.0, 0.0) as float
+		if wide > get_viewport_rect().size.x - 52.0 - _frame.get_theme_stylebox("panel").get_minimum_size().x:
+			for b in tabs.get_children():      # with large type or many pages there is no room for pictures beside the words
 				if b is Button:
 					b.icon = null
 	var body: Control = call("_" + what)
@@ -163,10 +164,11 @@ func _again() -> void:
 
 
 func _tabs() -> Control:
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 6)
+	var row := HFlowContainer.new()      # takes two lines if it must
+	row.add_theme_constant_override("h_separation", 6)
+	row.add_theme_constant_override("v_separation", 6)
 	for p: String in Hud.PAGES:
-		if p == "court" and realm.age < 3:
+		if not Hud.has_page(p, realm):
 			continue
 		var b := Look.button(tr("page." + p), func() -> void:
 			Sound.ui("click")
@@ -366,7 +368,7 @@ func _goals() -> Control:
 	if realm.age < Realm.LAST_AGE or realm.all_done():
 		var b := Look.button(tr("goals.finish"), func() -> void: open("finish"))
 		if realm.age < Realm.LAST_AGE:
-			b = Look.button(tr("goals.elect" if realm.age == 1 else "goals.elect.2"), func() -> void: realm.elect())
+			b = Look.button(tr("goals.elect" if realm.age == 1 else "goals.elect.%d" % realm.age), func() -> void: realm.elect())
 			b.disabled = not realm.can_elect()
 		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 		b.add_theme_font_size_override("font_size", 24)
@@ -374,7 +376,7 @@ func _goals() -> Control:
 	var right := VBoxContainer.new()
 	right.add_theme_constant_override("separation", 10)
 	right.add_child(Look.label(tr("goals.people"), 21, Look.RUST, true))
-	for line: Array in [["family", "goals.families", {"n": realm.families(), "towns": realm.towns.size()}], ["idea", "goals.known", {"n": realm.known.size(), "all": Data.inventions.keys().filter(func(id: String) -> bool: return Data.inventions[id].age <= Realm.LAST_AGE or realm.known.has(id)).size()}],
+	for line: Array in [["family", "goals.families", {"n": realm.families(), "towns": realm.towns.size()}], ["idea", "goals.known", {"n": realm.known.size(), "all": realm.learnable().size()}],
 			["banner", "goals.fame", {"n": int(realm.fame)}], ["loyalty", "goals.loyalty", {"n": int(realm.home().loyalty)}]]:
 		right.add_child(Look.row([Look.icon(line[0], 40), Look.label(Game.say(line[1], line[2]), 20)], 10))
 	right.add_child(HSeparator.new())
@@ -494,7 +496,8 @@ func _invention_details() -> Control:
 	var why := realm.why_not_learn(id)
 	box.add_child(Look.row([Look.icon(def.icon, 62), _wide(Look.note(tr("inv." + id), 0, 24, Look.RUST))], 10))
 	box.add_child(Look.note(tr("inv.%s.d" % id), 330, 19))
-	var builds := Data.buildings.keys().filter(func(t: String) -> bool: return Data.buildings[t].get("needs", "") == id)
+	var ours := realm.crown.faith
+	var builds := Data.buildings.keys().filter(func(t: String) -> bool: return Data.buildings[t].get("needs", "") == id and (ours == "" or Data.buildings[t].get("faith", ours) == ours))
 	if not builds.is_empty():
 		var row := HFlowContainer.new()
 		row.custom_minimum_size.x = 330
@@ -525,7 +528,7 @@ func _invention_details() -> Control:
 			box.add_child(b)
 			if not busy:
 				break
-	var next := Data.inventions.keys().filter(func(i: String) -> bool: return id in Data.inventions[i].get("after", []) and int(Data.inventions[i].age) <= Realm.LAST_AGE)
+	var next := realm.learnable().filter(func(i: String) -> bool: return id in Data.inventions[i].get("after", []))
 	if not next.is_empty():
 		box.add_child(Look.label(tr("learn.leads"), 18, Look.RUST, true))
 		box.add_child(Look.note(", ".join(next.map(func(i: String) -> String: return tr("inv." + i))), 330, 17, Look.FADED))
@@ -734,11 +737,196 @@ func _fate() -> Control:
 	return Look.column([Look.title(Game.say("fate.title", {"by": tribe_name(a.fate)}), 36), Look.note(tr("fate.d"), 980, 21), _grid(2, cards)], 16)
 
 
+# --- the crown ---------------------------------------------------------------
+
+func _crown() -> Control:
+	var c := realm.crown
+	var left := Look.column([Look.title(tr("crown.title"), 24)], 10)
+	if c.crowned < 0:
+		left.add_child(_wide(Look.note(tr("crown.how"), 0, 19)))
+		left.add_child(_needs(Data.crown.coronation))
+	for how: String in Data.crown.forms:
+		if c.crowned < 0 or how == c.form:
+			left.add_child(_form(how))
+	var middle := Look.column([Look.title(tr("tax.title"), 24)], 10)
+	if realm.known.has("taxes"):
+		middle.add_child(_wide(Look.note(tr("tax.how"), 0, 18, Look.FADED)))
+		for level: String in Data.crown.taxes.levels:
+			middle.add_child(_tax(level))
+		middle.add_child(_wide(Look.note(tr("tax.minted" if c.minted() else "tax.unminted"), 0, 17, Look.FADED)))
+	else:
+		middle.add_child(_wide(Look.note(tr("tax.unknown"), 0, 19, Look.FADED)))
+	if realm.power("standing") > 0.0:
+		var men: int = realm.towns.reduce(func(sum: int, t: Village) -> int: return sum + c.standing(t), 0)
+		var words := Look.column([Look.title(tr("army.title"), 22), _wide(Look.note(tr("army.none") if c.pay_due() == 0 else (Game.say("army.d", {"n": men, "pay": c.pay_due()}) if c.paid else tr("army.unpaid")), 0, 18, Look.INK if c.paid else Look.BLOOD))], 3)
+		words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		middle.add_child(_card(Look.row([Look.icon("barracks", 52), words], 12), not c.paid))
+	var right := Look.column([Look.title(tr("volga.title"), 24), _wide(Look.note(tr("volga.d" if c.volga == "" else "volga.settled"), 0, 18, Look.FADED))], 10)
+	for how: String in ["war", "trade", "pact"]:
+		if c.volga in ["", how]:
+			right.add_child(_volga(how))
+	return Look.row([_scroll(left), _scroll(middle), _scroll(right)], 24)
+
+
+## What something costs, each good with how much of it is there.
+func _needs(cost: Dictionary) -> Control:
+	var flow := HFlowContainer.new()
+	flow.add_theme_constant_override("h_separation", 14)
+	for good: String in cost:
+		var held: int = realm.home().stock[good]
+		flow.add_child(Look.row([_icons([good], 30), Look.label("%d / %d" % [mini(held, int(cost[good])), int(cost[good])], 18, Look.LEAF if held >= int(cost[good]) else Look.BLOOD, true)], 5))
+	return flow
+
+
+## One way to rule. It is chosen with a first click and sealed with a second one.
+func _form(how: String) -> Control:
+	var c := realm.crown
+	var words := Look.column([Look.label(tr("crown." + how), 21, Look.RUST, true), _wide(Look.note(tr("crown.%s.d" % how), 0, 18))], 3)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var sure := _chosen == how and c.crowned < 0
+	if c.crowned < 0:
+		var why := c.why_not_crown()
+		var b := Look.button(tr("crown.go" if sure else "crown.choose"), func() -> void:
+			if sure:
+				c.be_crowned(how)
+				_chosen = ""
+			else:
+				_chosen = how
+			_again())
+		b.disabled = why != ""
+		words.add_child(Look.row([b, _wide(Look.note(tr("crown.sure") if sure else (tr(why) if why != "" else ""), 0, 17, Look.FADED))], 12))
+	else:
+		words.add_child(Look.label(Game.say("crown.since", {"n": c.crowned + 1}), 17, Look.FADED))
+		if how == "republic":
+			var rules: Dictionary = Data.crown.election
+			var now := roundi((realm.court.loyal("trade") + realm.court.loyal("craft")) * 0.5)
+			words.add_child(_wide(Look.note(Game.say("crown.election", {"n": maxi(int(rules.years) - realm.year() + c.judged, 1), "now": now, "need": int(rules.mood)}), 0, 18, Look.LEAF if now >= int(rules.mood) else Look.BLOOD)))
+		elif how == "league":
+			var calm := realm.power("heir") > 0.0
+			words.add_child(_wide(Look.note(tr("crown.heir") if calm else Game.say("crown.quarrel", {"n": maxi(int(Data.crown.quarrel.years) - realm.year() + c.judged, 1)}), 0, 18, Look.LEAF if calm else Look.BLOOD)))
+	return _card(Look.row([Look.icon(Data.crown.forms[how].icon, 64), words], 14), sure or c.crowned >= 0)
+
+
+func _tax(level: String) -> Control:
+	var c := realm.crown
+	var b := Look.button(tr("tax." + level), func() -> void:
+		c.set_taxes(level)
+		_again())
+	b.toggle_mode = true
+	b.set_pressed_no_signal(c.level == level)
+	b.custom_minimum_size.x = 116
+	var mood := int(Data.crown.taxes.levels[level][1])
+	var brings := c.income(level)
+	return Look.row([b, _wide(Look.note(Game.say("tax.brings", {"what": Hud.goods_text(brings)}) if not brings.is_empty() else tr("tax.nothing"), 0, 18)),
+		Look.label(Game.say("tax.mood", {"n": "%+d" % mood if mood else "±0"}), 18, Look.BLOOD if mood < 0 else Look.FADED)], 12)
+
+
+## War, a peace for trade or a pact with the realm in the east.
+func _volga(how: String) -> Control:
+	var c := realm.crown
+	var def: Dictionary = Data.crown.volga[how]
+	var words := Look.column([Look.label(tr("volga." + how), 21, Look.RUST, true), _wide(Look.note(tr("volga.%s.d" % how), 0, 18))], 5)
+	words.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	if c.volga == "":
+		var why := c.why_not_volga(how)
+		if def.has("cost"):
+			words.add_child(_needs(def.cost))
+		var b := Look.button(tr("volga.go." + how), func() -> void:
+			if c.settle_volga(how) and realm.field == null:
+				_again())
+		b.disabled = why != ""
+		words.add_child(Look.row([b, _wide(Look.note(tr(why) if why != "" else "", 0, 17, Look.FADED))], 12))
+	return _card(Look.row([Look.icon(def.icon, 56), words], 14), c.volga == how)
+
+
+# --- faith -------------------------------------------------------------------
+
+func _faith() -> Control:
+	if realm.crown.faith == "":
+		var why := realm.crown.why_not_believe()
+		return Look.column([Look.title(tr("faith.title"), 26), _wide(Look.note(tr("faith.how" if why == "" else why), 0, 19, Look.INK if why == "" else Look.BLOOD)),
+			_scroll(_grid(Data.crown.faiths.size(), Data.crown.faiths.keys().map(_envoy)))], 10)
+	return _our_way()
+
+
+## An envoy speaks for one of the five ways. All of them look alike, none is the right one.
+func _envoy(how: String) -> Control:
+	var sure := _chosen == how
+	var b := Look.button(tr("faith.sure" if sure else "faith.choose"), func() -> void:
+		if sure:
+			realm.crown.believe(how)
+			_chosen = ""
+		else:
+			_chosen = how
+		_again())
+	b.disabled = realm.crown.why_not_believe() != ""
+	var words := _wide(Look.note(tr("faith.%s.says" % how), 0, 18))
+	words.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var head := _wide(Look.note(tr("faith." + how), 0, 23, Look.RUST))
+	head.theme_type_variation = &"Title"
+	return _card(Look.column([_view_of(how, 190), Look.row([Look.icon(Data.crown.faiths[how].icon, 58), head], 10), words] + _way_facts(how) + [b], 9), sure)
+
+
+## Our town as it will look if we go this way: fills the width and is cut off, never pressed.
+func _view_of(how: String, high: float) -> TextureRect:
+	var view := TextureRect.new()
+	view.texture = load("res://assets/faith/%s.webp" % how)
+	view.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	view.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	view.custom_minimum_size.y = high
+	view.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return view
+
+
+## What a way to believe brings: its gifts, its houses, its warriors, and what the neighbours say to it.
+func _way_facts(how: String) -> Array:
+	var way: Dictionary = Data.crown.faiths[how]
+	var troop: String = Data.units.keys().filter(func(u: String) -> bool: return Data.units[u] is Dictionary and Data.units[u].get("faith", "") == how)[0]
+	var pictures := Look.row([], 8)
+	for b: String in [way.house, way.great]:
+		var i := Look.icon(b, 50)
+		i.mouse_filter = Control.MOUSE_FILTER_PASS
+		i.tooltip_text = tr("b." + b) + "\n" + Hud._wrap(Game.say("b.%s.d" % b, Data.buildings[b]))
+		pictures.add_child(i)
+	pictures.add_child(_wide(Look.note(Game.say("faith.brings", {"house": tr("b." + way.house), "great": tr("b." + way.great), "troop": tr("war." + troop)}), 0, 16, Look.FADED)))
+	var facts := [_wide(Look.note(tr("faith.%s.d" % how), 0, 17)), pictures]
+	for side: Array in [["faith.friends", 1.0, Look.LEAF], ["faith.foes", -1.0, Look.BLOOD]]:
+		var who: Array = way.relations.keys().filter(func(p: String) -> bool: return way.relations[p] * side[1] > 0.0).map(func(p: String) -> String: return tr("people." + p))
+		facts.append(_wide(Look.note(Game.say(side[0], {"who": ", ".join(who) if not who.is_empty() else tr("faith.nobody")}), 0, 17, side[2])))
+	return facts
+
+
+## The faith of the land after the choice: how deep it goes, where there is room to pray, and what becomes of the old gods.
+func _our_way() -> Control:
+	var c := realm.crown
+	var way: Dictionary = Data.crown.faiths[c.faith]
+	var bar := Hud.Bar.new(Look.HONEY)
+	bar.show_value(c.piety / 100.0)
+	var left := Look.column([_view_of(c.faith, 300), Look.row([Look.icon(way.icon, 70), _wide(Look.title(tr("faith." + c.faith), 26))], 12)] + _way_facts(c.faith), 10)
+	var middle := Look.column([Look.title(tr("faith.piety"), 24), Look.row([bar, Look.label("%d %%" % c.piety, 19)], 12), _wide(Look.note(tr("faith.piety.d"), 0, 18, Look.FADED))], 10)
+	for t in realm.towns:
+		var seats := c.seats(t)
+		var room := Hud.Bar.new(Look.TURQUOISE)
+		room.show_value(minf(seats / maxf(t.families, 1.0), 1.0))
+		middle.add_child(_card(Look.column([Look.row([Look.label(tr(t.town_name()), 19, Look.RUST, true), room], 12), Look.label(Game.say("faith.seats", {"n": t.families, "seats": mini(seats, t.families), "houses": t.count(c.house())}), 17, Look.FADED)], 2)))
+	var right := Look.column([Look.title(tr("faith.old_gods"), 24), _wide(Look.note(tr("faith.stayed" if not c.converted() else ("faith.strict.d" if c.strict else "faith.tolerant.d")), 0, 19))], 10)
+	if c.converted():
+		var b := Look.button(tr("faith.tolerate" if c.strict else "faith.forbid"), func() -> void:
+			c.tolerate(c.strict)
+			_again())
+		b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+		b.disabled = c.strict and not realm.known.has("double_faith")
+		right.add_child(b)
+		if b.disabled:
+			right.add_child(_wide(Look.note(tr("faith.no_double"), 0, 17, Look.FADED)))
+	return Look.row([_scroll(left), _scroll(middle), _scroll(right)], 24)
+
+
 # --- gods --------------------------------------------------------------------
 
 func _gods() -> Control:
 	var cards := []
-	var stand := village.has("idol") or village.has("temple")
+	var stand := (village.has("idol") or village.has("temple")) and not realm.crown.strict
 	for god: String in Data.gods:
 		var bar := Hud.Bar.new(Look.HONEY)
 		bar.show_value(realm.favour[god] / 100.0)
@@ -755,12 +943,12 @@ func _gods() -> Control:
 			_wide(Look.note(tr("god.%s.d" % god), 0, 18)), Look.row([Look.label(tr("gods.favour"), 17, Look.FADED), bar, Look.label("%d %%" % realm.favour[god], 17)], 10), gifts], 9)
 		if god == realm.patron:
 			inside.add_child(Look.label(tr("gods.patron"), 19, Look.RUST, true))
-		elif realm.known.has("holy_grove"):
+		elif realm.known.has("holy_grove") and not realm.crown.strict:
 			inside.add_child(Look.button(tr("gods.choose"), func() -> void:
 				realm.choose_patron(god)
 				_again(), Hud._wrap(tr("gods.choose.d"))))
 		cards.append(_card(inside, god == realm.patron))
-	return Look.column([_wide(Look.note(tr("gods.how" if stand else "gods.no_idol"), 0, 19, Look.INK if stand else Look.BLOOD)), _scroll(_grid(3, cards))], 12)
+	return Look.column([_wide(Look.note(tr("gods.forbidden" if realm.crown.strict else ("gods.how" if stand else "gods.no_idol")), 0, 19, Look.INK if stand else Look.BLOOD)), _scroll(_grid(3, cards))], 12)
 
 
 # --- neighbours --------------------------------------------------------------

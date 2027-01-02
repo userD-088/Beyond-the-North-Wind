@@ -3,11 +3,12 @@ class_name Hud extends CanvasLayer
 
 ## Goods in the row at the top, as far as the town knows them. "food" is everything that can be eaten.
 const CHIPS := ["wood", "planks", "food", "fur", "clothes", "mead", "tools", "iron", "silver", "spear"]
-const TABS := {"home": "house", "food": "bread", "wood": "axe", "craft": "linen", "metal": "iron", "trade": "silver", "war": "shield", "great": "greathall"}
-## The large pages with their pictures; F1 to F4 and F6 open the most important ones. Only a prince holds court.
-const PAGES := {"goals": "banner", "people": "family", "learn": "idea", "thing": "thing", "court": "highfort", "gods": "idol", "talk": "horn", "realm": "map", "stores": "store"}
+const TABS := {"home": "house", "food": "bread", "wood": "axe", "stone": "brick", "craft": "linen", "metal": "iron", "trade": "silver", "war": "shield", "great": "greathall"}
+## The large pages with their pictures; F1 to F4 and F6 open the most important ones.
+const PAGES := {"goals": "banner", "people": "family", "learn": "idea", "thing": "thing", "court": "highfort", "crown": "crown", "faith": "candle", "gods": "idol", "talk": "horn", "realm": "map", "stores": "store"}
+const FROM := {"court": 3, "crown": 4, "faith": 4}      # the age in which a page begins to matter: only a prince holds court
 ## What each kind of warrior is known by.
-const ARMS := {"ram": "ram", "mailed": "mail", "lancer": "lamellar", "guard": "armour", "horsebow": "hornbow", "horseman": "horse", "axeman": "axe", "shield": "shield", "spear": "spear", "bow": "bow", "archer": "tower"}
+const ARMS := {"ram": "ram", "mailed": "mail", "lancer": "lamellar", "engine": "engine", "cataphract": "lamellar", "orderknight": "mail", "wolf": "fur", "volgarider": "hornbow", "manyguard": "armour", "crossbow": "crossbow", "fireman": "greekfire", "guard": "armour", "horsebow": "hornbow", "horseman": "horse", "axeman": "axe", "shield": "shield", "spear": "spear", "bow": "bow", "archer": "tower"}
 
 var play: Play
 var village: Village
@@ -326,12 +327,16 @@ func _make_pages() -> void:
 			b.add_theme_stylebox_override(state[0], Look.skin(state[1], [1, 1, 1, 1], [0, 0, 0, 0], [11, 16, 11, 12]))
 		_signs.add_child(_keep("top", b, func(c: Button) -> void:
 			var calls := _calls(page)
-			c.visible = page != "court" or realm.age >= 3
+			c.visible = has_page(page, realm)
 			c.set_meta("calls", calls)
 			c.tooltip_text = tr("page." + page) + "\n" + _wrap(tr("page.%s.d" % page)) + ("\n" + tr("page.%s.calls" % page) if calls else "")))
 	_root.add_child(_signs)
 	_signs.position.y = 48
 	_keep("top", _signs, func(p: Control) -> void: p.visible = not village.camp)
+
+
+static func has_page(page: String, realm: Realm) -> bool:
+	return realm.age >= int(FROM.get(page, 1))
 
 
 func _swing() -> void:
@@ -350,6 +355,8 @@ func _calls(page: String) -> bool:
 		"thing": return realm.why_no_vote() == "" and realm.laws.size() < realm.law_slots()
 		"talk": return not realm.demand.is_empty()
 		"realm": return realm.reached() != ""
+		"crown": return realm.age >= 4 and realm.crown.crowned < 0 and realm.crown.why_not_crown() == ""
+		"faith": return realm.age >= 4 and realm.crown.why_not_believe() == ""
 		"court": return realm.age >= 3 and (not realm.court.request.is_empty() or realm.known.has("court_offices") and realm.court.offices.size() < Data.court.offices.size())
 	return false
 
@@ -442,6 +449,8 @@ func _make_bar() -> void:
 		b.icon = load("res://assets/icons/%s.png" % TABS[tab])
 		b.add_theme_constant_override("icon_max_width", 26)
 		b.add_theme_font_size_override("font_size", 17)
+		for state: Array in [["normal", "button"], ["hover", "button_hover"], ["pressed", "button_down"], ["hover_pressed", "button_down"]]:
+			b.add_theme_stylebox_override(state[0], Look.plank(state[1], Vector2(11, 8)))
 		_tabs.add_child(_keep("top", b, func(c: Button) -> void:
 			c.set_pressed_no_signal(_tab == tab)
 			c.text = tr("tab." + tab) if _roomy else ""
@@ -522,6 +531,8 @@ func _make_trial() -> void:
 			return tr("trial.%s.%s.d" % [trial.kind, trial.state]) if trial.state == "won" else tr("news.missed." + village.quest)
 		if trial is Song:
 			return Game.say("trial.song.stands", {"n": trial.verse + 1, "of": trial.rules.rounds.size()}) + ". " + (Game.say("trial.song.ours", {"n": trial.played, "of": trial.tune.size()}) if trial.listening() else tr("trial.song.listen"))
+		if trial is Wind:
+			return tr("trial.wind.sings" if trial.sings() else ("trial.wind.calm" if trial.force <= 0.3 else "trial.wind.silent"))
 		if trial.kind == "torch":
 			return tr("trial.torch.stands")
 		if trial.kind == "watch":
@@ -533,6 +544,10 @@ func _make_trial() -> void:
 	var bar := _keep("top", Bar.new(Look.HONEY, 340), func(b: Bar) -> void:
 		b.show_value(1.0 - trial.clock / float(trial.rules.seconds))
 		b.visible = trial.state == "")
+	if trial is Wind:       # what counts is how long it has sung, the sun shows the rest
+		_keep("top", bar, func(b: Bar) -> void:
+			b.color = Look.TURQUOISE if trial.sings() else Look.HONEY
+			b.show_value(trial.song / float(trial.rules.song)))
 	var time := Look.row([bar, left], 12)
 	time.alignment = BoxContainer.ALIGNMENT_CENTER
 	var leave := Look.button(tr("visit.home"), realm.leave_field)
@@ -560,6 +575,8 @@ func _make_trial() -> void:
 func _types(tab: String) -> Array:
 	return Data.buildings.keys().filter(func(t: String) -> bool:
 		var def: Dictionary = Data.buildings[t]
+		if def.has("faith") and realm.crown.faith != def.faith or realm.crown.strict and t in ["idol", "temple"]:
+			return false
 		return def.tab == tab and (village.unlocked(t) or int(def.get("age", 1)) <= realm.age and int(Data.inventions[def.get("needs", "clearing")].age) <= realm.age))
 
 
@@ -690,7 +707,11 @@ func _fit() -> void:
 		_chips[good].hide()
 	var left := _war.size.x + 28.0 if _war.visible else 14.0
 	var right := _root.size.x - (_site.size.x + 28.0 if _site.visible else 14.0)
-	if _roomy != (right - left > 1260.0):
+	var words := 230.0      # the drawers with their names on them, and the tools beside them
+	for i in TABS.size():
+		if (_tabs.get_child(i) as Button).visible:
+			words += Look.TEXT.get_string_size(tr("tab." + TABS.keys()[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x + 56.0
+	if _roomy != (right - left > words):
 		_roomy = not _roomy
 		for i in TABS.size():
 			(_tabs.get_child(i) as Button).text = tr("tab." + TABS.keys()[i]) if _roomy else ""
@@ -788,6 +809,7 @@ func _show_advice() -> void:
 		facts = {"name": tr(play.realm.known_as(a.of))}
 	if a.has("good"):
 		facts.good = tr("good." + a.good)
+		facts.n = a.get("n", 0)
 	_advice_text.text = Game.say("advice." + a.key, facts)
 
 
@@ -863,11 +885,20 @@ func show_site() -> void:
 				b.visible = (s.built >= 1.0) != def.has("stages")      # great works are worked at only until they stand
 				b.text = tr("site.unstaff") if s.staffed else (tr("site.waiting_goods" if s.note.begins_with("lack:") else "site.waiting") if s.waiting else Game.say("site.staff_n" if Village.crew(s) > 1 else "site.staff", {"n": Village.crew(s)}))))
 		_add_annexes(box, s)
+		if s.type == "windtower":
+			box.add_child(_keep("site", Look.button(tr("site.fly"), func() -> void:
+				if village.fly():
+					Sound.ui("horn")
+				refresh(), _wrap(tr("site.fly.d"))), func(b: Button) -> void:
+				b.disabled = not village.can_fly() or village.flight > 0.0
+				b.text = tr("site.flying" if village.flight > 0.0 else ("site.fly" if village.stock.glider > 0 else "site.no_wings"))))
 		if def.has("forest"):
 			box.add_child(Look.button(tr("site.move"), func() -> void: play.move_building(s)))
 		for link: Array in [["thing", "thing"], ["idol", "gods"], ["temple", "gods"], ["store", "stores"], ["landing", "stores"], ["market", "stores"], ["markethall", "stores"], ["harbour", "stores"],
-				["shipyard", "realm"], ["chancery", "realm"], ["tollhouse", "talk"], ["house", "people"], ["clanhouse", "people"], ["tallhouse", "people"], ["highfort", "court"], ["boyarcourt", "court"]]:
-			if link[0] == s.type and (link[1] != "court" or realm.age >= 3):
+				["shipyard", "realm"], ["chancery", "realm"], ["tollhouse", "talk"], ["house", "people"], ["clanhouse", "people"], ["tallhouse", "people"], ["highfort", "court"], ["boyarcourt", "court"],
+				["stonehouse", "people"], ["stoneharbour", "stores"], ["tradehouse", "stores"], ["caravanserai", "stores"], ["greattemple", "gods"], ["goldpalace", "crown"], ["mint", "crown"],
+				["church", "faith"], ["kirk", "faith"], ["mosque", "faith"], ["synagogue", "faith"], ["cathedral", "faith"], ["minster", "faith"], ["grandmosque", "faith"], ["academy", "faith"]]:
+			if link[0] == s.type and has_page(link[1], realm):
 				box.add_child(Look.button(tr("page." + link[1]), func() -> void: play.open_page(link[1])))
 		box.add_child(_keep("site", Look.button("", func() -> void:
 			village.demolish(s)
@@ -1078,9 +1109,9 @@ func _status(s: Dictionary) -> String:
 	if s.has("fire"):
 		return tr("site.fire_on" if s.fire >= 1.0 else ("site.fire_low" if s.fire > 0.0 else ("site.fire_out" if village._lived_in(s) else "site.empty_house")))
 	match s.type:
-		"landing", "harbour":
+		"landing", "harbour", "stoneharbour":
 			return tr("site.landing_now" if village.trader_docked() else ("site.landing_wait" if village.trader_time() > -INF and village.trader_time() < float(Data.rules.trader.sails_seconds) else "site.landing_past"))
-		"tower", "bastion", "highfort":
+		"tower", "bastion", "highfort", "stonetower", "citadel":
 			return Game.say("site.tower", {"archers": Village.posts_of(s)})
 		"store":
 			return tr("site.store")
@@ -1089,7 +1120,7 @@ func _status(s: Dictionary) -> String:
 	var text := note_text(s)
 	if def.has("crops") and s.note == "growing":
 		text = Game.say("site.ripe", {"n": int(s.ripe * 100)}) + " " + text
-	elif def.has("forest") and s.has("game"):
+	elif def.has("forest") and s.has("game") and s.type != "woodcutter":
 		text += "\n" + Game.say("site.game", {"n": int(s.game * 100)})
 	return text
 

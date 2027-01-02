@@ -1,8 +1,9 @@
 class_name Menu extends Control
 ## All pages with buttons: the title menu, the pause menu, saves, settings, controls.
 
-const GROWN := "res://assets/principality.save"      # a realm of the third age that comes with the game
-const GROWN_SEED := 43
+const STARTS := ["shore", "village", "grown", "kingdom"]
+const GROWN := {"grown": "res://assets/principality.save", "kingdom": "res://assets/kingdom.save"}      # realms of later ages that come with the game
+const GROWN_SEED := 43      # both grew in this valley
 const NAMES := 24         # villages that have a name to offer
 
 var play: Play            # null on the title screen
@@ -175,20 +176,20 @@ func _new() -> Control:
 		_plan.seed = randi() % 1000000
 		_valley.show_seed(_plan.seed))
 	var starts: Array[Button] = []
-	for start: String in ["shore", "village", "grown"]:
+	for start: String in STARTS:
 		starts.append(_start_card(start))
 	var show := func() -> void:
 		for i in starts.size():
-			starts[i].set_pressed_no_signal(["shore", "village", "grown"][i] == _plan.start)
-		elsewhere.disabled = _plan.start == "grown"      # that one stands where it stands
-		_valley.show_seed(GROWN_SEED if _plan.start == "grown" else _plan.seed)
+			starts[i].set_pressed_no_signal(STARTS[i] == _plan.start)
+		elsewhere.disabled = GROWN.has(_plan.start)      # those stand where they stand
+		_valley.show_seed(GROWN_SEED if GROWN.has(_plan.start) else _plan.seed)
 	for i in starts.size():
 		starts[i].pressed.connect(func() -> void:
 			Sound.ui("click")
-			_plan.start = ["shore", "village", "grown"][i]
+			_plan.start = STARTS[i]
 			show.call())
 	show.call()
-	var words := Look.note(tr("mode.cozy.d" if Game.settings.cozy else "mode.hard.d") + " " + tr("mode.any_time"), 800, 18, Look.DIM)
+	var words := Look.note(tr("mode.cozy.d" if Game.settings.cozy else "mode.hard.d") + " " + tr("mode.any_time"), 880, 18, Look.DIM)
 	words.custom_minimum_size.y = 74
 	var modes := _choice([[false, "mode.hard"], [true, "mode.cozy"]], func() -> Variant: return Game.settings.cozy, func(v: Variant) -> void:
 		Game.settings.cozy = v
@@ -202,11 +203,11 @@ func _new() -> Control:
 func _start_card(start: String) -> Button:
 	var picture := TextureRect.new()
 	picture.texture = load("res://assets/ages/%s.webp" % start)
-	picture.custom_minimum_size = Vector2(252, 142)
+	picture.custom_minimum_size = Vector2(204, 126)
 	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 	picture.clip_contents = true
-	var inside := Look.column([picture, Look.label(tr("new." + start), 21, Look.HONEY, true), Look.note(tr("new.%s.d" % start), 252, 17)], 4)
+	var inside := Look.column([picture, Look.label(tr("new." + start), 21, Look.HONEY, true), Look.note(tr("new.%s.d" % start), 204, 17)], 4)
 	for c: Control in [inside] + inside.get_children():
 		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	inside.position = Vector2(6, 6)
@@ -216,7 +217,7 @@ func _start_card(start: String) -> Button:
 	b.focus_mode = Control.FOCUS_NONE
 	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	b.add_child(inside)
-	b.custom_minimum_size.x = 264
+	b.custom_minimum_size.x = 216
 	inside.minimum_size_changed.connect(func() -> void: b.custom_minimum_size.y = inside.get_combined_minimum_size().y + 12.0)
 	return b
 
