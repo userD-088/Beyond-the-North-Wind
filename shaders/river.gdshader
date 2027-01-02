@@ -28,12 +28,13 @@ float scene_z(vec2 uv, mat4 inv) {
 vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv) {
 	float stride = 0.6;
 	vec3 p = from;
+	vec4 passed = vec4(0.0);          // the last thing beyond the water the ray went behind: woods have no holes one could see the sky through
 	for (int i = 0; i < steps; i++) {
 		vec3 next = p + dir * stride;
 		vec4 c = proj * vec4(next, 1.0);
 		vec2 uv = c.xy / c.w * 0.5 + 0.5;
 		if (c.w <= 0.0 || uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) {
-			return vec4(0.0);
+			return passed;
 		}
 		float gap = scene_z(uv, inv) - next.z;
 		if (gap > 0.0 && gap < stride * 2.0 + 3.0) {
@@ -46,15 +47,19 @@ vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv) {
 			}
 			vec4 e = proj * vec4(b, 1.0);
 			uv = e.xy / e.w * 0.5 + 0.5;
+			vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(1.0), vec2(0.94), uv);
+			vec4 found = vec4(textureLod(screen, uv, 0.0).rgb, edge.x * edge.y);
 			if (scene_z(uv, inv) - b.z < 0.7 + stride * 0.15) {      // else the ray only passed behind something
-				vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(1.0), vec2(0.94), uv);
-				return vec4(textureLod(screen, uv, 0.0).rgb, edge.x * edge.y);
+				return found;
+			}
+			if (scene_z(uv, inv) < from.z - 2.0) {
+				passed = found;
 			}
 		}
 		p = next;
 		stride *= 1.17;
 	}
-	return vec4(0.0);
+	return passed;
 }
 
 void fragment() {

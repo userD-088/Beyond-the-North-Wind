@@ -202,7 +202,8 @@ func _make_top() -> void:
 	bar.add_child(line)
 	var name := _keep("top", Look.title("", 19), func(l: Label) -> void: l.text = tr(realm.place_name()) if realm.place_name() != "" else tr("age.%d" % realm.age)) as Label
 	var season := _keep("top", Look.label("", 17, Look.CREAM), func(l: Label) -> void:
-		l.text = tr("top.midsummer") if village.trial and village.trial.kind == "watch" else Game.say("top.season", {"age": tr("age.%d" % realm.age), "season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
+		var night: String = {"watch": "top.watch", "torch": "top.torch"}.get(village.trial.kind if village.trial else "", "")
+		l.text = tr(night) if night else Game.say("top.season", {"age": tr("age.%d" % realm.age), "season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
 	var when := Button.new()
 	when.flat = true
 	when.pressed.connect(func() -> void: play.open_page("goals"))
@@ -521,6 +522,8 @@ func _make_trial() -> void:
 			return tr("trial.%s.%s.d" % [trial.kind, trial.state]) if trial.state == "won" else tr("news.missed." + village.quest)
 		if trial is Song:
 			return Game.say("trial.song.stands", {"n": trial.verse + 1, "of": trial.rules.rounds.size()}) + ". " + (Game.say("trial.song.ours", {"n": trial.played, "of": trial.tune.size()}) if trial.listening() else tr("trial.song.listen"))
+		if trial.kind == "torch":
+			return tr("trial.torch.stands")
 		if trial.kind == "watch":
 			return Game.say("trial.watch.stands", {"n": trial.burning(), "of": trial.fires.size(), "least": trial.rules.least})
 		return Game.say("trial.hunt.stands", {"n": trial.nets.size(), "of": trial.ready.size()})
@@ -536,7 +539,12 @@ func _make_trial() -> void:
 	leave.icon = load("res://assets/icons/family.png")
 	leave.add_theme_constant_override("icon_max_width", 28)
 	var buttons := [leave]
-	if village.cozy:
+	if trial.kind == "torch":
+		var up := Look.button(tr("trial.torch.go"), trial.carry_up)
+		up.icon = load("res://assets/icons/warmth.png")
+		up.add_theme_constant_override("icon_max_width", 28)
+		buttons.push_front(_keep("top", up, func(b: Button) -> void: b.visible = trial.state == ""))
+	elif village.cozy:
 		var captain := Look.button(tr("trial.captain"), func() -> void:
 			trial.led = not trial.led
 			Sound.ui("order"), _wrap(tr("trial.captain.d")))
@@ -544,7 +552,7 @@ func _make_trial() -> void:
 		buttons.push_front(_keep("top", captain, func(b: Button) -> void:
 			b.set_pressed_no_signal(trial.led)
 			b.visible = trial.state == ""))
-	_place_panel(([] if trial is Song else [time]) + [_keep("top", Look.note("", 620, 21), func(l: Label) -> void: l.text = stands.call()),
+	_place_panel(([] if trial is Song or trial.kind == "torch" else [time]) + [_keep("top", Look.note("", 620, 21), func(l: Label) -> void: l.text = stands.call()),
 		_keep("top", Look.note(tr("trial.%s.how" % trial.kind), 620, 17), func(l: Label) -> void: l.visible = trial.state == "")], buttons)
 
 

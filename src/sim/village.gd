@@ -1868,13 +1868,16 @@ func overgrow(place: String) -> void:
 	cleared = [Land.cell(foot)]
 
 
-## An old place that asks for more than an offering: the stone head on its hill, or the swamp with what lives in it.
+## An old place that asks for more than an offering: the stone head on its hill, the swamp with what lives in it, or the mountain behind the woods.
 func stand_before(place: String, what: String = Data.places[place].trial) -> void:
 	quest = place
 	camp = true
 	visit = {}
 	raid = {}
 	trial = Trial.make(self, what)
+	if what == "torch":
+		trial.begin()
+		return
 	var middle := trial.ground()
 	for c in land.trees_near(Land.cell(middle), 48.0 if what == "hunt" else 21.0):
 		land.fell(c)

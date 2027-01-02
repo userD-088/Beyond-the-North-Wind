@@ -10,7 +10,7 @@ const MIDDLE := 65.0
 const FAR := 130.0          # beyond that only the plainest mesh, which also throws the shadow of all but the nearest
 ## Which motion belongs to an act, and with something in hand to that instead.
 const CLIPS := {
-	Act.STAND: {0: "stand", Hand.SPEAR: "guard", Hand.SWORD: "guard", Hand.PIKE: "guard", Hand.BATTLE_AXE: "guard"}, Act.WALK: {0: "walk", Hand.SPEAR: "march", Hand.SWORD: "march", Hand.PIKE: "march", Hand.BATTLE_AXE: "march", Hand.SACK: "carry", Hand.TORCH: "torch"},
+	Act.STAND: {0: "stand", Hand.SPEAR: "guard", Hand.SWORD: "guard", Hand.PIKE: "guard", Hand.BATTLE_AXE: "guard", Hand.TORCH: "torch"}, Act.WALK: {0: "walk", Hand.SPEAR: "march", Hand.SWORD: "march", Hand.PIKE: "march", Hand.BATTLE_AXE: "march", Hand.SACK: "carry", Hand.TORCH: "torch"},
 	Act.RUN: {0: "run", Hand.SPEAR: "charge", Hand.SWORD: "charge", Hand.PIKE: "charge", Hand.BATTLE_AXE: "charge"}, Act.STRIKE: {0: "hammer", Hand.SPEAR: "strike", Hand.SWORD: "strike", Hand.PIKE: "strike", Hand.BATTLE_AXE: "strike", Hand.AXE: "chop"}, Act.BRACE: {0: "brace"}, Act.SHOOT: {0: "shoot"},
 	Act.FALLEN: {0: "fall"}, Act.WORK: {0: "stoop"}, Act.SIT: {0: "sit"}, Act.KNEAD: {0: "knead"}, Act.TALK: {0: "talk"}, Act.CHEER: {0: "cheer"}, Act.KNEEL: {0: "kneel"}, Act.GRAZE: {0: "stoop"}}
 const RIDING := {Act.STAND: "ride", Act.WALK: "ride", Act.RUN: "gallop", Act.STRIKE: "ride_strike", Act.SHOOT: "ride_shoot"}
@@ -39,7 +39,7 @@ const LOOKS := {
 
 ## How one kind does one thing, looked up once and then only read.
 class Way:
-	enum { LOOP, STEP, ONCE }
+	enum { LOOP, STEP, ONCE, STILL }
 	var sets: Array            # near, middle, far and very far of the body
 	var look := ""             # which list of LOOKS, "" for animals
 	var kind := ""
@@ -166,6 +166,8 @@ func _way(kind: String, act: Act, hand: Hand) -> Way:
 	w.frames = figure.clips[clip][1]
 	if clip in ONCE:
 		w.runs = Way.ONCE
+	elif clip in STEPS and act == Act.STAND:
+		w.runs = Way.STILL
 	elif clip in STEPS or clip in ["run", "charge", "gallop"]:
 		w.runs = Way.STEP
 		w.length = figure.strides.walk if clip in STEPS else figure.strides.run
@@ -181,6 +183,8 @@ func _phase(way: Way, metres: float, t: float, dress: int) -> float:
 			return clampf(t, 0.0, 0.9999)
 		Way.STEP:
 			return fposmod(metres / way.length, 1.0)
+		Way.STILL:       # in the middle of a step, where the feet are side by side
+			return 0.25 + 0.015 * sin(_now * 1.3 + dress)
 	return fposmod(_now / way.length + dress * 0.618, 1.0)
 
 

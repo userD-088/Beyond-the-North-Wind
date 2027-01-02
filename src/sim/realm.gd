@@ -882,10 +882,10 @@ func go_along() -> void:
 	field = Village.new(rng.randi() % 1000000, self, Data.places[to].get("plot", "river"))
 	field.time = now()
 	field.families = 5
+	field.land.freeze(home().land.frozen)
 	if Data.places[to].has("trial"):
 		field.stand_before(to)
 	else:
-		field.land.freeze(home().land.frozen)
 		field.overgrow(to)
 	_listen(field)
 	place_changed.emit()

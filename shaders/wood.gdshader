@@ -7,6 +7,7 @@ instance uniform float built : hint_range(0.0, 1.0) = 1.0;
 instance uniform float hearth : hint_range(0.0, 1.0) = 1.0;
 instance uniform vec4 was = vec4(0.0);           // the owner has it painted: this colour gives way ...
 instance uniform vec4 paint = vec4(0.0);         // ... to that one
+instance uniform float signs : hint_range(0.0, 1.0) = 0.0;      // the old pictures in the stones light up, from the foot to the top
 varying flat int stuff;
 varying flat float own;                 // no two houses have quite the same wood
 varying vec3 at;
@@ -57,6 +58,10 @@ void fragment() {
 			rough = mix(rough, 0.32, polish);
 		}
 		float dyed = clamp(t.a * 1.25 - 0.25, 0.0, 1.0);
+		if (stuff == 23) {
+			EMISSION = linear(vec3(0.42, 0.92, 0.84)) * 2.6 * (1.0 - dyed) * smoothstep(0.0, 0.35, signs * 1.35 - at.y * 0.2) * (0.78 + 0.22 * sin(world_time * 1.7 + at.x * 0.9 + at.y * 1.3));
+			dyed = 1.0;
+		}
 		vec3 bare = vec3(1.0);
 		if ((stuff >= 6 && stuff <= 8) || stuff == 22) {       // under the paint is wood, and carvings wear bare on their ridges
 			float worn = texture(noise_tex, vec2(at.x + at.z, at.y) * 0.31 + own * 7.0).r * 0.65 + texture(noise_tex, vec2(at.x + at.z, at.y) * 1.9 + own).r * 0.35;

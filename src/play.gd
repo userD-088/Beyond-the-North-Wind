@@ -14,6 +14,7 @@ var eye: Eye
 var marks: Marks
 var hud: Hud
 var menu: Control                          # the open menu or page, or null
+var film: Film                             # as long as one runs, nobody does anything
 
 var speed := 1.0
 var paused := false
@@ -90,7 +91,7 @@ func build() -> void:
 		eye.go(village.foot_of_hill() + up * 5.0, 50.0)
 		eye.place()
 		tool = Tool.CHOP
-		hud.card.call_deferred("place." + village.quest, "visit.begin.d")
+		_greet("visit.begin.d")
 	elif village.camp:
 		eye.go(Village.FIRE, 70.0)
 		var card := "field.storm" if village.raid.get("way", "") == "fort" else "field.begin"
@@ -112,6 +113,9 @@ func build() -> void:
 
 
 func _process(dt: float) -> void:
+	if film:             # nobody does anything meanwhile, but the fires burn and the beast breathes
+		world.show_frame(dt, minf(dt, 0.1))
+		return
 	var live := 0.0
 	if village.over == "" and not paused and menu == null:
 		live = minf(dt, 0.1) * speed
@@ -165,15 +169,37 @@ func _face_trial() -> void:
 		trial.over.connect(func() -> void:
 			Sound.ui("gusli")
 			hud.card("trial.song.won", "trial.song.won.d"))
-	if trial.kind != "hunt":
-		var out := (village.foot_of_hill() - village.land.hill).normalized()
-		eye.turn = atan2(-out.x, out.y) + 0.35
-		eye.tilt = -0.26
-		eye.go(village.land.hill + out * 2.0, 36.0)
-	else:
-		eye.go(trial.sled().lerp(trial.pos, 0.5), 52.0)
+	match trial.kind:
+		"watch", "song":
+			var out := (village.foot_of_hill() - village.land.hill).normalized()
+			eye.turn = atan2(-out.x, out.y) + 0.35
+			eye.tilt = -0.26
+			eye.go(village.land.hill + out * 2.0, 36.0)
+		"hunt": eye.go(trial.sled().lerp(trial.pos, 0.5), 52.0)
+		"torch":        # past the fire and over the woods to the top of the mountain
+			eye.tilt = -0.20
+			eye.lift = 0.22
+			eye.go(Village.FIRE + Vector2(0, -6), 44.0)
 	eye.place()
-	hud.card.call_deferred("place." + village.quest, "trial.%s.begin" % trial.kind)
+	_greet("trial.%s.begin" % trial.kind)
+
+
+## The first time at an old place there is a film. Then, as always, what it is called and what it asks of us.
+func _greet(below: String) -> void:
+	var words := func() -> void: hud.card("place." + village.quest, below)
+	var shots := Film.arrival(self)
+	if shots.is_empty() or realm.deeds.has("seen." + village.quest):
+		words.call_deferred()
+	else:
+		realm.deeds["seen." + village.quest] = true
+		show_film(shots, words)
+
+
+func show_film(shots: Array[Dictionary], after := Callable()) -> void:
+	film = Film.new(self, shots)
+	if after.is_valid():
+		film.over.connect(after)
+	add_child(film)
 
 
 ## The eye turns round slowly and looks back through the gate, over the fire and down the road.
@@ -369,7 +395,7 @@ func pick(site: Dictionary) -> void:
 # --- the hand ----------------------------------------------------------------
 
 func _unhandled_input(e: InputEvent) -> void:
-	if menu or village.over != "":
+	if menu or film or village.over != "":
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		_key(e)
@@ -751,7 +777,7 @@ func _show_hand(mouse: Vector2) -> void:
 func _mark_trial(mouse: Vector2) -> void:
 	var trial := village.trial
 	var beat := 0.5 + 0.5 * sin(Time.get_ticks_msec() * 0.007)
-	if trial is Trek:
+	if trial is Trek or trial.kind == "torch":
 		return
 	if trial is Song:
 		if trial.listening() and _fire_at(mouse) >= 0:
@@ -1000,11 +1026,15 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 				_new_groups()
 			Sound.ui("horn")
 			hud.card("news." + key, "", args)
-		_ when key.begins_with("found") and village.quest != "":
+		_ when key == "found." + village.quest:
 			drop_tool()
-			Sound.ui("gusli")
+			selected.clear()
 			var trial := "trial.%s.won" % village.trial.kind if village.trial else "visit.done"
-			hud.card(trial, trial + ".d")
+			if Film.gift(self).is_empty():
+				Sound.ui("gusli")
+				hud.card(trial, trial + ".d")
+			else:
+				show_film(Film.gift(self))
 		_ when key.begins_with("missed"):
 			Sound.ui("drum")
 			hud.card("trial.%s.lost" % village.trial.kind, "news." + key)

@@ -477,6 +477,8 @@ func game() -> void:
 		v.time = float(opts.get("clock", "8")) * 60.0
 		var at: String = opts.get("place", "shore")      # or seconds into the watch at stone_head, into the hunt in the dragon_swamp
 		r.parties.append({"kind": "explorers", "to": at, "there": true, "left": 0.0, "whole": 1.0, "load": {}, "from": "home", "families": 0})
+		if not opts.has("film") or opts.has("gift"):
+			r.deeds["seen." + at] = true
 		r.go_along()
 		v = r.place()
 		if v.trial:
@@ -590,6 +592,13 @@ func game() -> void:
 	if opts.has("x"):
 		p.eye.spot = Vector2(float(opts.x), float(opts.z))
 	p.eye.place()
+	if opts.has("climb"):      # so far up the golden mountain
+		p.world.trial.climb = float(opts.climb)
+		p.world.trial.fire = float(opts.get("fire", "1"))
+	if opts.has("stand"):      # the camera anywhere, looking anywhere:  stand=x,y,z,x,y,z
+		var n := Array(opts.stand.split(",")).map(func(f: String) -> float: return float(f))
+		p.eye.set_process(false)
+		p.eye.stand(Vector3(n[0], n[1], n[2]), Vector3(n[3], n[4], n[5]))
 	for i in int(opts.get("lead", "0")):
 		if v.over == "":
 			v.tick(0.05)
@@ -613,6 +622,19 @@ func game() -> void:
 		p.menu.open(what.get_slice(":", 1))
 	elif what.begins_with("page:"):
 		p.open_page(what.get_slice(":", 1))
+	if opts.has("film"):       # the film at an old place, after so many seconds:  film=3,10,18 gift=1
+		if p.film == null:
+			p.show_film(Film.gift(p) if opts.has("gift") else Film.arrival(p))
+		p.film.set_process(false)
+		for second: String in opts.film.split(","):
+			p.film._at = 0
+			p.film._time = float(second)
+			while p.film._time > float(p.film.shots[p.film._at].s):
+				p.film._time -= float(p.film.shots[p.film._at].s)
+				p.film._at += 1
+			p.film._show()
+			await snap("_" + second, 4)
+		return
 	get_viewport().warp_mouse(mouse)
 	if opts.has("drag"):       # drag=x1,y1 to mx,my on the screen, button still held
 		p._left = true

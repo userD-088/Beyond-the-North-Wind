@@ -245,7 +245,7 @@ def scratched():
         sun(d, 0.80 * S, 0.86 * S, 0.085 * S, 255, False); x, y = 0.13, 0.86
         d.line([(x * S, y * S), ((x + 0.02) * S, (y - 0.06) * S)], fill=255, width=int(w * 1.4)); d.ellipse([(x + 0.012) * S, (y - 0.09) * S, (x + 0.036) * S, (y - 0.064) * S], fill=255); d.line([((x - 0.06) * S, (y + 0.03) * S), (x * S, y * S), ((x + 0.05) * S, (y + 0.03) * S)], fill=255, width=w); d.line([((x - 0.09) * S, (y + 0.035) * S), ((x + 0.09) * S, (y + 0.035) * S)], fill=255, width=w); d.line([((x + 0.02) * S, (y - 0.04) * S), ((x + 0.08) * S, (y - 0.05) * S)], fill=255, width=w)
         for i in range(7): u, v = 0.42 + i * 0.035, 0.40 + 0.05 * math.sin(i * 0.9) + i * 0.006; d.ellipse([(u - 0.007) * S, (v - 0.013) * S, (u + 0.007) * S, (v + 0.013) * S], fill=255)
-    m = bare(photo("rock_face_03"), 0.8, 0.7); k = draw(paint); k = soft(k, 1.5) * (0.7 + 0.5 * soft(rng.random((N, N)).astype(np.float32), 2)); m["c"] = m["c"] * (1 + 0.75 * k)[..., None]; m["n"] = np.clip(m["n"] + slope(-k, 5), -0.95, 0.95); return m
+    m = bare(photo("rock_face_03"), 0.8, 0.7); k = draw(paint); k = soft(k, 1.5) * (0.7 + 0.5 * soft(rng.random((N, N)).astype(np.float32), 2)); m["c"] = m["c"] * (1 + 0.75 * k)[..., None]; m["n"] = np.clip(m["n"] + slope(-k, 5), -0.95, 0.95); m["m"] = 1 - np.clip(k, 0, 1); return m      # the mask finds the pictures again, so that they can glow
 
 def made():
     """Building materials. The order is the order of Kit.Stuff."""

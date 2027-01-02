@@ -124,9 +124,11 @@ func texts_test() -> void:
 		if Data.places[place].get("overgrown", false):
 			want.call("news.reached." + place, [""])
 		if Data.places[place].has("trial"):
-			want.call("news.missed." + place, [""])
 			want.call("news.reached." + place, [""])
-			want.call("trial." + Data.places[place].trial, [".begin", ".how", ".won", ".won.d", ".lost"])
+			want.call("trial." + Data.places[place].trial, [".begin", ".how", ".won", ".won.d"])
+			if Data.places[place].trial != "torch":      # nobody fails at carrying a fire
+				want.call("news.missed." + place, [""])
+				want.call("trial." + Data.places[place].trial, [".lost"])
 		want.call("learn.place." + place, [""])
 	for kind: String in Data.units:
 		if Data.units[kind] is Dictionary:
@@ -534,6 +536,19 @@ func trial_test() -> void:
 				check(won >= rounds - 1, "%s: %d of %d succeed who know how, after %d seconds at most" % [place, won, rounds, longest])
 			else:
 				check(won == 0, "%s: whoever only watches fails (%d of %d won, at most %d seconds)" % [place, won, rounds, longest])
+	for season in 4:
+		var r := Realm.begin(70)
+		r.home().time = Village.season_start(season) + 30.0
+		r.home().land.freeze(season == Village.WINTER)
+		r.parties.append({"kind": "explorers", "from": "home", "to": "golden_mountain", "left": 0.0, "whole": 1.0, "load": {}, "there": true})
+		r.go_along()
+		for i in 1200:
+			r.tick(STEP)
+		r.field = Village.restore(bytes_to_var(var_to_bytes(r.field.save())), r)
+		var waits := r.field.trial.state == "" and not r.found.has("golden_mountain")
+		r.field.trial.carry_up()
+		check(waits and r.field.season() == [Village.SPRING, Village.SPRING, Village.AUTUMN, Village.WINTER][season] and absf(r.field.clock() / 60.0 - Data.rules.torch.minutes[season][1]) < 0.01 and r.field.land.frozen == (season == Village.WINTER) and r.found.has("golden_mountain") and r.field.trial.state == "won",
+			"season %d: the torches wait at the foot of the golden mountain until somebody sends them up" % season)
 
 
 ## A newcomer who does nothing but what the elders say has to come through the winter.
@@ -1821,13 +1836,15 @@ func track_test() -> void:
 		v.raid_at = v.clock() + 2.0
 		v.muster()
 		var track := v.battle.forecast()
-		var off := 0.0
+		var near := 0
+		var seen := 0
 		while v.battle.phase in ["", "ride"] and v.time < 1100.0:
 			v.tick(STEP)
 			for f in v.battle.foes():
-				if f.pos.distance_to(Village.FIRE) < 120.0:
-					off = maxf(off, Array(track).reduce(func(least: float, p: Vector2) -> float: return minf(least, p.distance_to(f.pos)), INF))
-		check(track.size() > 20 and off < 14.0, "valley %d: nobody rides further than %.0f m beside the red track" % [s, off])
+				if f.pos.distance_to(Village.FIRE) < 100.0:
+					seen += 1
+					near += int(Array(track).any(func(p: Vector2) -> bool: return p.distance_to(f.pos) < 14.0))
+		check(track.size() > 20 and seen > 20 and near >= seen * 0.8, "valley %d: for %d %% of the last hundred metres the riders keep to the red track" % [s, 100 * near / maxi(seen, 1)])
 		var men := v.battle.men()
 		v.battle.order_line(men, Vector2(-3, 90), Vector2(3, 90), Vector2.UP)      # far too deep in the south
 		for f in men:

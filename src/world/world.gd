@@ -33,7 +33,7 @@ var _convoy: Array[MeshInstance3D] = []     # sleds of merchants, in winter
 var _fleet: Array[MeshInstance3D] = []      # ships of raiders
 var _parted := INF               # seconds since the raiders pushed off again
 var _hearth: Node3D
-var _altar: MeshInstance3D       # the old sanctuary, while some of us are there
+var altar: MeshInstance3D       # the old sanctuary, while some of us are there
 var _omens: OmenView
 var _torches: Array[Node3D] = []
 var _seen := {}                  # fighter id -> [shown position, stride]
@@ -92,7 +92,7 @@ func _init(v: Village, laid: Scenery = null) -> void:
 		t.visible = false
 		_torches.append(t)
 	if v.trial:
-		trial = TrekView.new(self) if v.trial is Trek else TrialView.new(self)
+		trial = TrekView.new(self) if v.trial is Trek else PeakView.new(self) if v.trial.kind == "torch" else TrialView.new(self)
 		add_child(trial)
 	elif v.quest != "":
 		_uncover()
@@ -130,9 +130,9 @@ func _uncover() -> void:
 	var out := (foot - village.land.hill).normalized()
 	var aside := out.orthogonal()
 	var turn := atan2(out.x, out.y)
-	_altar = _building("shoreshrine", 0, village.land.hill, turn)
+	altar = _building("shoreshrine", 0, village.land.hill, turn)
 	for f: Array in Models.marks("shoreshrine", "fire"):
-		_burn(_altar, f[0], f[1], f[2], f[3], false)
+		_burn(altar, f[0], f[1], f[2], f[3], false)
 	for i in 2:
 		_building("lion", i, foot - out * 3.5 + aside * (2.7 - 5.4 * i), turn)
 	for i in int((foot.distance_to(village.land.hill) - 9.0) / 1.7):
@@ -491,9 +491,9 @@ func show_frame(dt: float, live: float) -> void:
 		if part.name.begins_with("Flame"):
 			part.scale = Vector3.ONE * 1.35 * maxf(blaze, 1.0)
 	ear.burning = village.hearth
-	if _altar:
-		tell(_altar, "hearth", float(village.done.has("offered")))
-		_tend(_altar, float(village.done.has("offered")), flicker, 1.0)
+	if altar:
+		tell(altar, "hearth", float(village.done.has("offered")))
+		_tend(altar, float(village.done.has("offered")), flicker, 1.0)
 	for s in village.sites:
 		var node: MeshInstance3D = _nodes[s.id]
 		var stands: float = s.built

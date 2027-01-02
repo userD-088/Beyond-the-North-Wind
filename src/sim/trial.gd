@@ -1,5 +1,6 @@
 class_name Trial extends RefCounted
-## What an old place asks of those who come there: to keep the fires alight through the shortest night, or to catch a dragon alive.
+## What an old place asks of those who come there: to keep the fires alight through the shortest night, to catch a dragon alive,
+## or to carry the fire of their own hearth up a mountain.
 ## Nobody dies of it. Whoever fails goes home and may come again.
 
 signal gusted                              # the wind has got at some of the fires
@@ -11,7 +12,7 @@ const SAVED := ["state", "clock", "led", "fires", "keepers", "calls", "gust", "p
 
 var village: Village:                      # held weakly, the village owns the trial
 	get: return _village.get_ref()
-var kind := ""                             # "watch" or "hunt"
+var kind := ""                             # "watch", "hunt" or "torch"
 var rules := {}
 var state := ""                            # "" as long as it lasts, then "won" or "lost"
 var clock := 0.0
@@ -64,13 +65,13 @@ func begin() -> void:
 		for i in int(rules.keepers):
 			keepers.append({"turn": TAU * i / float(rules.keepers), "goes": -1, "work": 0.0, "speed": 0.0})
 		gust = rules.gusts[0]
-	else:
+	elif kind == "hunt":
 		pos = ground() + Vector2(0, -26)
 		aim.resize(int(rules.bands))
 		for b in int(rules.bands):
 			ready.append(true)
 			for p in Battle.cluster(sled() + Vector2((b - 1.5) * 7.0, -5.0), int(rules.heads)):
-				village.battle.enlist("spear", p)
+				village.battle.enlist("spear", p).face = (pos - p).normalized()
 	_set_sun()
 
 
@@ -80,10 +81,9 @@ func tick(dt: float) -> void:
 		_set_sun()
 		if led and fmod(clock, 1.0) < dt:
 			let_captain_lead()
-		if kind == "watch":
-			_watch(dt)
-		else:
-			_hunt(dt)
+		match kind:
+			"watch": _watch(dt)
+			"hunt": _hunt(dt)
 	elif kind == "hunt":
 		village.battle.tick(dt)
 		speed = 0.0
@@ -91,7 +91,14 @@ func tick(dt: float) -> void:
 
 ## The light goes through the hours of the night, or from the afternoon to the dusk, while the trial lasts.
 func _set_sun() -> void:
-	village.time = village.year() * Village.season_start(4) + lerpf(rules.minutes[0], rules.minutes[1], clampf(clock / float(rules.seconds), 0.0, 1.0)) * 60.0
+	var hours: Array = rules.minutes[village.season()] if kind == "torch" else rules.minutes      # the mountain can be climbed on any evening of the year; those of spring and summer are alike
+	village.time = village.year() * Village.season_start(4) + lerpf(hours[0], hours[1], clampf(clock / float(rules.seconds), 0.0, 1.0)) * 60.0
+
+
+## The torches set out for the top.
+func carry_up() -> void:
+	if kind == "torch" and state == "":
+		_end("won")
 
 
 func _end(how: String) -> void:

@@ -82,6 +82,7 @@ func _prepare() -> void:
 	var lie := ImageTexture.create_from_image(_lie)
 	_holes = Image.create(Land.N, Land.N, false, Image.FORMAT_R8)
 	water.shader = preload("res://shaders/river.gdshader")
+	water.render_priority = -1      # or flames and smoke before the river would be painted over
 	water.set_shader_parameter("elk", preload("res://assets/elk.png"))
 	water.set_shader_parameter("holes", ImageTexture.create_from_image(_holes))
 	water.set_shader_parameter("map", map)

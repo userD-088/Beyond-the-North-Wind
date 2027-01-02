@@ -455,9 +455,69 @@ def arrow():
     return string + 0.9 * air * np.interp(t, (0, 0.03, 0.3, s), (0, 1, 0.5, 0))
 
 
+# --- two pieces of music -----------------------------------------------------
+
+D2, A2, D3, F3, G3, A3, C4, D4, E4, F4, FIS4, G4, A4, D5, E5 = 73.4, 110.0, 146.8, 174.6, 196.0, 220.0, 261.6, 293.7, 329.6, 349.2, 370.0, 392.0, 440.0, 587.3, 659.3
+
+
+def voices(f, seconds, many=5, swell=0.35):
+    """Some people hum the same tone, none of them quite in tune, each with a little shake of their own."""
+    t = clock(seconds)
+    x = np.zeros((2, len(t)))
+    for v in range(many):
+        drift = f * (1 + 0.0035 * rng.normal() + 0.0030 * np.sin(TAU * rng.uniform(4.4, 5.6) * t + 6 * rng.random()) * np.minimum(t / 1.5, 1) + 0.0020 * np.sin(TAU * rng.uniform(0.1, 0.3) * t + 6 * rng.random()))
+        phase = TAU * np.cumsum(drift) / SR
+        one = sum(np.sin(phase * k + 6 * rng.random()) / k ** 1.1 for k in range(1, 15) if f * k < 5000)
+        side = (v + 0.5) / many * np.pi / 2
+        x += one * np.array([[np.cos(side)], [np.sin(side)]])
+    mouth = lambda q: bump(400, 0.55)(q) + 0.50 * bump(880, 0.35)(q) + 0.10 * bump(2600, 0.3)(q)
+    return np.stack([shaped(s, mouth) for s in x]) * bell_curve(len(t), swell) / many
+
+
+def beat(gain=1.0):
+    """One stroke on a large frame drum."""
+    t = clock(1.6)
+    return (glide(52 + 40 * np.exp(-t / 0.04)) * np.exp(-t / 0.34) + 0.25 * burst(1.6, 0.03, 70, 700, 0.002)) * gain
+
+
+def mixed(x, sound, at, gain=1.0):
+    """Like put, for something that is already to be heard from both sides."""
+    for side in (0, 1):
+        put(x[side], sound[side], at, gain)
+
+
+def ancient():
+    """Somebody was here before us: deep voices, a few strings, a drum like a heart, and far away a horn."""
+    x = np.zeros((2, int(25.5 * SR)))
+    for f, at, s, gain in ((D2, 0.0, 17.0, 1.0), (A2, 0.6, 15.5, 0.7), (D3, 5.5, 12.0, 0.55), (F3, 10.5, 6.5, 0.40), (G3, 14.0, 4.6, 0.42), (D2, 14.5, 10.0, 1.1), (A2, 14.8, 9.6, 0.8), (A3, 15.0, 8.6, 0.55), (D3, 15.0, 9.6, 0.7), (D4, 16.6, 7.2, 0.45), (F4, 18.2, 5.4, 0.28)):
+        mixed(x, voices(f, s, 6, 0.40), at, gain * 1.5)
+    for at, notes, step in ((1.4, (D3, A3, D4, F4, E4), 0.52), (5.0, (C4, A3, G3, A3), 0.60), (8.2, (D3, A3, C4, D4, F4, E4), 0.46), (11.6, (C4, D4, A3, G3, F3), 0.50),
+            (14.7, (D3, A3, D4, E4, F4, A4, F4, E4, D4, A3), 0.27), (17.5, (G3, D4, G4, A4, G4, F4, E4, D4), 0.29), (20.2, (D3, A3, D4, F4, A4, D5), 0.34)):
+        for i, f in enumerate(notes):
+            put(x, pluck(f, 3.0, 0.92), at + i * step + rng.uniform(-0.012, 0.012), 0.30 + 0.05 * (i == 0), 0.35 * np.sin(i * 1.9))
+    for at, gain in ((7.4, 0.7), (7.8, 0.45), (9.3, 0.7), (9.7, 0.45), (11.2, 0.75), (11.6, 0.5), (13.0, 0.85), (13.4, 0.55), (14.6, 1.2), (16.0, 0.8), (17.4, 1.0), (18.8, 0.8), (20.2, 1.2)):
+        put(x, beat(gain), at, 0.95)
+    for at, f, s in ((9.6, A3, 1.0), (10.5, D4, 2.6), (15.9, D4, 0.9), (16.7, F4, 0.9), (17.5, G4, 1.2), (18.6, A4, 1.5), (20.2, D4, 3.2)):
+        put(x, blow(f / 2, s, 0.045, 0.97), at, 1.0, 0.4)
+    return room(x, 3.6, 0.75, 2400) * np.interp(np.arange(int(25.5 * SR) + int(3.6 * SR)) / SR, (0, 0.3, 24.0, 28.6), (0, 1, 1, 0))
+
+
+def signs():
+    """It shows what it knows: the same strings, but now they climb into the light."""
+    x = np.zeros((2, int(15.0 * SR)))
+    put(x, beat(1.1), 0.05, 0.9)
+    for f, at, s, gain in ((D2, 0.0, 14.0, 0.9), (A2, 0.3, 13.0, 0.7), (D3, 1.5, 11.5, 0.6), (A3, 3.0, 10.5, 0.5), (D4, 4.6, 9.0, 0.45), (FIS4, 6.2, 7.5, 0.36), (A4, 7.6, 6.0, 0.20)):
+        mixed(x, voices(f, s, 6, 0.42), at, gain * 1.4)
+    for i, f in enumerate((D3, A3, D4, E4, FIS4, A4, D5, E5) * 2):
+        put(x, pluck(f, 3.2, 0.94), 0.5 + i * 0.36 + (1.1 if i > 7 else 0.0), 0.34, 0.5 * np.sin(i * 1.3))
+    for i, (at, f) in enumerate(((1.7, D5), (3.4, A4), (4.9, E5), (6.9, D5), (8.3, 740.0), (9.8, 880.0))):        # drops of light
+        put(x, ring(4.0, (f * 2, 1.5, 0.30), (f * 2 * 2.76, 0.7, 0.10), (f * 2 * 5.4, 0.3, 0.05), (f * 2 + 1.3, 1.4, 0.25), attack=0.004), at, 0.55, 0.6 * (-1) ** i)
+    return room(x, 3.6, 0.75, 4200) * np.interp(np.arange(int(15.0 * SR) + int(3.6 * SR)) / SR, (0, 0.05, 12.5, 18.0), (0, 1, 1, 0))
+
+
 # --- writing them out --------------------------------------------------------
 
-ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans)}
+ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans, ancient, signs)}
 
 
 def save(name, x):

@@ -763,6 +763,12 @@ func fighting() -> void:
 	check(not v.under_arms(), "G sends them home")
 
 
+func past_film() -> void:
+	await key(KEY_SPACE)
+	while play.film:
+		await frames(1)
+
+
 func visiting() -> void:
 	print("\n== the old sanctuary")
 	var r := grown()
@@ -773,7 +779,13 @@ func visiting() -> void:
 	await frames(10)
 	play = get_tree().current_scene
 	var v := play.village
-	check(v.quest == "shore" and play.tool == Play.Tool.CHOP, "the map leads to the foot of the hill, axe in hand")
+	check(play.film != null and not play.hud.visible, "the first sight of an old place is a film")
+	await frames(30)
+	var then := v.time
+	await frames(10)
+	check(v.time == then and play.film._time > 0.0, "nothing else goes on meanwhile")
+	await past_film()
+	check(play.hud.visible and v.quest == "shore" and play.tool == Play.Tool.CHOP, "the map leads to the foot of the hill, axe in hand")
 	play.eye.go(v.foot_of_hill().lerp(v.land.hill, 0.25), 90.0)
 	play.eye.place()
 	await frames(5)
@@ -786,7 +798,8 @@ func visiting() -> void:
 	for i in 200:
 		r.tick(0.1)
 	play.hud.refresh()
-	check(r.found.has("shore"), "the offering brings the signs to light")
+	check(r.found.has("shore") and play.film != null, "the offering brings the signs to light")
+	await past_film()
 	await button(tr("visit.home"))
 	await frames(10)
 	play = get_tree().current_scene
@@ -803,7 +816,8 @@ func visiting() -> void:
 		play = get_tree().current_scene
 		v = play.village
 		var trial := v.trial
-		check(trial != null and v.quest == place, "%s: the map leads there" % place)
+		check(trial != null and v.quest == place and play.film != null, "%s: the map leads there" % place)
+		await past_film()
 		if place == "stone_head":
 			trial.fires[2] = 9.0
 			await click(on_screen(trial.on_ring(trial.turn_of(2))))
@@ -822,6 +836,25 @@ func visiting() -> void:
 		await frames(10)
 		play = get_tree().current_scene
 		check(play.village == r.home() and not r.found.has(place) and r.reached() == place, "whoever leaves early may go back and try again")
+		await key(KEY_F4)
+		await button(tr("realm.along"), play.menu)
+		await frames(10)
+		play = get_tree().current_scene
+		check(play.village.quest == place and play.film == null and play.hud.visible, "the second time there is no film")
+
+	print("\n== the golden mountain")
+	r = grown()
+	r.parties.append({"kind": "explorers", "from": "home", "to": "golden_mountain", "left": 0.0, "whole": 1.0, "load": {}, "families": 0, "there": true})
+	r.deeds["seen.golden_mountain"] = true
+	await begin(r)
+	r.go_along()
+	await frames(10)
+	play = get_tree().current_scene
+	check(play.film == null and play.world.trial is PeakView and play.world.trial.climb == 0.0, "the torches wait round the fire")
+	await button(tr("trial.torch.go"))
+	check(r.found.has("golden_mountain") and play.film != null, "one click sends them up")
+	await past_film()
+	check(play.world.trial.climb == 1.0 and play.world.trial.fire == 1.0 and play.hud.visible, "whoever does not want to see it finds them on the top")
 
 
 func travelling() -> void:

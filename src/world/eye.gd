@@ -105,8 +105,15 @@ func _aim() -> void:
 	var look := land.ground(_spot) + Vector3(0, 1.2, 0)
 	var at := look + Vector3(back.x * cos(pitch), sin(pitch), back.y * cos(pitch)) * _far
 	at.y = maxf(at.y, land.height(at.x, at.z) + 2.5)
-	camera.transform = Transform3D(Basis.looking_at(look - at) * Basis(Vector3.RIGHT, _lift), at)
+	stand(at, look)
+	camera.basis *= Basis(Vector3.RIGHT, _lift)
 	Daylight.reach = _far
+
+
+## Looks from any place to any other.
+func stand(at: Vector3, look: Vector3) -> void:
+	camera.transform = Transform3D(Basis.looking_at(look - at), at)
+	Daylight.reach = clampf(at.distance_to(look), NEAREST, FARTHEST)
 	RenderingServer.global_shader_parameter_set("eye_reach", at.distance_to(look))
 	RenderingServer.global_shader_parameter_set("eye_spot", look)
 
