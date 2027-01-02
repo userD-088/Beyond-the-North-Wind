@@ -1680,6 +1680,7 @@ func books_test() -> void:
 		var flows := v.flows(20)
 		return v.stock.keys().filter(func(g: String) -> bool: return v.stock[g] != before.get(g, 0) + flows.get(g, {"in": 0}).in - flows.get(g, {"out": 0}).out)
 	var v := Village.new(42)
+	check([v, Realm.begin(42, false, true).home()].all(func(w: Village) -> bool: return w.stock.keys().all(func(g: String) -> bool: return w.stock[g] == 0 or w.seen.has(g))), "what a village begins with is on its lists from the first day")
 	var before := v.stock.duplicate()
 	play_year(v, 3, 1140.0)
 	check(wrong.call(v, before).is_empty(), "the books of the first year are right %s" % [wrong.call(v, before)])

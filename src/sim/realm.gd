@@ -70,6 +70,7 @@ static func begin(from_seed: int, easy := false, settled := false) -> Realm:
 		Steward.raise(r.home(), there.families, there.sites, false)
 		for good: String in there.stock:
 			r.home().stock[good] = int(there.stock[good])
+			r.home().seen[good] = true
 	r.abroad.begin()
 	r._sum()
 	return r

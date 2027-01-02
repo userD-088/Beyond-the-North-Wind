@@ -119,6 +119,8 @@ func _init(from_seed: int, of: Realm = null, ground := "home", narrow := false) 
 		moods[e] = loyalty
 	for good: String in Data.goods:
 		stock[good] = int(rules.start.stock.get(good, 0))
+		if stock[good] > 0:
+			seen[good] = true
 	for need: String in rules.needs:
 		comfort[need] = 0.5
 		thirst[need] = 0.0
