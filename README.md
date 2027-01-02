@@ -8,10 +8,12 @@ Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wir
 
 | | |
 |---|---|
-| ![Die Stadt im Sommer](docs/sommer.jpg) | ![Winterabend zwischen den Häusern](docs/winter.jpg) |
-| ![Die Holzburg des Fürstentums](docs/burg.jpg) | ![Rammböcke vor dem Wall](docs/belagerung.jpg) |
-| ![Nachtwache vor dem singenden Stein](docs/nachtwache.jpg) | ![Mit Netzen im Moor](docs/drache.jpg) |
-| ![Vierhundert gegen vierhundert auf dem Eis, aus der Belastungsprobe](docs/schlacht.jpg) | ![Der Hof mit seinen Fraktionen und Ämtern](docs/hof.jpg) |
+| ![Die Stadt im Sommer](docs/sommer.jpg) | ![Dieselbe Stadt an einem Winterabend, der Fluss ist zugefroren](docs/winter.jpg) |
+| ![Herbst über den Dächern](docs/herbst.jpg) | ![Die Holzburg des Fürstentums und die Große Halle](docs/burg.jpg) |
+| ![Der Baum der Erfindungen](docs/erfindungen.jpg) | ![Wie viele wir sind: Bevölkerung, Alterspyramide, Geburten und Todesfälle](docs/bevoelkerung.jpg) |
+| ![Der Fackelzug auf den Goldenen Berg](docs/fackelzug.jpg) | ![Nachtwache vor dem singenden Stein](docs/nachtwache.jpg) |
+| ![Rammböcke vor dem Wall](docs/belagerung.jpg) | ![Vierhundert gegen vierhundert auf dem Eis, aus der Belastungsprobe](docs/schlacht.jpg) |
+| ![Mit Netzen im Moor](docs/drache.jpg) | ![Wintertag am Sonnenturm](docs/wintertag.jpg) |
 
 - **Bauen:** 83 Gebäude, darunter fünf Großbauten, die in sichtbaren Abschnitten wachsen. Straßen, Felder und Gärten zieht man selbst in jeder Größe, Palisaden mit Toren schließen an Türme an. Die meisten Häuser lassen sich erweitern: 22 Anbauten vom Seitenflügel bis zum Erkerturm, dazu Giebeltiere, Farben und eigene Namen.
 - **Wirtschaft:** 81 Waren in geschlossenen Ketten, vom Flachs bis zum gefärbten Tuch und vom Sumpferz bis zum Panzerhemd. Eine Ware erscheint erst, wenn der passende Betrieb steht. Eine Ansicht stellt Verbrauch und Erzeugung gegenüber, und Handelswege tragen zwischen den eigenen Städten, was die eine zu viel und die andere zu wenig hat.

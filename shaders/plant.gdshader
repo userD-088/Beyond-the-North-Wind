@@ -86,7 +86,7 @@ void fragment() {
 		// thin things would vanish in the smaller copies of the picture
 		ALPHA = t.a * (1.0 + max(textureQueryLod(plants_tex, UV).x, 0.0) * (empty ? 0.60 : 0.12));
 		vec3 c = t.rgb * COLOR.rgb * 2.0;
-		float load = cover * smoothstep(0.30, 0.80, n.y * 0.72 + (texture(noise_tex, at.xz * 0.21 + own * 7.0).r - 0.5) * 0.9 + (deep - 0.6) * 0.5);
+		float load = cover * smoothstep(0.30, 0.80, n.y * 0.72 + (texture(noise_tex, (at.xz + at.y * vec2(0.6, 0.8)) * 0.21 + own * 7.0).r - 0.5) * 0.9 + (deep - 0.6) * 0.5);
 		if (what.x == 2) {
 			if (!empty) {
 				c = turned(c, what.y, own, twig);
@@ -98,6 +98,7 @@ void fragment() {
 		} else if (what.x == 3) {
 			c = needles(c, own, twig);
 			BACKLIGHT = c * 0.35;
+			load *= mix(0.30, 1.0, smoothstep(0.04, 0.09, t.g));       // between the needles the bough stays dark
 		} else {
 			BACKLIGHT = c * 0.5;
 			load *= 0.6;

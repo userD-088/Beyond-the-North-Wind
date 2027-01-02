@@ -82,8 +82,8 @@ class Shoot:
 	func shade(p: Vector3) -> float:
 		return clampf(0.30 + 0.75 * smoothstep(0.25, 1.05, ((p - heart) / crown).length()), 0.0, 1.0)
 
-	## A photographed twig growing from a place along dir, lying flat across side. bend lowers its tip, fold lifts its middle.
-	func spray(at: Vector3, dir: Vector3, side: Vector3, long: float, card: String, color: Color, stuff := Stuff.LEAF, winter := "", bend := 0.0, fold := 0.0, wide := 1.0, half := false) -> void:
+	## A photographed twig growing from a place along dir, lying flat across side. bend lowers its tip, fold lifts its middle, tip is its width up there.
+	func spray(at: Vector3, dir: Vector3, side: Vector3, long: float, card: String, color: Color, stuff := Stuff.LEAF, winter := "", bend := 0.0, fold := 0.0, wide := 1.0, half := false, tip := 1.0) -> void:
 		var r: Array = Plants.cards[card]
 		var w: Array = Plants.cards[winter] if winter != "" else [0, 0, 0, 0]
 		var broad: float = long * r[2] * 4096.0 / (r[3] * 3072.0) * wide
@@ -95,7 +95,7 @@ class Shoot:
 		for i in steps + 1:
 			var t := float(i) / steps
 			for u: float in across:
-				var p := at + dir * long * t + side * broad * (u - 0.5) + Vector3.DOWN * bend * t * t + up * fold * (1.0 - absf(u - 0.5) * 2.0)
+				var p := at + dir * long * t + side * broad * lerpf(1.0, tip, t) * (u - 0.5) + Vector3.DOWN * bend * t * t + up * fold * (1.0 - absf(u - 0.5) * 2.0)
 				var normal := (((p - heart) / crown).normalized() + Vector3.UP * 0.45).normalized()
 				var tone := color * lerpf(0.36, 0.60, t)
 				vert(p, normal, Color(tone.r, tone.g, tone.b, shade(p)), Vector2(r[0] + r[2] * u, r[1] + r[3] * (1.0 - t)), Vector2(w[0] + w[2] * u, w[1] + w[3] * (1.0 - t)), stuff, luck, t)
@@ -165,7 +165,7 @@ static func _spruce(s: Shoot, far: bool, slim: bool) -> void:
 				var aside := dir.rotated(Vector3.UP, 0.62 if i % 2 else -0.62)
 				s.spray(foot + dir * long * 0.30, (aside + Vector3.DOWN * 0.12).normalized(), aside.cross(Vector3.UP).normalized().rotated(aside, s.rng.randf_range(-0.6, 0.6)), long * 0.66, "spruce%d" % ((i + 2) % 3), tone * 1.06, Stuff.NEEDLE, "", 0.12 * long, 0.08 * long, 1.15)
 	for i in 2 if far else 3:
-		s.spray(Vector3(0, h - 1.9, 0), Vector3.UP, Vector3.RIGHT.rotated(Vector3.UP, i * PI / 3), 2.3, "sprucetop", Color.WHITE, Stuff.NEEDLE, "", 0.0, 0.0, 0.72)
+		s.spray(Vector3(0, h - 1.9, 0), Vector3.UP, Vector3.RIGHT.rotated(Vector3.UP, i * PI / 3), 2.6, "sprucetop", Color.WHITE, Stuff.NEEDLE, "", 0.0, 0.0, 0.72, false, 0.22)
 
 
 static func _pine(s: Shoot, far: bool, crooked: bool) -> void:

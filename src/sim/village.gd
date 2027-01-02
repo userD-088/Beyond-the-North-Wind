@@ -1876,6 +1876,8 @@ func stand_before(place: String, what: String = Data.places[place].trial) -> voi
 	raid = {}
 	trial = Trial.make(self, what)
 	if what == "torch":
+		for c in land.trees_near(Land.cell(FIRE + Vector2(-8, 16)), 40.0):      # nothing stands before the mountain
+			land.fell(c)
 		trial.begin()
 		return
 	var middle := trial.ground()

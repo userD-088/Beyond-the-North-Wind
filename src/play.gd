@@ -176,10 +176,10 @@ func _face_trial() -> void:
 			eye.tilt = -0.26
 			eye.go(village.land.hill + out * 2.0, 36.0)
 		"hunt": eye.go(trial.sled().lerp(trial.pos, 0.5), 52.0)
-		"torch":        # past the fire and over the woods to the top of the mountain
-			eye.tilt = -0.20
-			eye.lift = 0.22
-			eye.go(Village.FIRE + Vector2(0, -6), 44.0)
+		"torch":        # from the fire, beside the panel, up to the top of the mountain
+			eye.tilt = -0.34
+			eye.lift = 0.24
+			eye.go(Village.FIRE + Vector2(-17, -6), 62.0)
 	eye.place()
 	_greet("trial.%s.begin" % trial.kind)
 
