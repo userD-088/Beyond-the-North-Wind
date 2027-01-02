@@ -303,6 +303,29 @@ def gusli():
     return room(x, 1.8, 0.30, 4000)
 
 
+def toll(f, gain=1.0):
+    """One stroke on a cast bell: below the note one hears hums an octave, and above it a minor third."""
+    return gain * ring(5.0, (f * 0.5, 2.6, 0.34), (f * 0.503, 2.3, 0.15), (f, 1.5, 0.8), (f * 1.19, 1.1, 0.7), (f * 1.196, 1.0, 0.3), (f * 1.5, 0.7, 0.35), (f * 2.0, 0.9, 0.9), (f * 2.52, 0.45, 0.4),
+        (f * 2.68, 0.4, 0.3), (f * 3.01, 0.35, 0.4), (f * 4.1, 0.2, 0.3), (f * 5.4, 0.1, 0.25), attack=0.0012)
+
+
+def bells():
+    """Joy: three of them swing, each at its own pace."""
+    x = np.zeros(int(10.3 * SR))
+    for f, first, pace, gain in ((174.6, 0.0, 1.30, 1.0), (220.0, 0.55, 1.09, 0.75), (261.6, 0.95, 0.93, 0.6)):
+        for i in range(5):
+            put(x, toll(f, gain * (0.85 + 0.15 * (i % 2))), first + i * pace)
+    return room(x, 2.6, 0.40, 2600)
+
+
+def tocsin():
+    """Need: one of them, struck in haste."""
+    x = np.zeros(int(7.7 * SR))
+    for i in range(8):
+        put(x, toll(233.1, 1.0 - 0.25 * (i % 2)), i * 0.36 + 0.02 * (i % 3))
+    return room(x, 2.2, 0.40, 2400)
+
+
 def drum():
     """Bad news: a frame drum, twice, and a deep string."""
     x = np.zeros(int(2.6 * SR))
@@ -532,7 +555,7 @@ def signs():
 
 # --- writing them out --------------------------------------------------------
 
-ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans, ancient, signs, stonesong)}
+ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans, ancient, signs, stonesong, bells, tocsin)}
 
 
 def save(name, x):

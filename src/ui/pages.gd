@@ -172,6 +172,7 @@ func _tabs() -> Control:
 			continue
 		var b := Look.button(tr("page." + p), func() -> void:
 			Sound.ui("click")
+			_chosen = ""
 			open(p), Hud._wrap(tr("page.%s.d" % p)))
 		b.toggle_mode = true
 		b.set_pressed_no_signal(p == page)

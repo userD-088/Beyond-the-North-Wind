@@ -8,7 +8,8 @@ Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wir
 
 | | |
 |---|---|
-| ![Eine Königsstadt am Sommerabend: Goldener Palast, Kathedrale und Steinfestung](docs/koenigsstadt.jpg) | ![Ordensritter und Steinwerfer vor den Mauern](docs/steinmauern.jpg) |
+| ![Eine Königsstadt am Sommerabend: Goldener Palast, Kathedrale und Steinfestung](docs/koenigsstadt.jpg) | ![Dieselbe Stadt an einem Winterabend hinter ihrer Mauer](docs/winterstadt.jpg) |
+| ![Ein Kundschafter mit dem Gleitflügel über den Dächern](docs/gleitflug.jpg) | ![Ordensritter und Steinwerfer vor den Mauern](docs/steinmauern.jpg) |
 | ![Die Glaubenswahl: fünf Wege, alle gleich stark](docs/glaube.jpg) | ![Beim Steinvogel in der Steppe](docs/steinvogel.jpg) |
 | ![Die Stadt im Sommer](docs/sommer.jpg) | ![Dieselbe Stadt an einem Winterabend, der Fluss ist zugefroren](docs/winter.jpg) |
 | ![Herbst über den Dächern](docs/herbst.jpg) | ![Die Holzburg des Fürstentums und die Große Halle](docs/burg.jpg) |

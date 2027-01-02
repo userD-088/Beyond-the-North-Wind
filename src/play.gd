@@ -1040,14 +1040,15 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 		words = ("field.storm." if village.raid.get("way", "") == "fort" else "field.") + ("won.d" if key == "raid_won" else "lost.d")
 	hud.tell(words, args, at, key.get_slice(".", 0) in ["newcomers", "trader_comes", "trader_docks", "trader_leaves", "raid_won", "rallied", "learned", "feast", "dance", "law_passed", "offered", "patron",
 		"gift_sent", "wedding", "bargain_won", "paid", "town_founded", "found", "reached", "great_stage", "settlers_leave", "explorers_leave", "treaty", "joined", "appointed", "steward_sent", "request", "granted",
-		"journey_leaves", "journey_home", "voyage_leaves", "voyage_there", "voyage_home", "rapids_paid", "rapids_won"] or key in ["fate.settle", "fate.grow", "fate.tribute"])
+		"journey_leaves", "journey_home", "voyage_leaves", "voyage_there", "voyage_home", "rapids_paid", "rapids_won", "crowned", "believed", "election_won", "tolerated", "volga", "guards_home"]
+		or key in ["fate.settle", "fate.grow", "fate.tribute", "flight.soft"])
 	match key:
 		"alarm.ice", "alarm.land", "alarm.ship", "alarm.siege", "camp", "riders":
 			set_speed(0.5 if village.cozy and key == "riders" else 1.0)
 			drop_tool()
 			if not village.battle.men().is_empty() and (groups.is_empty() or men_of(groups.keys()[0]).is_empty()):
 				_new_groups()
-			Sound.ui("horn")
+			Sound.ui("tocsin" if _bell() else "horn")
 			hud.card("news." + key, "", args)
 		_ when key == "found." + village.quest:
 			drop_tool()
@@ -1071,12 +1072,19 @@ func _on_said(key: String, args: Dictionary, at: Vector2) -> void:
 			selected.clear()
 			Sound.ui("gusli" if key == "raid_won" else "drum")
 			hud.card("news." + key, "", args)
-		"newcomers", "trader_docks", "trader_docks.ice", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3", "treaty", "joined", "journey_home", "voyage_home", "rapids_won": Sound.ui("gusli")
-		"scouts.ice", "scouts.land", "scouts.ship", "scouts.siege", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost", "court_grumbles", "tribe_free", "rapids", "rapids_lost": Sound.ui("drum")
+		"newcomers", "trader_docks", "trader_docks.ice", "rallied", "learned", "law_passed", "wedding", "town_founded", "feast.0", "feast.1", "feast.2", "feast.3", "treaty", "joined", "journey_home", "voyage_home", "rapids_won", "election_won", "tolerated", "volga.war", "volga.trade", "volga.pact", "guards_home", "flight.soft": Sound.ui("gusli")
+		"scouts.ice", "scouts.land", "scouts.ship", "scouts.siege", "hearth_out", "town_lost", "elsewhere", "demand", "want_food", "want_warmth", "family_lost_food", "family_lost_warmth", "field_lost", "court_grumbles", "tribe_free", "rapids", "rapids_lost", "election_lost", "quarrel", "no_pay", "forbidden", "flight.hard": Sound.ui("drum")
 		"request", "journey_leaves", "voyage_leaves": Sound.ui("horn")
+		"crowned": Sound.ui("bells" if _bell() else "gusli")
+		_ when key.begins_with("believed."): Sound.ui("gusli")
 		_ when key.begins_with("rise."): Sound.ui("drum")
 		"frozen": Sound.ui("ice")
 	hud.refresh()
+
+
+## Where a bell hangs it calls, in joy and in need.
+func _bell() -> bool:
+	return ["church", "kirk", "cathedral", "minster"].any(village.has)
 
 
 ## The first spring is celebrated, later ones only get their page in the chronicle.

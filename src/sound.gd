@@ -1,7 +1,7 @@
 class_name Sound extends RefCounted
 ## Plays single sounds and two short pieces of music. All of them are made by tools/sounds.py.
 
-const LOUD := {"click": -14.0, "no": -10.0, "build": -8.0, "order": -10.0, "horn": -7.0, "gusli": -9.0, "drum": -7.0, "ice": -8.0, "thaw": -4.0, "owl": -24.0, "wolves": -11.0,
+const LOUD := {"click": -14.0, "no": -10.0, "build": -8.0, "order": -10.0, "horn": -7.0, "gusli": -9.0, "drum": -7.0, "bells": -11.0, "tocsin": -9.0, "ice": -8.0, "thaw": -4.0, "owl": -24.0, "wolves": -11.0,
 	"chop": 2.0, "hammer": -3.0, "anvil": -6.0, "creak": 0.0, "crash": 3.0, "hit": 0.0, "clash": -3.0, "arrow": -4.0, "roar": 3.0, "hum": -8.0, "star": -6.0, "swans": -12.0, "ancient": -3.0, "signs": -4.0}   # decibels
 
 
