@@ -13,6 +13,7 @@ static var peoples: Dictionary = read("data/peoples.json")
 static var plots: Dictionary = read("data/plots.json")
 static var places: Dictionary = read("data/places.json")
 static var court: Dictionary = read("data/court.json")
+static var crown: Dictionary = read("data/crown.json")
 static var tribes: Dictionary = read("data/tribes.json")
 static var names: Dictionary = read("data/names.json")
 

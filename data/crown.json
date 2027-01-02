@@ -1,0 +1,30 @@
+{
+	"coronation":   {"mantle": 1, "gold": 4, "feast": 12, "mead": 20},
+	"forms":        {
+		"crown":      {"icon": "crown", "gives": {"build": 0.15, "great": 0.15, "vote": 0.12, "court.boyars": -12, "court.settled": -4}},
+		"republic":   {"icon": "thing", "gives": {"trade": 0.2, "growth": 2, "mood.trade": 6, "mood.craft": 4, "court.boyars": -5}},
+		"league":     {"icon": "boyarcourt", "gives": {"levy": 0.5, "strike.horse": 0.1, "court.boyars": 14}}
+	},
+	"election":     {"years": 3, "mood": 48, "fame": 30},
+	"quarrel":      {"years": 3, "loyalty": 18},
+	"taxes":        {"per_family": 0.1, "minted": 0.25, "levels": {"none": [0, 0], "mild": [0.5, -1], "usual": [1.0, -4], "hard": [1.6, -9]}},
+	"standing":     {"men": 10, "pay": 3},
+	"faiths":       {
+		"old":        {"icon": "idol", "house": "temple", "great": "greattemple", "friend": "finns", "foes": ["franks"], "relations": {"finns": 15, "franks": -40, "greeks": -10}, "gives": {"mood": 3, "court.priests": 14}},
+		"greek":      {"icon": "church", "house": "church", "great": "cathedral", "friend": "greeks", "foes": ["bulgars", "franks"], "relations": {"greeks": 35, "bulgars": -20, "franks": -15}, "gives": {"learning": 0.1, "envoy": 0.3}},
+		"rome":       {"icon": "kirk", "house": "kirk", "great": "minster", "friend": "franks", "foes": ["bulgars"], "relations": {"franks": 35, "bulgars": -20, "greeks": -12}, "gives": {"stone": 0.4, "build": 0.05}},
+		"islam":      {"icon": "mosque", "house": "mosque", "great": "grandmosque", "friend": "bulgars", "foes": ["franks", "greeks"], "relations": {"bulgars": 40, "franks": -25, "greeks": -15}, "gives": {"trade": 0.1, "health": 0.06}},
+		"jewish":     {"icon": "synagogue", "house": "synagogue", "great": "academy", "friend": "", "foes": [], "relations": {}, "gives": {"learning": 0.15, "mood": 1, "court.all": 4}}
+	},
+	"strict":       {"court.clergy": 8, "court.priests": -14, "mood.farm": -3},
+	"tolerant":     {"court.clergy": -8, "court.priests": 6, "mood": 1},
+	"piety":        {"mood": 3, "court.clergy": 10},
+	"worship":      {"families": 70, "great": 260, "troop": 10},
+	"volga":        {
+		"war":        {"icon": "sword", "gives": {"mood.war": 5, "mood.trade": -6, "court.clergy": 10}},
+		"trade":      {"icon": "market", "cost": {"fur": 20, "honey": 20, "seal": 1}, "gives": {"trade": 0.15, "mood.trade": 5, "mood.war": -3, "court.clergy": -4}},
+		"pact":       {"icon": "horse", "cost": {"fur": 20, "jewel": 6, "seal": 1}, "relation": 60, "gives": {"trade": 0.08, "warning": 45, "courage": 0.1, "court.clergy": -6}}
+	},
+	"volga_loot":   {"silver": 60, "sable": 10, "horse": 12},
+	"flight":       {"seconds": 70, "warning": 60, "breaks": 0.15}
+}

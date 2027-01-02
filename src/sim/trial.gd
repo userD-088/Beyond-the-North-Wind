@@ -12,7 +12,7 @@ const SAVED := ["state", "clock", "led", "fires", "keepers", "calls", "gust", "p
 
 var village: Village:                      # held weakly, the village owns the trial
 	get: return _village.get_ref()
-var kind := ""                             # "watch", "hunt" or "torch"
+var kind := ""                             # "watch", "hunt", "torch" or one that has a class of its own
 var rules := {}
 var state := ""                            # "" as long as it lasts, then "won" or "lost"
 var clock := 0.0
@@ -44,6 +44,7 @@ static func make(of: Village, what: String) -> Trial:
 	match what:
 		"song": return Song.new(of, what)
 		"trek": return Trek.new(of, what)
+		"wind": return Wind.new(of, what)
 	return Trial.new(of, what)
 
 

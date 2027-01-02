@@ -247,6 +247,74 @@ def scratched():
         for i in range(7): u, v = 0.42 + i * 0.035, 0.40 + 0.05 * math.sin(i * 0.9) + i * 0.006; d.ellipse([(u - 0.007) * S, (v - 0.013) * S, (u + 0.007) * S, (v + 0.013) * S], fill=255)
     m = bare(photo("rock_face_03"), 0.8, 0.7); k = draw(paint); k = soft(k, 1.5) * (0.7 + 0.5 * soft(rng.random((N, N)).astype(np.float32), 2)); m["c"] = m["c"] * (1 + 0.75 * k)[..., None]; m["n"] = np.clip(m["n"] + slope(-k, 5), -0.95, 0.95); m["m"] = 1 - np.clip(k, 0, 1); return m      # the mask finds the pictures again, so that they can glow
 
+def frescoes(d, S):
+    """Painted walls: four people under arches, a vine with birds, a band of knots, tiles of stars, a lampstand, a rosette and gold scales. All drawn for this game."""
+    q = S // 4; GOLD, PALE, RED, OCHRE, SEA, NIGHT, DARK, SKIN = (222, 168, 62), (238, 226, 198), (156, 42, 30), (196, 134, 62), (44, 124, 122), (34, 52, 108), (44, 28, 22), (214, 164, 122)
+    shade = lambda c, f: tuple(int(min(max(v * f, 0), 255)) for v in c)
+    def person(x, foot, h, robe, cloak, hair, beard, holds):
+        P = lambda pts: [(x + a * h, foot - b * h) for a, b in pts]; line = lambda pts, c, w: d.line(P(pts), fill=c, width=max(int(w * h), 1), joint="curve")
+        y = foot - 0.875 * h; d.ellipse([x - 0.115 * h, y - 0.115 * h, x + 0.115 * h, y + 0.115 * h], fill=GOLD, outline=DARK, width=int(h * 0.006)); d.ellipse([x - 0.100 * h, y - 0.100 * h, x + 0.100 * h, y + 0.100 * h], outline=shade(GOLD, 0.7), width=int(h * 0.004))
+        if holds == "wings":
+            for s in (-1, 1): d.polygon(P([(s * 0.06, 0.74), (s * 0.20, 0.86), (s * 0.27, 0.66), (s * 0.28, 0.40), (s * 0.22, 0.18), (s * 0.15, 0.40), (s * 0.09, 0.55)]), fill=OCHRE, outline=DARK); [line([(s * (0.13 + 0.025 * i), 0.78 - 0.03 * i), (s * (0.16 + 0.018 * i), 0.34 - 0.02 * i)], shade(OCHRE, 0.66), 0.007) for i in range(5)]
+        d.polygon(P([(-0.10, 0.76), (0.10, 0.76), (0.125, 0.52), (0.15, 0.03), (0.05, 0.045), (0, 0.03), (-0.05, 0.045), (-0.15, 0.03), (-0.125, 0.52)]), fill=robe, outline=DARK)
+        for i in range(-3, 4): line([(i * 0.022, 0.66), (i * 0.040, 0.05)], shade(robe, 0.72 if i % 2 else 1.22), 0.008)
+        d.rectangle(P([(-0.149, 0.085)]) + P([(0.149, 0.040)]), fill=GOLD); [d.ellipse([x + i * 0.033 * h - 0.008 * h, foot - 0.070 * h, x + i * 0.033 * h + 0.008 * h, foot - 0.054 * h], fill=RED) for i in range(-4, 5)]
+        d.polygon(P([(-0.11, 0.77), (0.10, 0.77), (0.14, 0.60), (0.06, 0.40), (-0.03, 0.30), (-0.17, 0.16), (-0.19, 0.40), (-0.15, 0.64)]), fill=cloak, outline=DARK)
+        for i in range(5): line([(0.09 - i * 0.03, 0.74), (0.05 - i * 0.045, 0.50 - i * 0.03), (-0.06 - i * 0.022, 0.30 + i * 0.01)], shade(cloak, 0.70 if i % 2 else 1.25), 0.008)
+        for s in (-1, 1): d.ellipse(P([(s * 0.06 - 0.04, 0.045)]) + P([(s * 0.06 + 0.04, 0.0)]), fill=DARK)
+        arm = {"open": ((-0.21, 0.70), (0.21, 0.70)), "book": ((-0.02, 0.52), (0.05, 0.53)), "roll": ((0.02, 0.56), (0.13, 0.60)), "wings": ((-0.03, 0.55), (0.17, 0.60))}[holds]
+        for s, to in zip((-1, 1), arm): line([(s * 0.095, 0.71), (s * 0.155, 0.57), to], shade(robe, 0.9), 0.052); line([(s * 0.155, 0.57), to], shade(robe, 1.15), 0.014); d.ellipse(P([(to[0] - 0.020, to[1] + 0.024)]) + P([(to[0] + 0.020, to[1] - 0.024)]), fill=SKIN, outline=DARK)
+        if holds == "book": d.rectangle(P([(-0.055, 0.66)]) + P([(0.055, 0.52)]), fill=RED, outline=GOLD, width=int(h * 0.008)); d.polygon(P([(0, 0.63), (0.025, 0.59), (0, 0.55), (-0.025, 0.59)]), fill=GOLD)
+        if holds == "roll": d.polygon(P([(0.02, 0.60), (0.16, 0.66), (0.17, 0.30), (0.05, 0.26)]), fill=PALE, outline=DARK); [line([(0.045, 0.56 - i * 0.035), (0.15, 0.61 - i * 0.038)], DARK, 0.004) for i in range(8)]
+        if holds == "wings": line([(0.17, 0.02), (0.17, 0.98)], GOLD, 0.014); d.ellipse(P([(0.14, 1.03)]) + P([(0.20, 0.96)]), fill=GOLD, outline=DARK)
+        d.rectangle(P([(-0.028, 0.80)]) + P([(0.028, 0.74)]), fill=shade(SKIN, 0.85)); d.ellipse(P([(-0.064, 0.955)]) + P([(0.064, 0.795)]), fill=hair); d.ellipse(P([(-0.047, 0.935)]) + P([(0.047, 0.795)]), fill=SKIN, outline=DARK)
+        if beard: d.polygon(P([(-0.046, 0.862), (-0.020, 0.842), (0.020, 0.842), (0.046, 0.862), (0.036, 0.80), (0, 0.755), (-0.036, 0.80)]), fill=hair)
+        elif holds == "open": d.arc(P([(-0.078, 0.975)]) + P([(0.078, 0.80)]), 165, 375, fill=cloak, width=int(h * 0.036)); [d.polygon(P([(s * 0.076, 0.90), (s * 0.044, 0.90), (s * 0.040, 0.80), (s * 0.012, 0.745), (s * 0.10, 0.74), (s * 0.085, 0.82)]), fill=cloak) for s in (-1, 1)]
+        else: d.arc(P([(-0.056, 0.95)]) + P([(0.056, 0.83)]), 180, 360, fill=hair, width=int(h * 0.022))
+        for s in (-1, 1): d.ellipse(P([(s * 0.018 - 0.011, 0.884)]) + P([(s * 0.018 + 0.011, 0.870)]), fill=DARK); line([(s * 0.006, 0.892), (s * 0.030, 0.894)], DARK, 0.005)
+        line([(0, 0.882), (-0.005, 0.854), (0.006, 0.852)], shade(SKIN, 0.6), 0.005); line([(-0.011, 0.838), (0.011, 0.838)], RED, 0.006)
+    for k, who in enumerate([(OCHRE, NIGHT, (116, 108, 100), True, "book"), (NIGHT, RED, (70, 40, 26), False, "open"), (SEA, OCHRE, (74, 46, 30), True, "roll"), (PALE, SEA, (120, 72, 36), False, "wings")]):
+        x = k * q; d.rectangle([x, 0, x + q, 2 * q], fill=RED); d.rectangle([x + q * 0.07, q * 0.48, x + q * 0.93, q * 2], fill=NIGHT); d.ellipse([x + q * 0.07, q * 0.05, x + q * 0.93, q * 0.91], fill=NIGHT)
+        d.rectangle([x + q * 0.07, q * 1.84, x + q * 0.93, 2 * q], fill=(66, 92, 52)); d.arc([x + q * 0.07, q * 0.05, x + q * 0.93, q * 0.91], 180, 360, fill=GOLD, width=int(q * 0.025)); [d.line([(x + q * o, q * 0.48), (x + q * o, 2 * q)], fill=GOLD, width=int(q * 0.025)) for o in (0.07, 0.93)]
+        for i in range(26): a = math.pi * (i + 0.5) / 13; r = q * (0.36 if i < 13 else 0.24); d.ellipse([x + q / 2 + math.cos(a) * r - 5, q * 0.48 - abs(math.sin(a)) * r - 5, x + q / 2 + math.cos(a) * r + 5, q * 0.48 - abs(math.sin(a)) * r + 5], fill=PALE)
+        person(x + q / 2, q * 1.93, q * 1.58, *who)
+    y = 2 * q; h = q / 2; d.rectangle([0, y, S, y + h], fill=(120, 34, 26)); pts = [(x, y + h / 2 + math.sin(x / S * math.tau * 8) * h * 0.26) for x in range(0, S + 1, 8)]; d.line(pts, fill=(120, 150, 78), width=int(h * 0.045))
+    for i in range(16):                                 # in every bend of the vine a leaf, grapes or a bird
+        x = (i + 0.5) * S / 16; o = 1 if i % 2 else -1; z = y + h / 2 + o * h * 0.10
+        if i % 4 == 1: crane(d, x, z + h * 0.24, h * 0.52, PALE, o)
+        elif i % 4 == 3: [d.ellipse([x + a * h * 0.055 - h * 0.035, z + b * h * 0.055 - h * 0.035, x + a * h * 0.055 + h * 0.035, z + b * h * 0.055 + h * 0.035], fill=(96, 70, 150)) for a, b in ((-1, -1), (0, -1), (1, -1), (-0.5, 0), (0.5, 0), (0, 1))]
+        else:
+            for a, r in ((-math.pi / 2, 0.20), (-math.pi / 2 - 1.15, 0.16), (-math.pi / 2 + 1.15, 0.16)):      # a leaf of three lobes
+                c, s = math.cos(a), math.sin(a); d.polygon([(x + (c * u - s * v) * h, z - o * (s * u + c * v) * h * -1) for u, v in ((-0.03, 0), (r * 0.35, 0.055), (r * 0.75, 0.05), (r * 1.15, 0), (r * 0.75, -0.05), (r * 0.35, -0.055))], fill=(132, 160, 84)); d.line([(x, z), (x + c * r * h, z + o * s * r * h)], fill=(86, 112, 56), width=3)
+    for o in (0.03, 0.97): d.line([(0, y + h * o), (S, y + h * o)], fill=GOLD, width=int(h * 0.05))
+    y += h; d.rectangle([0, y, S, y + h], fill=NIGHT)
+    for k, c in enumerate((GOLD, PALE)):
+        for over in range(2): d.line([(x, y + h / 2 + math.sin(x / S * math.tau * 8 + k * math.pi) * h * 0.27) for x in range(0, S + 1, 8)], fill=(DARK, c)[over], width=int(h * (0.15, 0.09)[over]))
+    for i in range(16): x = (i + 0.25 + 0.25) * S / 16; d.ellipse([x - h * 0.07, y + h * 0.43, x + h * 0.07, y + h * 0.57], fill=RED, outline=GOLD, width=3)
+    for o in (0.05, 0.95): d.line([(0, y + h * o), (S, y + h * o)], fill=GOLD, width=int(h * 0.05))
+    y = 3 * q; u = q // 4                               # eight-pointed stars and the crosses between them
+    d.rectangle([0, y, q, S], fill=(40, 138, 140))
+    for i in range(5):
+        for j in range(5):
+            for c, r in ((PALE, 0.50), (NIGHT, 0.43), (GOLD, 0.16)): X, Y = i * u, y + j * u; [d.polygon([(min(max(X + math.cos(a + m * math.pi / 2) * r * u * 1.0, 0), q), max(Y + math.sin(a + m * math.pi / 2) * r * u * 1.0, y)) for m in range(4)], fill=c) for a in (0, math.pi / 4)]
+            X, Y = (i + 0.5) * u, y + (j + 0.5) * u
+            if i < 4 and j < 4: d.ellipse([X - u * 0.10, Y - u * 0.10, X + u * 0.10, Y + u * 0.10], fill=PALE); d.ellipse([X - u * 0.05, Y - u * 0.05, X + u * 0.05, Y + u * 0.05], fill=RED)
+    x = q; d.rectangle([x, y, x + q, S], fill=NIGHT); d.rectangle([x + 8, y + 8, x + q - 8, S - 8], outline=GOLD, width=10); m = x + q / 2        # a lampstand with seven arms between branches
+    for r in (0.12, 0.23, 0.34): d.arc([m - q * r, y + q * (0.38 - r), m + q * r, y + q * (0.38 + r)], 0, 180, fill=GOLD, width=int(q * 0.028))
+    d.line([(m, y + q * 0.34), (m, y + q * 0.86)], fill=GOLD, width=int(q * 0.034)); d.polygon([(m, y + q * 0.80), (m - q * 0.15, y + q * 0.92), (m + q * 0.15, y + q * 0.92)], fill=GOLD)
+    for i in range(-3, 4): X = m + i * q * 0.1135; d.rectangle([X - q * 0.03, y + q * 0.33, X + q * 0.03, y + q * 0.37], fill=GOLD); d.polygon([(X - q * 0.018, y + q * 0.325), (X + q * 0.018, y + q * 0.325), (X, y + q * 0.22)], fill=(250, 210, 120))
+    for s in (-1, 1): [d.ellipse([m + s * q * 0.36 - q * 0.05, y + q * 0.64 - q * 0.05 + i * q * 0.13, m + s * q * 0.36 + q * 0.05, y + q * 0.64 + q * 0.05 + i * q * 0.13], fill=RED, outline=GOLD, width=5) for i in range(2)]
+    x = 2 * q; m = x + q / 2; n = y + q / 2; d.rectangle([x, y, x + q, S], fill=RED); d.ellipse([x + q * 0.04, y + q * 0.04, x + q * 0.96, S - q * 0.04], fill=NIGHT, outline=GOLD, width=14)
+    for i in range(16): a = math.tau * i / 16; d.polygon([(m + math.cos(a - 0.07) * q * 0.12, n + math.sin(a - 0.07) * q * 0.12), (m + math.cos(a - 0.10) * q * 0.33, n + math.sin(a - 0.10) * q * 0.33), (m + math.cos(a) * q * 0.43, n + math.sin(a) * q * 0.43), (m + math.cos(a + 0.10) * q * 0.33, n + math.sin(a + 0.10) * q * 0.33), (m + math.cos(a + 0.07) * q * 0.12, n + math.sin(a + 0.07) * q * 0.12)], fill=(GOLD, PALE)[i % 2])
+    d.ellipse([m - q * 0.13, n - q * 0.13, m + q * 0.13, n + q * 0.13], fill=SEA, outline=GOLD, width=10)
+    x = 3 * q; d.rectangle([x, y, S, S], fill=shade(GOLD, 0.55))
+    for j in range(-1, 9):
+        for i in range(9): X, Y = x + (i + 0.5 * (j % 2)) * q / 8, y + j * q / 8; d.pieslice([max(X - q / 16, x), max(Y - q / 16, y), min(X + q / 16, S), Y + q / 7], 0, 180, fill=shade(GOLD, 0.8 + 0.1 * ((i * 7 + j * 3) % 4)), outline=shade(GOLD, 0.42), width=4)
+def fresco():
+    im = Image.new("RGB", (2 * N, 2 * N), (60, 70, 110)); frescoes(ImageDraw.Draw(im), 2 * N); c = (np.asarray(im.resize((N, N), Image.LANCZOS), np.float32) / 255) ** 2.2
+    m = bare(photo("clay_plaster"), 0.9, 0.5); old = m["c"] * 3; gone = np.clip((soft(rng.random((N, N)).astype(np.float32), 11) - 0.5) * 60 - 1.1, 0, 0.55)[..., None]
+    m["c"] = (c * (0.45 + 0.55 * old) * (1 - gone) + old * np.array((0.66, 0.60, 0.48)) * gone) * 0.33; m["n"] = m["n"] * 0.5; m["r"] = np.full((N, N), 0.72, np.float32); m["m"] = np.zeros((N, N), np.float32); return m
+
 def made():
     """Building materials. The order is the order of Kit.Stuff."""
     bits = wood_bits(); boards = bare(photo("weathered_brown_planks"), 0.9)
@@ -256,7 +324,9 @@ def made():
         ("end", round_end("TreeEnd001")), ("paint", painted()), ("frieze", carving(draw(friezes), 9, 5)), ("medal", carving(draw(medals), 12, 6)), ("wall", bare(photo("rock_wall_10"), 0.8, 0.8)),
         ("rock", bare(photo("mossy_rock"), 0.9, 0.7)), ("clay", bare(photo("clay_plaster"), 1.3, 0.6)), ("thatch", bare(photo("ThatchedRoof001A"), 1.2, 0.8)), ("iron", forged()), ("cloth", cloth),
         ("fur", fur), ("bark", bare(photo("pine_bark", True), 0.9, 0.8)), ("wicker", bare(photo("Wicker010A"), 1.0, 0.9)), ("birch", birch_bark()), ("moss", bare(photo("Moss002"), 0.9, 0.7)),
-        ("logs", stacked()), ("woven", woven()), ("braid", braided()), ("scratched", scratched())]
+        ("logs", stacked()), ("woven", woven()), ("braid", braided()), ("scratched", scratched()),
+        ("brick", bare(photo("medieval_red_brick"), 1.1, 0.8)), ("ashlar", bare(photo("medieval_blocks_03"), 0.75, 0.8)), ("tile", bare(photo("clay_roof_tiles_02"), 0.85, 0.8)), ("fresco", fresco()),
+        ("hewn", bare(photo("white_sandstone_blocks_02"), 1.0, 0.8)), ("slabs", bare(photo("marble_01"), 0.8, 0.6))]
 def toned(name, target, flat=0.75, shade=0.5):
     m = photo(name, flat=flat); t = np.array(target) ** 2.2; m["c"] = m["c"] / m["c"].reshape(-1, 3).mean(0) * t * (1 - shade + shade * m["a"])[..., None]
     x = m["h"]; lo, hi = np.percentile(x, [2, 98]); m["m"] = np.clip((x - lo) / max(hi - lo, 1e-3), 0, 1)
@@ -438,6 +508,6 @@ def card_sheet(cards, size=4096, tall=3072, gap=10):
 
 if __name__ == "__main__":
     OUT.mkdir(parents=True, exist_ok=True); want = sys.argv[2:] or ["made", "ground", "plants"]
-    if "made" in want: sheet("made", made(), 6)
+    if "made" in want: sheet("made", made(), 6)      # new rows also need slices/vertical in both .import files
     if "ground" in want: sheet("ground", ground(), 4)
     if "plants" in want: card_sheet(plants())

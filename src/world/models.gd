@@ -5,7 +5,7 @@ const TOWER_TOP := 9.4
 const HOUSES := 6
 const C := preload("res://src/world/carpenter.gd")
 const NEAR := ["patch", "pen", "hives", "gable_deer", "gable_crane", "gable_horse", "gable_cock", "gable_owl"]       # too small to be seen from afar
-const VARIANTS := {"house": HOUSES, "clanhouse": 3, "tallhouse": 3, "pilehouse": 2, "boulder": 3}
+const VARIANTS := {"house": HOUSES, "clanhouse": 3, "tallhouse": 3, "pilehouse": 2, "stonehouse": 3, "boulder": 3}
 
 static var _made := {}
 static var _marks := {}
@@ -20,6 +20,7 @@ static func building(type: String, variant := 0, far := false, look := "") -> Ar
 		k.look = look
 		k.half = _half(type, look)
 		k.staged = Data.buildings.get(type, {}).has("stages")
+		k.stone = Data.buildings.get(type, {}).get("stone", false)
 		if VillagePlans.PLANS.has(type):
 			VillagePlans.PLANS[type].call(k, variant)
 		elif FortPlans.PLANS.has(type):
@@ -30,8 +31,14 @@ static func building(type: String, variant := 0, far := false, look := "") -> Ar
 			GreatPlans.PLANS[type].call(k, variant)
 		elif NorthPlans.PLANS.has(type):
 			NorthPlans.PLANS[type].call(k, variant)
-		elif type in ["earthwall", "caltrops", "plankroad"]:       # a sample for the sign in the building bar
-			_made[key] = earthwall() if type == "earthwall" else (planks() if type == "plankroad" else caltrops())
+		elif StonePlans.PLANS.has(type):
+			k.crook = 0.006       # masons use a plumb line
+			StonePlans.PLANS[type].call(k, variant)
+		elif CrownPlans.PLANS.has(type):
+			k.crook = 0.006
+			CrownPlans.PLANS[type].call(k, variant)
+		elif type in ["earthwall", "caltrops", "plankroad", "stonewall"]:       # a sample for the sign in the building bar
+			_made[key] = {"earthwall": earthwall, "caltrops": caltrops, "plankroad": planks, "stonewall": stonewall}[type].call()
 			_marks[key] = {}
 			_bodies[key] = {}
 			return _made[key]
@@ -136,6 +143,38 @@ static func rampart() -> ArrayMesh:
 		k.quad(Vector3(-1.02, 0.95, 0.90), Vector3(1.02, 0.95, 0.90), Vector3(1.02, -0.45, 2.45), Vector3(-1.02, -0.45, 2.45), Color(0.62, 0.72, 0.42), Kit.Stuff.MOSS)
 		_made["rampart"] = k.mesh()
 	return _made["rampart"]
+
+
+## One stretch of a wall of limestone, 2 m long along x: filled with rubble, a walk of slabs on top and teeth on the side of the enemy (+z).
+static func stonewall() -> ArrayMesh:
+	if not _made.has("stonewall"):
+		var k := Kit.new(83)
+		k.crook = 0.0
+		var lime := Mason.LIME
+		for s: float in [1.0, -1.0]:
+			k.inside(C.turned(Vector3.ZERO, 0.0 if s > 0.0 else PI), func() -> void:       # one whole picture on each stretch, so that they join
+				k._part += 1
+				var foot := 0.98 if s > 0.0 else 0.80
+				k.quad(Vector3(-1.01, 4.0, 0.80), Vector3(1.01, 4.0, 0.80), Vector3(1.01, 0.5, 0.80), Vector3(-1.01, 0.5, 0.80), lime, Kit.Stuff.HEWN, [], [Vector2(0, -4.0), Vector2(2.9, -4.0), Vector2(2.9, -0.5), Vector2(0, -0.5)])
+				k.quad(Vector3(-1.01, 0.5, 0.80), Vector3(1.01, 0.5, 0.80), Vector3(1.01, -0.8, foot + 0.25), Vector3(-1.01, -0.8, foot + 0.25), Mason.GREY, Kit.Stuff.WALL, [], [Vector2(0, -0.5), Vector2(2.6, -0.5), Vector2(2.6, 0.8), Vector2(0, 0.8)]))
+		k.box(Vector3(0, 4.02, 0), Vector3(2.02, 0.12, 1.84), Mason.GREY, Kit.Stuff.SLABS)
+		k.box(Vector3(0, 4.38, 0.66), Vector3(2.02, 0.66, 0.34), lime, Kit.Stuff.HEWN)
+		for x: float in [-0.5, 0.5]:
+			k.box(Vector3(x, 5.05, 0.66), Vector3(0.58, 0.72, 0.34), k.tint(lime, 0.06), Kit.Stuff.HEWN)
+			k.box(Vector3(x, 5.44, 0.66), Vector3(0.64, 0.08, 0.44), lime * 0.94, Kit.Stuff.SLABS)
+		k.box(Vector3(0, 1.9, 0.82), Vector3(0.12, 0.85, 0.06), Color(0.05, 0.05, 0.05), Kit.Stuff.CLAY)       # a slit for an arrow
+		_made["stonewall"] = k.mesh()
+	return _made["stonewall"]
+
+
+## Where a wall of stone turns: a round of the same stone fills the gap between two stretches.
+static func stonecorner() -> ArrayMesh:
+	if not _made.has("stonecorner"):
+		var k := Kit.new(84)
+		k.crook = 0.0
+		k.lathe(Vector3.ZERO, [Vector2(1.06, -0.8), Vector2(0.86, 0.5), Vector2(0.84, 4.0), Vector2(0.94, 4.0), Vector2(0.94, 4.08), Vector2(0, 4.085)], Mason.LIME, Kit.Stuff.HEWN, 12)
+		_made["stonecorner"] = k.mesh()
+	return _made["stonecorner"]
 
 
 ## One stretch of a bank of earth, 2 m long along x: grass over clay, short stakes that lean out, a ditch on the side of the enemy (+z).

@@ -15,9 +15,9 @@ varying vec3 up;
 varying vec3 out_of;                    // the normal as the house itself sees it
 varying float dim;
 
-const int GLASS = 24, SNOW = 25, EMBER = 26, ICE = 27;
+const int GLASS = 30, SNOW = 31, EMBER = 32, ICE = 33, WATER = 34;
 // How many metres of the thing one picture shows. 1.0: the mesh already counts in pictures.
-const float METRES[24] = float[](1.7, 2.6, 2.2, 1.0, 1.0, 1.0, 1.5, 1.0, 1.0, 2.6, 2.4, 2.4, 1.5, 1.2, 0.7, 0.55, 1.3, 1.0, 1.4, 1.6, 2.8, 0.9, 1.0, 3.2);
+const float METRES[30] = float[](1.7, 2.6, 2.2, 1.0, 1.0, 1.0, 1.5, 1.0, 1.0, 2.6, 2.4, 2.4, 1.5, 1.2, 0.7, 0.55, 1.3, 1.0, 1.4, 1.6, 2.8, 0.9, 1.0, 3.2, 2.5, 2.5, 3.6, 1.0, 2.9, 2.2);
 
 void vertex() {
 	stuff = int(UV2.x + 0.5);
@@ -74,12 +74,12 @@ void fragment() {
 		lie = normalize(mat3(INV_VIEW_MATRIX) * n);
 		NORMAL = n;
 		c *= mix(0.80, 1.18, cloud) * mix(0.86, 1.10, own);
-		if (stuff == 0 || stuff == 1 || stuff == 2 || stuff == 11 || stuff == 20) {      // rain runs down the walls
+		if (stuff == 0 || stuff == 1 || stuff == 2 || stuff == 11 || stuff == 20 || stuff == 24 || stuff == 25 || stuff == 28) {      // rain runs down the walls
 			c *= mix(0.74, 1.06, texture(noise_tex, vec2((at.x + at.z) * 0.55, at.y * 0.05)).r);
 		}
 		float foot = smoothstep(-0.1, 1.0, at.y + cloud * 0.5);
 		c *= mix(vec3(0.52, 0.54, 0.46), vec3(1.0), foot);
-		if (stuff == 3 || stuff == 4 || stuff == 9 || stuff == 10 || stuff == 12 || stuff == 0) {
+		if (stuff == 3 || stuff == 4 || stuff == 9 || stuff == 10 || stuff == 12 || stuff == 0 || stuff == 26 || stuff == 28) {
 			float moss = smoothstep(0.56, 0.80, texture(noise_tex, at.xz * 0.19 + own * 3.0).r + (lie.y - 0.6) * 0.25) * smoothstep(-0.1, 0.5, lie.y) * smoothstep(0.14, 0.24, COLOR.g);       // none on coal
 			c = mix(c, linear(vec3(0.27, 0.31, 0.12)) * (0.45 + t.g * 1.7), moss * 0.62);
 			rough = mix(rough, 0.95, moss);
@@ -115,6 +115,13 @@ void fragment() {
 		float glow = texture(noise_tex, vec2(at.x + at.z, at.y + at.z * 0.7) * 1.1 + vec2(0.0, world_time * 0.04)).r;
 		EMISSION = mix(linear(vec3(0.80, 0.10, 0.02)) * 0.5, linear(vec3(1.0, 0.48, 0.12)) * 5.0, smoothstep(0.42, 0.85, glow)) * hearth;
 		c = vec3(0.02);
+	} else if (stuff == WATER) {       // ponds and basins; they freeze over
+		float frozen = smoothstep(0.35, 0.60, snow_amount);
+		vec2 q = at.xz * 0.35 + vec2(world_time * 0.021, -world_time * 0.016);
+		vec2 wave = vec2(texture(noise_tex, q).r - texture(noise_tex, q + vec2(0.02, 0.0)).r, texture(noise_tex, q).r - texture(noise_tex, q + vec2(0.0, 0.02)).r);
+		NORMAL = normalize(NORMAL + mat3(VIEW_MATRIX) * vec3(wave.x, 0.0, wave.y) * mix(0.9, 0.15, frozen));
+		c = mix(c * 0.45, linear(vec3(0.72, 0.82, 0.88)) * mix(0.75, 1.1, cloud), frozen);
+		rough = mix(0.05, 0.32, frozen);
 	} else if (COLOR.r > 0.9) {
 		c = vec3(0.75, 0.88, 0.97);
 		rough = 0.08;
@@ -134,5 +141,5 @@ void fragment() {
 	}
 	ALBEDO = c * dim;
 	ROUGHNESS = rough;
-	SPECULAR = stuff == GLASS || stuff == ICE ? 0.7 : 0.3;
+	SPECULAR = stuff == GLASS || stuff >= ICE ? 0.7 : 0.3;
 }

@@ -18,6 +18,10 @@ const ADDED := [["wing", "gable_deer"], ["woodshed", "patch"], ["loft", "gable_c
 const WALL: Array[Vector2i] = [Vector2i(-25, -8), Vector2i(-25, 16), Vector2i(-18, 22), Vector2i(18, 22), Vector2i(24, 16), Vector2i(24, -8), Vector2i(18, -12), Vector2i(-19, -12), Vector2i(-25, -8)]
 
 
+## And those of a wall of stone.
+const STONE: Array[Vector2i] = [Vector2i(-38, -10), Vector2i(-38, 30), Vector2i(-32, 36), Vector2i(32, 36), Vector2i(38, 30), Vector2i(38, -10), Vector2i(-38, -10)]
+
+
 static func village(from_seed := 5) -> Village:
 	var v := Village.new(from_seed)
 	fill(v)
@@ -58,6 +62,22 @@ static func fill(v: Village) -> void:
 	for good: String in v.stock:
 		v.stock[good] = 40
 	v._realm = realm
+
+
+## Walls of stone round a town of the fourth age, with towers where they turn and a gate to every side but the river.
+static func ring(v: Village) -> void:
+	var middle := Land.cell(Village.FIRE)
+	_clear(v, Rect2i(middle - Vector2i(40, 16), Vector2i(80, 54)))
+	for gate: Array in [[Vector2i(-2, 35), 0], [Vector2i(37, 9), 3], [Vector2i(-39, 9), 1]]:
+		v.build("stonegate", middle + gate[0], gate[1])
+	for at: Vector2i in STONE.slice(1) + [Vector2i(-19, 36), Vector2i(18, 36), Vector2i(38, 24), Vector2i(-38, 24)]:
+		v.build("stonetower", middle + at - Vector2i.ONE, 0)
+	for i in STONE.size() - 1:
+		for c in Play.trail(middle + STONE[i], middle + STONE[i + 1]):
+			if v.why_not("stonewall", c, 0) == "":
+				v.build("stonewall", c)
+	for s in v.sites:
+		s.built = 1.0
 
 
 ## Every house gets something of its own.

@@ -10,6 +10,15 @@ const HAIRS: Array[Color] = [Color(0.72, 0.56, 0.32), Color(0.52, 0.36, 0.20), C
 const WOOL: Array[Color] = [Color(0.45, 0.40, 0.33), Color(0.36, 0.33, 0.31), Color(0.58, 0.52, 0.42), Color(0.30, 0.33, 0.38)]
 const FOLK := 40            # rows of villagers, then as many of strangers, then the animals
 const STRANGERS := 12
+## Those who fight for a crown or a faith dress alike: coat, trim, trousers and mantle. They come after the animals.
+const LIVERIES := {
+	"crown": [Color(0.50, 0.13, 0.10), Color(0.80, 0.62, 0.26), Color(0.26, 0.21, 0.19), Color(0.52, 0.12, 0.09)],
+	"cross": [Color(0.86, 0.84, 0.78), Color(0.60, 0.12, 0.09), Color(0.34, 0.32, 0.31), Color(0.88, 0.86, 0.80)],
+	"order": [Color(0.84, 0.83, 0.80), Color(0.10, 0.10, 0.11), Color(0.24, 0.24, 0.25), Color(0.84, 0.83, 0.80)],
+	"hides": [Color(0.30, 0.23, 0.17), Color(0.44, 0.17, 0.11), Color(0.24, 0.19, 0.15), Color(0.47, 0.44, 0.40)],
+	"volga": [Color(0.20, 0.44, 0.45), Color(0.82, 0.70, 0.38), Color(0.62, 0.57, 0.48), Color(0.16, 0.30, 0.34)],
+	"many": [Color(0.22, 0.28, 0.46), Color(0.76, 0.62, 0.30), Color(0.33, 0.30, 0.28), Color(0.18, 0.22, 0.38)],
+	"felt": [Color(0.66, 0.56, 0.40), Color(0.56, 0.20, 0.12), Color(0.36, 0.28, 0.20), Color(0.42, 0.33, 0.24)]}
 const BEASTS := {
 	"horse": [[Color(0.42, 0.26, 0.16), Color(0.09, 0.07, 0.06)], [Color(0.24, 0.17, 0.13), Color(0.07, 0.06, 0.06)], [Color(0.62, 0.59, 0.55), Color(0.36, 0.34, 0.33)], [Color(0.64, 0.47, 0.28), Color(0.80, 0.70, 0.50)]],
 	"elk": [[Color(0.27, 0.19, 0.13), Color(0.18, 0.13, 0.10), Color(0.52, 0.44, 0.35)]],
@@ -21,6 +30,7 @@ const BEASTS := {
 	"goose": [[Color(0.80, 0.78, 0.74), Color(0.50, 0.47, 0.43), Color(0.9, 0.9, 0.88)]],
 	"hen": [[Color(0.52, 0.28, 0.13), Color(0.17, 0.13, 0.11), Color(0.9, 0.9, 0.88)], [Color(0.78, 0.74, 0.66), Color(0.40, 0.34, 0.28), Color(0.9, 0.9, 0.88)]],
 	"crane": [[Color(0.64, 0.66, 0.70), Color(0.13, 0.13, 0.15), Color(0.9, 0.9, 0.88)]],
+	"camel": [[Color(0.58, 0.43, 0.27), Color(0.34, 0.23, 0.15), Color(0.66, 0.54, 0.38)], [Color(0.46, 0.33, 0.21), Color(0.27, 0.18, 0.12), Color(0.58, 0.46, 0.32)]],
 	"mammoth": [[Color(0.30, 0.19, 0.12), Color(0.20, 0.12, 0.08), Color(0.34, 0.24, 0.17)], [Color(0.24, 0.16, 0.11), Color(0.15, 0.10, 0.07), Color(0.30, 0.22, 0.16)]]}
 const WHITE := [Color(0.90, 0.88, 0.84), Color(0.80, 0.78, 0.74), Color(0.74, 0.70, 0.66)]      # the one elk that is like no other
 
@@ -75,7 +85,7 @@ static func of(kind: String) -> Dictionary:
 		material.set_shader_parameter("person", kind in ["man", "woman", "child"])
 		var bits := {}
 		for i: int in head.pieces.size():
-			bits[head.pieces[i]] = 1 << i
+			bits[head.pieces[i]] = 1 << i       # from the 24th on they travel in a number of their own, see Crowd._put
 		bits.merge({"mail": 1 << 21, "lamellar": 1 << 22})       # no pieces of their own: the shader makes the coat into iron
 		_loaded[kind] = {"meshes": meshes, "material": material, "clips": head.clips, "strides": head.strides, "bits": bits}
 	return _loaded[kind]
@@ -96,6 +106,11 @@ static func palette() -> ImageTexture:
 			_rows[kind] = [rows.size(), coats.size()]
 			for c: Array in coats:
 				rows.append([Color.WHITE, c[0], c[1], Color(0.13, 0.11, 0.10) if kind not in ["goose", "hen", "crane"] else Color(0.5, 0.4, 0.2), c[2] if c.size() > 2 else c[0].darkened(0.35), Color(0.27, 0.17, 0.10), Color(0.60, 0.15, 0.11), {"goose": Color(0.85, 0.46, 0.14), "hen": Color(0.78, 0.58, 0.24), "crane": Color(0.35, 0.33, 0.28), "mammoth": Color(0.84, 0.76, 0.60)}.get(kind, Color(0.68, 0.60, 0.46))])
+		for kind: String in LIVERIES:
+			var l: Array = LIVERIES[kind]
+			_rows[kind] = [rows.size(), 4]
+			for i in 4:
+				rows.append([PLAIN, l[0], l[1], l[2], [HAIRS[1], HAIRS[3], HAIRS[0], Color(0.60, 0.57, 0.53)][i], Color(0.24, 0.17, 0.12), l[3], Color8(1 if i == 3 else 0, 0, 0)])
 		var image := Image.create_empty(8, rows.size(), false, Image.FORMAT_RGBA8)
 		for y in rows.size():
 			for x in 8:
@@ -109,5 +124,7 @@ static func row(kind: String, dress: int) -> int:
 	return _rows[kind][0] + dress % int(_rows[kind][1]) if dress >= 0 else _rows.white[0]
 
 
-static func stranger(dress: int) -> int:
-	return FOLK + dress % STRANGERS
+## For people: the first row of those who dress like that, and how many there are.
+static func wardrobe(livery: String) -> Vector2i:
+	palette()
+	return Vector2i(_rows[livery][0], _rows[livery][1]) if _rows.has(livery) else (Vector2i(FOLK, STRANGERS) if livery == "strangers" else Vector2i(0, FOLK))

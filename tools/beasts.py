@@ -9,6 +9,7 @@ from pathlib import Path
 
 import numpy as np
 from scipy.ndimage import gaussian_filter, map_coordinates
+from scipy.spatial import cKDTree
 from skimage.measure import marching_cubes
 import fast_simplification
 
@@ -19,7 +20,8 @@ BONES = ["body", "chest", "neck", "head", "tail"] + [p + q for q in ("FL", "FR",
 B = {n: i for i, n in enumerate(BONES)}
 # colour of a part: 0 plain, 1 coat, 2 mane and tail, 3 hoof and nose, 4 belly and muzzle, 5 leather, 6 cloth, 7 horn
 OWN, COAT, MANE, HOOF, PALE, STRAP, TRIM, HORN = range(8)
-PIECES = ["body", "mane", "saddle", "horns", "collar", "lamb"]
+PIECES = ["body", "mane", "saddle", "horns", "collar", "lamb", "bard"]
+COVER = 22          # what the shader lays on a covered horse: cloth in the colours of its rider, or plates of iron
 
 
 def V(*a): return np.array(a, float)
@@ -243,10 +245,40 @@ def horse():
                 ("mane", "tail", strands([(0, 1.22, -0.92), (0, 1.16, -0.97), (0, 1.08, -0.99)], [0.10, 0.12, 0.10], [(0.0, -0.78, -0.13), (0.0, -0.72, -0.08), (0.0, -0.62, -0.04)], 18, 4), FUR, MANE)]
     rug = grid_over(lambda x, z: 1.095 + 0.285 * np.sqrt(np.maximum(1 - (x / 0.315) ** 2, 0)), 0.300, (-0.30, 0.26), 12, 5)
     b.extra += [("saddle", "body", rug, CLOTH, TRIM), ("saddle", "body", saddle(), CLOTH, STRAP), ("saddle", "head", bridle(), CLOTH, STRAP)]
+    b.extra += [("bard", bone, part, COVER, TRIM) for bone, part in covers()]
     b.strides = (1.7, 3.9)
     b.gaits = lambda: b.clips(lambda t: b.gait(t, b.strides[0], 0.62, 0.13, (0.25, 0.75, 0.0, 0.5), (0.012, 2, 0.1), 1.2, 4.0),
                               lambda t: b.gait(t, b.strides[1], 0.30, 0.34, (0.42, 0.56, 0.0, 0.12), (0.055, 1, 0.62), 6.0, 7.0, tuck=88, sink=0.03))
     return b
+
+
+def covers():
+    """What a horse wears into a great battle: a cover from breast to tail, one on the neck and a plate on its brow."""
+    def sheet(rows, both):
+        v, f, n = np.concatenate(rows), [], len(rows[0])
+        for j in range(len(rows) - 1):
+            for i in range(n):
+                a, b, c, d = j * n + i, j * n + (i + 1) % n, (j + 1) * n + i, (j + 1) * n + (i + 1) % n
+                f += [(a, b, c), (b, d, c)] + ([(a, c, b), (b, c, d)] if both else [])
+        return v, np.array(f)
+    a = np.arange(36) / 36 * 2 * np.pi                     # 0 is the breast
+    z = -0.085 + 0.925 * np.cos(a)
+    x = 0.335 * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** 0.55
+    ahead = step(0.35, 0.95, np.cos(a))
+    spine = 1.395 + 0.03 * np.exp(-((z - 0.2) / 0.16) ** 2) - 0.10 * step(0.55, 0.95, np.abs(np.cos(a)))
+    rows = [np.column_stack([x * q, spine - 0.27 * (1 - np.sqrt(1 - (q * 0.97) ** 2)), z]) for q in (0.0, 0.45, 0.80, 1.0)]
+    low = 0.60 + 0.30 * ahead
+    fold = 0.016 * np.sin(a * 13)
+    hang = [rows[-1]]
+    for k in (0.33, 0.66, 1.0):
+        hang.append(np.column_stack([x * (1 + 0.13 * k) + fold * k * np.sin(a) * 1.6, rows[-1][:, 1] + (low - rows[-1][:, 1]) * k, z + (0.05 * np.cos(a) + fold * np.cos(a)) * k]))
+    t = np.arange(12) / 12 * 2 * np.pi
+    ring = lambda p, r, wide: np.column_stack([np.cos(t) * r * wide, p[1] + np.sin(t) * r * 0.80, p[2] - np.sin(t) * r * 0.62])
+    neck = [ring((0, 1.13, 0.62), 0.300, 0.86), ring((0, 1.26, 0.65), 0.235, 0.84), ring((0, 1.40, 0.78), 0.190, 0.80), ring((0, 1.55, 0.92), 0.150, 0.80), ring((0, 1.64, 0.98), 0.130, 0.84)]
+    brow = [np.array([(s * w, y + 0.012, z + 0.012) for s in (-1, -0.45, 0.45, 1)]) + [(0, -0.012, -0.03), (0, 0.016, 0.012), (0, 0.016, 0.012), (0, -0.012, -0.03)] for w, y, z in ((0.050, 1.765, 1.055), (0.078, 1.70, 1.125), (0.060, 1.56, 1.235), (0.050, 1.455, 1.335))]
+    plate = np.concatenate(brow)
+    quads = [(j * 4 + i, j * 4 + i + 1, j * 4 + i + 4, j * 4 + i + 5) for j in range(3) for i in range(3)]
+    return [("body", sheet(rows, False)), ("body", sheet(hang, True)), ("neck", sheet(neck, False)), ("head", (plate, np.array([q for a, b, c, d in quads for q in ((a, c, b), (b, c, d), (a, b, c), (b, d, c))])))]
 
 
 def grid_over(top, half, zs, nx, nz):
@@ -321,6 +353,40 @@ def elk():
     b.strides = (2.1, 3.6)
     b.gaits = lambda: b.clips(lambda t: b.gait(t, b.strides[0], 0.62, 0.20, (0.25, 0.75, 0.0, 0.5), (0.014, 2, 0.1), 1.0, 3.5),
                               lambda t: b.gait(t, b.strides[1], 0.36, 0.36, (0.5, 0.0, 0.0, 0.5), (0.05, 2, 0.3), 2.0, 4.0, tuck=78), 74)
+    return b
+
+
+@kind
+def camel():
+    """A camel of the steppe with two humps, as the caravans from the Volga bring them."""
+    b = Beast(0.016)
+    torso(b, [("body", 1.48, -0.60, 0.225, 0.92), ("body", 1.45, -0.30, 0.285, 0.98), ("body", 1.40, 0.05, 0.315, 0.96), ("chest", 1.42, 0.36, 0.300, 0.88), ("chest", 1.42, 0.58, 0.225, 0.84)], 0.13)
+    for bone, z in (("body", -0.36), ("chest", 0.26)):
+        b.limb(bone, (0, 1.66, z), (0, 1.90, z - 0.01), 0.195, 0.095, k=0.12, flat=(0.80, 0.62))
+        b.limb(bone, (0, 1.92, z - 0.01), (0, 2.02, z - 0.02), 0.088, 0.055, MANE, 0.06, (0.62, 0.6))
+    b.both("body", (0.11, 1.42, -0.62), (0.13, 1.18, -0.58), 0.150, 0.120, k=0.08)
+    b.both("chest", (0.12, 1.40, 0.50), (0.13, 1.16, 0.50), 0.145, 0.105, k=0.08)
+    b.limb("neck", (0, 1.44, 0.66), (0, 1.34, 0.98), 0.175, 0.125, k=0.10, flat=(0.80, 0.74))
+    b.limb("neck", (0, 1.34, 0.98), (0, 1.58, 1.28), 0.125, 0.098, k=0.08, flat=(0.74, 0.76))
+    b.limb("neck", (0, 1.58, 1.28), (0, 1.96, 1.40), 0.098, 0.084, k=0.06, flat=(0.76, 0.84))
+    b.limb("neck", (0, 1.22, 0.92), (0, 1.44, 1.28), 0.060, 0.040, MANE, 0.06, (0.6, 0.6))           # the beard below the neck
+    b.limb("head", (0, 2.00, 1.42), (0, 1.90, 1.66), 0.098, 0.064, k=0.05, flat=(0.80, 0.84))
+    b.limb("head", (0, 1.90, 1.66), (0, 1.84, 1.76), 0.066, 0.056, PALE, 0.03, (0.84, 0.90))
+    b.limb("head", (0, 2.07, 1.38), (0, 2.09, 1.46), 0.060, 0.040, MANE, 0.05, (0.8, 0.8))
+    b.both("head", (0.070, 2.06, 1.38), (0.100, 2.12, 1.35), 0.026, 0.010, k=0.014)
+    b.legs("F", [(0.14, 1.26, 0.50), (0.15, 1.02, 0.44), (0.15, 0.56, 0.50), (0.15, 0.15, 0.49), (0.15, 0.0, 0.54)], (0.105, 0.078, 0.056, 0.038), hoof=0.072)
+    b.legs("B", [(0.14, 1.36, -0.60), (0.15, 1.02, -0.48), (0.15, 0.62, -0.74), (0.15, 0.16, -0.68), (0.15, 0.0, -0.63)], (0.135, 0.090, 0.054, 0.040), hoof=0.070)
+    b.limb("tail", (0, 1.50, -0.82), (0, 1.02, -0.90), 0.030, 0.020, k=0.03)
+    b.limb("tail", (0, 1.02, -0.90), (0, 0.90, -0.91), 0.030, 0.020, MANE, 0.03)
+    b.joint |= {"body": V(0, 1.44, -0.3), "chest": V(0, 1.42, 0.28), "neck": V(0, 1.42, 0.68), "head": V(0, 1.98, 1.40), "tail": V(0, 1.50, -0.80)}
+    b.high, b.fur = 1.5, 0.006
+    rug = grid_over(lambda x, z: 1.45 + 0.285 * np.sqrt(np.maximum(1 - (x / 0.36) ** 2, 0)), 0.345, (-0.22, 0.14), 12, 4)
+    bales = [bar((s * 0.45, 1.14, -0.40), (s * 0.45, 1.14, 0.34), 0.165, 0.165, 10, 1.15) for s in (-1, 1)]
+    ropes = [bar((s * 0.35, 1.52, z), (s * 0.66, 1.10, z), 0.012, 0.012, 4) for s in (-1, 1) for z in (-0.22, 0.14)] + [bar((-0.36, 1.53, z), (0.36, 1.53, z), 0.016, 0.016, 4) for z in (-0.06, 0.02)] + [bar((s * 0.075, 1.97, 1.60), (s * 0.03, 1.60, 1.02), 0.007, 0.007, 4) for s in (-1, 1)]
+    b.extra += [("collar", "body", rug, CLOTH, TRIM), ("collar", "body", join(*bales), CLOTH, PALE), ("collar", "body", join(*ropes), CLOTH, STRAP)]
+    b.strides = (2.1, 3.9)
+    b.gaits = lambda: b.clips(lambda t: b.gait(t, b.strides[0], 0.64, 0.17, (0.08, 0.58, 0.0, 0.5), (0.020, 2, 0.1), 1.0, 5.0),
+                              lambda t: b.gait(t, b.strides[1], 0.34, 0.34, (0.10, 0.60, 0.0, 0.5), (0.06, 2, 0.3), 3.0, 6.0, tuck=70), 70)
     return b
 
 
@@ -534,7 +600,7 @@ def crane():
 
 
 def write(name, b):
-    lods = {"horse": (3200, 760, 200), "elk": (3400, 800, 220), "cow": (3000, 700, 190), "wolf": (2600, 620, 220), "dog": (2000, 460, 180), "sheep": (2400, 460, 180), "pig": (2000, 460, 170), "mammoth": (5200, 1300, 320)}.get(name, (1100, 260, 70))
+    lods = {"horse": (3200, 760, 200), "elk": (3400, 800, 220), "cow": (3000, 700, 190), "wolf": (2600, 620, 220), "dog": (2000, 460, 180), "sheep": (2400, 460, 180), "pig": (2000, 460, 170), "mammoth": (5200, 1300, 320), "camel": (3200, 760, 220)}.get(name, (1100, 260, 70))
     rows, table = [], {}
     for clip, (frames, pose) in b.gaits().items():
         table[clip] = [len(rows), frames]
@@ -567,6 +633,9 @@ def write(name, b):
             en = np.repeat(fn / np.maximum(np.linalg.norm(fn, axis=1, keepdims=True), 1e-12), 3, 0)
             if piece == "mane":
                 en = np.array([unit(q * V(1, 0, 0) * 3 + V(0, 0.6, 0) + unit(q) * 0.2) for q in t])
+            elif piece == "bard":        # cloth is round, not a stone
+                same = cKDTree(t).query_ball_point(t, 1e-4)
+                en = np.array([unit(sum(en[j] for j in q if en[j] @ en[i] > 0.2)) for i, q in enumerate(same)])
             V_.append(t)
             N_.append(en)
             A_.append(np.tile([[B[bone], 0, 0, PIECES.index(piece)]], (len(t), 1)))

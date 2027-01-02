@@ -208,7 +208,7 @@ func eye(land: Land) -> Camera3D:
 	return cam
 
 
-## Everyone who walks through the game, in rows:  people set=folk|fighters|beasts cold=1 t=0.4
+## Everyone who walks through the game, in rows:  people set=folk|fighters|princes|kings|beasts cold=1 t=0.4
 func people() -> void:
 	opts.merge({"list": "", "dist": "13", "pitch": "14", "up": "1.0", "snow": "1" if opts.has("cold") else "0"})
 	var crowd := Crowd.new()
@@ -226,6 +226,9 @@ func people() -> void:
 			[["rider", a.STAND, 0], ["", 0, 0], ["rider", a.WALK, 0], ["", 0, 0], ["rider", a.RUN, 0], ["", 0, 0], ["rider", a.STRIKE, 0], ["", 0, 0], ["rider", a.RUN, h.BOW], ["", 0, 0], ["rider", a.RUN, h.NO_RIDER]]],
 		"princes": [[["mailed", a.STAND, h.SWORD], ["mailed", a.WALK, h.SWORD], ["mailed", a.STRIKE, h.SWORD], ["guard", a.STAND, h.BATTLE_AXE], ["guard", a.STRIKE, h.BATTLE_AXE], ["footman", a.STAND, h.SPEAR], ["footman", a.BRACE, h.SPEAR], ["tribesman", a.STAND, h.SPEAR], ["tribesman", a.RUN, h.SPEAR], ["tribesman", a.SHOOT, h.BOW], ["footman", a.WALK, 0]],
 			[["lancer", a.STAND, 0], ["", 0, 0], ["lancer", a.RUN, 0], ["", 0, 0], ["knight", a.STAND, 0], ["", 0, 0], ["knight", a.RUN, 0], ["", 0, 0], ["horseman", a.RUN, h.BOW], ["", 0, 0], ["knight", a.STRIKE, 0]]],
+		"kings": [[["manyguard", a.STAND, h.SPEAR], ["manyguard", a.STRIKE, h.SPEAR], ["wolfman", a.STAND, h.AXE], ["wolfman", a.RUN, h.AXE], ["warrior", a.SHOOT, h.CROSSBOW], ["footman", a.STAND, h.CROSSBOW], ["footman", a.WALK, h.CROSSBOW], ["mailed", a.SHOOT, h.SIPHON], ["mailed", a.WALK, h.SIPHON], ["order", a.STAND, h.SWORD], ["orderknight", a.STAND, h.SWORD], ["cataphract", a.STAND, h.SWORD]],
+			[["cataphract", a.STAND, 0], ["", 0, 0], ["orderknight", a.STAND, 0], ["", 0, 0], ["order", a.RUN, 0], ["", 0, 0], ["cataphract", a.RUN, 0], ["", 0, 0], ["volgarider", a.RUN, h.BOW], ["", 0, 0], ["cuman", a.STAND, h.BOW], ["", 0, 0], ["cuman", a.RUN, 0]],
+			[["camel", a.STAND, h.COLLAR], ["", 0, 0], ["camel", a.WALK, 0], ["", 0, 0], ["camel", a.RUN, h.COLLAR], ["", 0, 0], ["orderknight", a.RUN, 0], ["", 0, 0], ["cataphract", a.STRIKE, 0], ["", 0, 0], ["camel", a.GRAZE, 0]]],
 		"beasts": [[["dog", a.STAND, 0], ["dog", a.WALK, 0], ["wolf", a.STAND, 0], ["wolf", a.RUN, 0], ["sheep", a.GRAZE, 0], ["sheep", a.STAND, 0], ["pig", a.WALK, 0], ["pig", a.GRAZE, 0], ["goose", a.WALK, 0], ["goose", a.GRAZE, 0], ["hen", a.WALK, 0], ["hen", a.GRAZE, 0]],
 			[["elk", a.WALK, h.COLLAR], ["", 0, 0], ["elk", a.GRAZE, 0], ["", 0, 0], ["cow", a.GRAZE, 0], ["", 0, 0], ["cow", a.STAND, 0], ["", 0, 0], ["crane", a.STAND, 0], ["crane", a.WALK, 0], ["crane", a.GRAZE, 0]]]}[opts.get("set", "folk")]
 	for z in rows.size():
@@ -452,7 +455,16 @@ func game() -> void:
 			o.built = 1.0
 		if opts.has("list"):
 			print(town.sites.map(func(s: Dictionary) -> String: return "%s %s" % [s.type, Village.middle(s)] if s.type != "house" else "").filter(func(t: String) -> bool: return t != ""))
+	if opts.has("king"):       # a whole town of the fourth age behind walls of stone:  king=60 faith=greek|old|rome|islam|jewish siege=30
+		r = _kingdom(tests)
 	var v := r.place()
+	if opts.has("siege"):      # knights have come out of the south so many seconds ago
+		v.raid = {"side": 1, "by": "franks", "band": {"order": 16, "footman": 24, "crossfoe": 16, "foeram": 2, "foeengine": 2}, "way": "land", "at": v.clock() + 46.0, "from": Vector2(float(opts.get("fx", "12")), float(opts.get("fz", "190")))}
+		v.stock.merge({"crossbow": 8, "mail": 20, "sword": 12, "horse": 12, "lance": 4, "lamellar": 8, "greekfire": 6, "engine": 1, "glider": 1}, true)
+		for i in int((46.0 + float(opts.siege)) * 10.0):
+			if i == 500:
+				v.battle.let_captain_lead()
+			r.tick(0.1)
 	if float(opts.get("minute", "0")) > 0.0:
 		tests.play_year(v, 3, float(opts.minute) * 60.0)
 	elif opts.has("march"):     # in the open field against these people, so many seconds into the battle
@@ -679,6 +691,38 @@ func game() -> void:
 		await snap("_" + page.replace(":", "-"), 3)
 	if not opts.has("pages"):
 		await snap("", 3)
+
+
+func _kingdom(tests: Node) -> Realm:
+	var r := Realm.begin(int(opts.get("seed", "8")))
+	r.age = 4
+	r.crown.faith = opts.get("faith", "greek")
+	for id: String in Data.inventions:
+		if Data.inventions[id].get("faith", r.crown.faith) == r.crown.faith:
+			r.known[id] = true
+	var town := r.home()
+	town.time = 5.0 * 1200.0 + float(opts.get("clock", "7")) * 60.0
+	town.visit = {}
+	town.raid = {}
+	tests.stock_up(r)
+	for good: String in town.stock:
+		town.stock[good] = 9999
+	Showcase.ring(town)
+	var great: Array = [{"greek": "cathedral", "old": "greattemple", "rome": "minster", "islam": "grandmosque", "jewish": "academy"}[r.crown.faith], "goldpalace", "stoneharbour", "citadel", "observatory"]
+	var house: String = {"greek": "church", "old": "temple", "rome": "kirk", "islam": "mosque", "jewish": "synagogue"}[r.crown.faith]
+	Steward.raise(town, 2, ["store", "sawpit", "carpenter", "greathall"] + great, false)
+	Steward.raise(town, int(opts.king) * 3 / 5, ["fountain", "market", house] + ["stonehouse", "stonehouse", "tallhouse"].duplicate() + ["mint", "school", "hospital", "windtower", "tradehouse", "caravanserai", "scribe", "stonehouse", "stonehouse", "bellfounder", "glassworks", "courttailor", "enameller", "barracks", "firehouse", "lodge", "stonehouse", house,
+		"picklecellar", "wingmaker", "stable", "brickyard", "limekiln", "quarry", "sandpit", "windmill", "fishpond", "mine", "hammermill", "fullingmill", "pier", "pier", "field", "field", "field", "field", "garden", "orchard"] + (["monastery", "iconpainter"] if r.crown.faith == "greek" else []), false)
+	for s in town.sites.filter(func(o: Dictionary) -> bool: return o.has("stage")):
+		s.stage = 4
+		s.staffed = false
+		s.waiting = false
+	Showcase.extend(town)
+	tests.stock_up(r)
+	r._sum()
+	if opts.has("list"):
+		print(town.sites.map(func(s: Dictionary) -> String: return "%s %s" % [s.type, Village.middle(s)] if s.type != "house" else "").filter(func(t: String) -> bool: return t != ""))
+	return r
 
 
 ## The outline of an elk as a soft white shape, for the sky and the ice.

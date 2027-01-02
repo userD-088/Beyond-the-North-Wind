@@ -21,10 +21,11 @@ const STEEPEST := 2.6           # metres a plot may rise from one corner to the 
 const THICKET := Vector2(13.0, 46.0)      # metres from the old stones: from here to there it has grown over
 const SIDE := {"left": 0, "back": 1, "right": 2}      # of a building that looks south, counted as Rect2i.grow_side() does
 const ESTATES := ["farm", "craft", "war", "trade"]
-const DEPOTS := ["store", "market", "markethall", "landing", "harbour"]      # where goods go
+const DEPOTS := ["store", "market", "markethall", "landing", "harbour", "stoneharbour", "tradehouse", "caravanserai"]      # where goods go
+const WALLS := ["earthwall", "rampart", "stonewall"]      # by what Land.ramparts says of them
 const SAVED := ["time", "title", "plot", "gifts", "stock", "seen", "families", "loyalty", "moods", "comfort", "thirst", "cheer", "sites", "next_id", "hearth", "want", "appetite",
 	"warmth", "done", "tally", "record", "called", "sells", "buys", "purse", "visit", "visits", "swap", "raid", "chop", "chopping", "over", "camp", "drill", "feasting", "feast_kind", "quest", "cleared",
-	"steward", "away", "strike", "books"]
+	"steward", "away", "strike", "books", "flight"]
 
 var land: Land
 var battle: Battle
@@ -85,6 +86,7 @@ var feast_kind := 0             # which of the four feasts it is, -1 = any other
 var steward := {}               # who builds here for the prince: name, of (faction), skill, goal
 var away := 0                   # fighters who are out in the land with the prince
 var strike := 0.0               # seconds for which the workshops still stand idle in protest
+var flight := 0.0               # seconds for which somebody is still up there on wings
 
 var raid_at: float:
 	get: return raid.get("at", INF)
@@ -229,6 +231,7 @@ func tick(dt: float) -> void:
 	battle.tick(dt)
 	_tend_fires(dt)
 	_regrow(dt)
+	_land_wings(dt)
 	if realm:
 		realm.calendar(self)
 
@@ -280,6 +283,7 @@ func _together() -> Dictionary:
 	if not _sums.is_empty():
 		return _sums
 	var sums := {"joy": 0.0, "planned": {}, "standing": {}}
+	var hushed := realm != null and realm.crown.strict
 	for s in sites:
 		sums.planned[s.type] = sums.planned.get(s.type, 0) + 1
 		if s.built < 1.0:
@@ -292,7 +296,7 @@ func _together() -> Dictionary:
 		if busy and def.has("helps"):
 			for type: String in def.helps:
 				sums["help." + type] = sums.get("help." + type, 0.0) + float(def.helps[type])
-		if def.has("joy") and (busy or not def.get("work", false)):
+		if def.has("joy") and (busy or not def.get("work", false)) and not (hushed and s.type in ["idol", "temple"]):
 			sums.joy += float(def.joy)
 	return sums
 
@@ -540,7 +544,7 @@ func crops_of(type: String) -> Array:
 
 ## Where ships lie: the harbour if there is one, else the landing. {} if there is neither.
 func dock() -> Dictionary:
-	for type: String in ["harbour", "landing"]:
+	for type: String in ["stoneharbour", "harbour", "landing"]:
 		for s in sites:
 			if s.type == type and s.built >= 1.0:
 				return s
@@ -550,6 +554,8 @@ func dock() -> Dictionary:
 ## Whether the people have learned to build it and what has to stand before it does.
 func unlocked(type: String) -> bool:
 	var def: Dictionary = Data.buildings[type]
+	if realm and (def.has("faith") and realm.crown.faith != def.faith or realm.crown.strict and type in ["idol", "temple"]):
+		return false
 	return knows(def.get("needs", "")) and (not def.has("after") or realm == null or count(def.after) > 0 or count(type) > 0) and (realm == null or realm.age >= int(def.get("age", 1)))
 
 
@@ -562,12 +568,15 @@ func why_not(type: String, c: Vector2i, rot: int, own := Vector2i.ZERO, add := [
 		return "why.unknown"
 	if def.has("crops") and not def.has("trees") and season() >= AUTUMN:
 		return "why.season"
+	if def.has("stone") and season() == WINTER:
+		return "why.frost"
 	if def.has("stages"):
 		if sites.any(func(s: Dictionary) -> bool: return s.type == type):
 			return "why.one"
-		for t in realm.towns if realm else [self] as Array[Village]:
-			if t.sites.any(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0):
-				return "why.great"
+		var all: Array = realm.towns if realm else [self]
+		var begun: int = all.reduce(func(sum: int, t: Village) -> int: return sum + t.sites.filter(func(s: Dictionary) -> bool: return s.has("stage") and s.built < 1.0).size(), 0)
+		if begun >= (2 if all.any(func(t: Village) -> bool: return t.has("lodge")) else 1):
+			return "why.great"
 	var wooded := 0
 	var place := _grown(Rect2i(c, size_of(type, rot, own)), rot, add)
 	if not is_wall(type):     # an alley stays free round every house, so nobody is ever walled in
@@ -624,7 +633,7 @@ func build(type: String, c: Vector2i, rot := 0, own := Vector2i.ZERO) -> bool:
 			land.traps[c] = int(Data.rules.trap.hooves)
 			ways_changed.emit()
 			return true
-		land.set_fence(c, int(float(def.blows) * (1.0 + power("blows"))), type == "rampart", false, type == "earthwall")
+		land.set_fence(c, int(float(def.blows) * (1.0 + power("blows"))), WALLS.find(type))
 		tally.fence = tally.get("fence", 0) + 1
 		ways_changed.emit()
 		return true
@@ -689,7 +698,7 @@ func _occupy(s: Dictionary, on: bool) -> void:
 		for t in _cells(a):
 			var across := t.x - a.position.x if s.rot % 2 == 0 else t.y - a.position.y
 			if across >= int(def.passage[0]) and across <= int(def.passage[1]):
-				land.set_fence(t, int(def.holds) if on else 0, false, true)
+				land.set_fence(t, int(def.holds) if on else 0, -1, true)
 			else:
 				land.set_solid(Rect2i(t, Vector2i.ONE), on)
 	elif not def.has("crops") or s.type == "orchard":
@@ -961,6 +970,7 @@ func pull_fence(c: Vector2i) -> void:
 
 
 func _raise(dt: float) -> void:
+	put_by = {}
 	for s in sites:
 		if s.built >= 1.0:
 			for a: Dictionary in s.get("add", []):
@@ -974,8 +984,10 @@ func _raise(dt: float) -> void:
 		var def: Dictionary = Data.buildings[s.type]
 		if def.has("stages"):
 			_raise_great(s, def, dt)
+		elif rests(s):
+			s.note = "frost"
 		else:
-			s.built = minf(s.built + dt * (1.0 + power("build")) / (float(def.seconds) * breadth(s)), 1.0)
+			s.built = minf(s.built + dt * (1.0 + power("build") + (power("stone") if def.has("stone") else 0.0)) / (float(def.seconds) * breadth(s)), 1.0)
 		if s.built >= 1.0:
 			if def.has("homes") and hearths_burning() > 0 and _lived_in(s):
 				s.fire = 1.0
@@ -985,11 +997,24 @@ func _raise(dt: float) -> void:
 			ways_changed.emit()   # a new tower shows the scouts' path
 
 
+## Mortar does not set in the frost, so whoever builds in stone waits for spring. Wood goes on.
+func rests(s: Dictionary) -> bool:
+	return season() == WINTER and s.built < 1.0 and Data.buildings[s.type].has("stone")
+
+
 ## The great work: four stages, each wants its goods first and many hands all the time. Every stage already helps a little.
 func _raise_great(s: Dictionary, def: Dictionary, dt: float) -> void:
 	var cost: Dictionary = def.stages[s.stage]
 	s.note = ""
-	put_by = cost if s.waiting and not s.paid else {}
+	if s.waiting and not s.paid:
+		for good: String in cost:
+			put_by[good] = put_by.get(good, 0) + int(cost[good])
+	if rests(s):
+		s.note = "frost"
+		if s.staffed:
+			staff(s, false)
+			s.waiting = true
+		return
 	if not s.paid and not can_pay(cost):
 		s.note = "lack:" + cost.keys().filter(func(good: String) -> bool: return stock[good] < int(cost[good]))[0]
 		if s.staffed:
@@ -1002,7 +1027,7 @@ func _raise_great(s: Dictionary, def: Dictionary, dt: float) -> void:
 	if not s.paid:
 		pay(cost)
 		s.paid = true
-	s.work += dt * pace("craft") * (1.0 + power("great")) / float(def.stage_seconds)
+	s.work += dt * pace("craft") * (1.0 + power("great") + (power("stone") if def.has("stone") else 0.0)) / float(def.stage_seconds)
 	s.built = (s.stage + minf(s.work, 1.0)) / def.stages.size()
 	if s.work >= 1.0:
 		s.work = 0.0
@@ -1036,7 +1061,7 @@ func staff(s: Dictionary, on: bool) -> bool:
 	if not Data.buildings[s.type].get("work", false) or on and s.has("stage") and s.built >= 1.0:      # a finished great work needs nobody
 		return false
 	if on:
-		var ready: bool = not s.has("stage") or s.paid or can_pay(Data.buildings[s.type].stages[s.stage])
+		var ready: bool = not rests(s) and (not s.has("stage") or s.paid or can_pay(Data.buildings[s.type].stages[s.stage]))
 		if ready and s.has("stage"):
 			_call_together(s)
 		if free_families() < crew(s) or not ready:
@@ -1389,6 +1414,8 @@ func kinds_of_food() -> int:
 func needs_of(estate: String) -> Array:
 	return Data.rules.needs.keys().filter(func(n: String) -> bool:
 		var need: Dictionary = Data.rules.needs[n]
+		if n == "worship" and not (realm and realm.crown.faith != ""):
+			return false
 		return estate in need.who and (not need.has("goods") or need.goods.any(func(good: String) -> bool: return seen.has(good))))
 
 
@@ -1409,6 +1436,8 @@ func _meet_needs(here: Dictionary, minutes: float) -> void:
 				thirst[n] -= 1.0
 			met = 1.0 if thirst[n] < 1.0 else 0.0
 			thirst[n] = minf(thirst[n], 1.0)
+		elif n == "worship":
+			met = clampf(realm.crown.seats(self) / maxf(families, 1.0), 0.0, 1.0) if realm else 0.0
 		else:
 			met = clampf((kinds_of_food() - 1) / 3.0, 0.0, 1.0)
 		comfort[n] = move_toward(comfort[n], met, minutes / 2.0)
@@ -1636,7 +1665,7 @@ func scouted() -> bool:
 
 ## From the tower one can tell which way they will come, once the scouts have seen them. Good scouts need no tower.
 func path_known() -> bool:
-	return scouted() and (has_watch() or power("scouting") > 0.0 or camp) and not done.has("raid")
+	return scouted() and (has_watch() or power("scouting") > 0.0 or camp or can_fly()) and not done.has("raid")
 
 
 func _calendar() -> void:
@@ -1658,11 +1687,12 @@ func _calendar() -> void:
 	if raid.is_empty():
 		_freeze()
 		return
-	var early := power("warning")
+	var early := power("warning") + (float(Data.crown.flight.warning) if can_fly() else 0.0)
 	var scouts: float = minf(float(rules.scouts_minute_cozy if cozy else rules.scouts_minute), raid_at / 60.0 - float(rules.raid.scouted_minutes)) - early / 60.0
 	if minute >= scouts and not (realm and realm.omens.scouts_gone()) and _once("scouts"):
 		said.emit("scouts." + _news_way(), {"side": east_or_west(), "by": Realm.called(raid.by)}, FIRE)
 		ways_changed.emit()
+		fly()
 	_freeze()
 	if clock() >= raid_at - float(rules.raid.warning_seconds) - early and has_watch() and _once("alarm"):
 		said.emit("alarm." + _news_way(), {"side": east_or_west(), "by": Realm.called(raid.by)}, FIRE)
@@ -1692,7 +1722,31 @@ func _freeze() -> void:
 
 ## Somebody stands on a tower and looks out.
 func has_watch() -> bool:
-	return has("tower") or has("bastion")
+	return has("tower") or has("bastion") or has("stonetower") or has("windtower") or has("citadel")
+
+
+## Somebody can leap from the tower on wings of leather: they see the whole valley long before anybody on foot does.
+func can_fly() -> bool:
+	return stock.glider > 0 and has("windtower")
+
+
+## Off from the tower. Not every landing ends well, and then the wings are gone.
+func fly() -> bool:
+	if not can_fly() or flight > 0.0:
+		return false
+	flight = float(Data.crown.flight.seconds)
+	return true
+
+
+func _land_wings(dt: float) -> void:
+	if flight <= 0.0:
+		return
+	flight = maxf(flight - dt, 0.0)
+	if flight == 0.0:
+		var hard := battle.rng.randf() < float(Data.crown.flight.breaks)
+		if hard:
+			use("glider", 1, "lost")
+		said.emit("flight.hard" if hard else "flight.soft", {}, FIRE)
 
 
 # --- trade -------------------------------------------------------------------
@@ -1883,9 +1937,14 @@ func stand_before(place: String, what: String = Data.places[place].trial) -> voi
 		trial.begin()
 		return
 	var middle := trial.ground()
-	for c in land.trees_near(Land.cell(middle), 48.0 if what == "hunt" else 21.0):
+	for c in land.trees_near(Land.cell(middle), 48.0 if what in ["hunt", "wind"] else 21.0):
 		land.fell(c)
-	if what != "hunt":
+	if what == "wind":
+		families = 0
+		var slab := Rect2i(Land.cell(middle) - Vector2i(2, 2), Vector2i(4, 4))
+		land.level(slab)
+		land.set_solid(slab, true)
+	elif what != "hunt":
 		families = 4
 		for p in trial.brook():
 			for c in land.trees_near(Land.cell(p), 2.7):
@@ -1952,7 +2011,7 @@ func under_arms() -> bool:
 func levy(storm := false) -> Dictionary:
 	if camp:
 		return {}
-	var hands := maxi(families * (int(Data.rules.fighters_per_family) + int(power("levy"))) - battle.ours().size() - away, 0)
+	var hands := maxi(int(families * (float(Data.rules.fighters_per_family) + power("levy"))) - battle.ours().size() - away, 0)
 	var left := stock.duplicate()
 	var guards := 0
 	var posts := 0
@@ -1963,11 +2022,18 @@ func levy(storm := false) -> Dictionary:
 			posts += posts_of(s)
 	guards -= battle.alive("guard").size() + battle.alive("mailed").size()
 	var free := {"archer": posts - battle.alive("archer").size(), "guard": guards, "mailed": guards}
+	var chosen := 0
+	if realm and realm.crown.faith != "":       # those who fight for their faith: one troop for every house of worship
+		chosen = (count(realm.crown.house()) + 2 * count(Data.crown.faiths[realm.crown.faith].great)) * int(Data.crown.worship.troop)
 	var list := {}
 	for kind: String in Data.units.levy:
 		if kind == "ram" and not storm:
 			continue
 		var unit: Dictionary = Data.units[kind]
+		if unit.has("faith"):
+			if realm == null or realm.crown.faith != unit.faith:
+				continue
+			free[kind] = chosen - battle.alive(kind).size()
 		var n: int = clampi(mini(hands, free.get(kind, hands)), 0, 999) if knows(unit.get("needs", "")) else 0
 		for good: String in unit.get("takes", {}):
 			n = mini(n, left[good] / int(unit.takes[good]))
@@ -2021,7 +2087,8 @@ func dismiss() -> void:
 ## Families without work go first, then the workshops fall silent, the youngest ones first.
 func _call_up() -> void:
 	called.clear()
-	var needed := ceili(battle.ours().size() / float(Data.rules.fighters_per_family)) - free_families()
+	var paid := realm.crown.standing(self) if realm else 0       # they have no other work that could fall silent
+	var needed := ceili(maxi(battle.ours().size() - paid, 0) / float(Data.rules.fighters_per_family)) - free_families()
 	for i in range(sites.size() - 1, -1, -1):
 		if needed > 0 and sites[i].staffed:
 			called.append(sites[i].id)

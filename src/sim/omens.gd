@@ -5,7 +5,7 @@ class_name Omens extends RefCounted
 signal came                     # something waits for an answer
 
 const SIGNS := ["embers", "white", "tusk", "singer", "birds", "stone", "iron"]
-const SAVED := ["awake", "shown", "now", "due", "planned", "elk", "told", "back"]
+const SAVED := ["awake", "shown", "now", "due", "planned", "elk", "told", "back", "gone", "borne"]
 
 var realm: Realm:               # held weakly, the realm owns them
 	get: return _realm.get_ref()
@@ -17,6 +17,8 @@ var planned := -1               # the year these were drawn for
 var elk := ""                   # "given" or "kept" once it has been decided at the gate
 var told := 0                   # lines heard at the fire
 var back := []                  # who comes home in spring: {"year", "town", "families", "elk", "news"}
+var gone := -1                  # the year in which all of it left the sky
+var borne := {}                 # what has been carried since: request -> year
 
 var _realm: WeakRef
 var _wait := 0.0
@@ -59,6 +61,8 @@ func _plan() -> void:
 	var dice := RandomNumberGenerator.new()
 	dice.seed = hash([realm.home().land.rng_seed, planned, "signs"])
 	var at := func(id: String) -> void: due.append([dice.randf_range(rules.minutes[id][0], rules.minutes[id][1]), id])
+	if gone >= 0:
+		return
 	if elk == "given":
 		at.call("caravan")
 	elif elk == "":
@@ -81,7 +85,7 @@ func _plan() -> void:
 
 ## Signs that have not been answered yet and may come in this age.
 func waiting() -> Array:
-	return SIGNS.filter(func(id: String) -> bool: return not awake.has(id) and int(Data.rules.signs.age[id]) <= realm.age)
+	return [] if gone >= 0 else SIGNS.filter(func(id: String) -> bool: return not awake.has(id) and int(Data.rules.signs.age[id]) <= realm.age)
 
 
 func _show(id: String, v: Village) -> void:
@@ -330,10 +334,25 @@ func come_home(trek: Trek) -> void:
 ## How many of its stars burn, one bit for each sign.
 func stars() -> int:
 	var bits := 0
-	if elk != "kept":
+	if elk != "kept" and gone < 0:
 		for i in SIGNS.size():
 			bits |= int(awake.has(SIGNS[i])) << i
 	return bits
+
+
+## Somebody else is asked for help from now on. What was learned stays.
+func go_out() -> void:
+	if gone < 0 and (not awake.is_empty() or elk != ""):
+		realm.said.emit("omen.gone", {}, Vector2.INF)
+	gone = realm.year()
+	now = {}
+	due = []
+
+
+## What was decided in the hall, and whether it was the heavier way.
+func heard(id: String, yes: bool) -> void:
+	if realm.crown.faith == "greek" and Data.court.requests[id].get("bears", "") == ("yes" if yes else "no") and not borne.has(id):
+		borne[id] = realm.year()
 
 
 # --- saving --------------------------------------------------------------------

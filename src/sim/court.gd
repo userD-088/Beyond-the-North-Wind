@@ -1,13 +1,13 @@
 class_name Court extends RefCounted
-## The council of the prince: seven factions with their wishes, five offices, and whoever comes to ask for something.
+## The council of the prince: up to eight factions with their wishes, five offices, and whoever comes to ask for something.
 ## No graphics; the numbers are in data/court.json.
 
-const FACTIONS := ["farm", "craft", "war", "trade", "priests", "boyars", "settled"]
+const FACTIONS := ["farm", "craft", "war", "trade", "priests", "boyars", "settled", "clergy"]
 const SAVED := ["loyalty", "heart", "offices", "request", "favours", "anger", "recent", "settled", "asked_in", "paid_in"]
 
 var realm: Realm:               # held weakly, the realm owns its council
 	get: return _realm.get_ref()
-var loyalty := {"priests": 58.0, "boyars": 54.0, "settled": 46.0}      # of those who are no estate; the others have theirs in the towns
+var loyalty := {"priests": 58.0, "boyars": 54.0, "settled": 46.0, "clergy": 50.0}      # of those who are no estate; the others have theirs in the towns
 var heart := {}                 # faction -> what kind and hard words still weigh
 var offices := {}               # office -> {"name", "of", "skill"}
 var request := {}               # who stands before the prince: {"id", "who", "until"}
@@ -82,13 +82,13 @@ func loyal(f: String) -> float:
 
 ## What a faction that is no estate thinks of the prince, reason by reason.
 func parts(f: String) -> Dictionary:
-	var list := {"base": float(Data.court.base[f]), "laws": realm.power("court." + f), "court": feeling(f)}
+	var list := {"base": float(Data.court.base[f]), "laws": realm.power("court." + f) + realm.power("court.all"), "court": feeling(f)}
 	match f:
 		"priests":
 			var given := 0.0
 			for god: String in realm.favour:
 				given += realm.favour[god]
-			list.gods = (8.0 if realm.patron != "" else 0.0) + minf(given * 0.06, 12.0)
+			list.gods = ((8.0 if realm.patron != "" else 0.0) + minf(given * 0.06, 12.0)) * minf(realm.crown.old_gods(), 1.0)
 		"boyars": list.land = minf((realm.towns.size() - 1) * 3.0, 12.0)
 		"settled": list.pasture = minf(realm.towns.reduce(func(n: int, t: Village) -> int: return n + t.count("stable") + t.count("farmyard"), 0) * 2.0, 10.0)
 	return list
@@ -116,6 +116,8 @@ func might() -> Dictionary:
 				raw[f] += float(adds[f]) * floorf(s.built)
 	raw.boyars += (realm.towns.size() - 1) * float(Data.court.town)
 	raw.settled += settled * float(Data.court.weight.settled)
+	if realm.crown.converted():
+		raw.clergy += float(Data.court.weight.clergy)      # teachers and priests come before the first house stands
 	var all: float = raw.values().reduce(func(sum: float, x: float) -> float: return sum + x, 0.0)
 	for f: String in FACTIONS:
 		raw[f] += all * float(Data.court.seat) * (seats(f) + stewards(f) * 0.6)
@@ -175,12 +177,16 @@ func _rise(f: String) -> void:
 				for good: String in ["planks", "fur", "silver", "cloth"]:
 					if home.stock.has(good):
 						home.use(good, home.stock[good] / 3, "lost")
+		"clergy":
+			realm.crown.piety *= 0.5
+			for t in realm.towns:
+				t.please(-7.0)
 		"settled":
 			settled = settled / 2
 			home.use("horse", ceili(home.stock.horse / 2.0), "lost")
 			if not home.raid.is_empty() and not home.done.has("raid"):
 				for c: Vector2i in home.land.gates:
-					home.land.set_fence(c, 1, false, true)
+					home.land.set_fence(c, 1, -1, true)
 				home.ways_changed.emit()
 	_say("rise." + f)
 	anger[f] = -300.0
@@ -209,6 +215,8 @@ func candidates(post: String) -> Array:
 	var list := []
 	for i in 3:
 		var of: String = from[(first + i) % from.size()]
+		if of == "priests" and realm.crown.converted():
+			of = "clergy"
 		list.append({"name": free.pop_at(dice.randi() % free.size()), "of": of if of != "settled" or settled > 0 else "war", "skill": [1, 1, 2, 2, 3][dice.randi() % 5]})
 	return list
 
@@ -255,7 +263,7 @@ func gives() -> Array:
 		list.append([Data.court.offices[post].gives, float(o.skill)])
 		list.append([Data.court.leaning[o.of], 1.0])
 	for g: Dictionary in favours:
-		list.append([Data.court.requests[g.id].gives, 1.0])
+		list.append([Data.court.requests[g.id]["else" if g.has("denied") else "gives"], 1.0])
 	return list
 
 
@@ -270,7 +278,10 @@ func _ask() -> void:
 	var list := []
 	for id: String in Data.court.requests:
 		var def: Dictionary = Data.court.requests[id]
-		if season not in def.seasons.map(func(x: float) -> int: return int(x)) or id in recent or def.of == "settled" and settled == 0:
+		if season not in def.seasons.map(func(x: float) -> int: return int(x)) or id in recent or def.of == "settled" and settled == 0 and not def.has("always"):
+			continue
+		if int(def.get("age", 3)) > realm.age or int(def.get("until", 99)) < realm.age or def.has("after") and not realm.known.has(def.after) \
+				or (def.of == "clergy" or def.has("faith")) and not realm.crown.converted():
 			continue
 		sum += 0.05 + weighs[def.of] * (1.5 - loyal(def.of) / 100.0)
 		list.append([sum, id])
@@ -304,6 +315,8 @@ func answer(yes: bool) -> bool:
 		realm.home().pay(cost(), 1.0, "court")
 		for people: String in def.get("relations", {}):
 			realm._warm(people, float(def.relations[people]))
+		if def.has("sends"):
+			realm.abroad.send_guards(def.sends)
 		if def.has("gives"):
 			favours.append({"id": request.id, "until": realm.now() + Village.season_start(4)})
 		if def.has("risk") and realm.rng.randf() < float(def.risk):
@@ -312,9 +325,12 @@ func answer(yes: bool) -> bool:
 		else:
 			for good: String in def.get("gain", {}):
 				realm.home().gain(good, int(def.gain[good]), "court")
+	elif def.has("else"):
+		favours.append({"id": request.id, "until": realm.now() + Village.season_start(4), "denied": true})
 	var hearts: Dictionary = def.yes if yes else def.no
 	for f: String in hearts:
 		touch(f, float(hearts[f]))
+	realm.omens.heard(request.id, yes)
 	_say("granted" if yes else "denied", {"who": request.who})
 	request = {}
 	realm._sum()
@@ -334,3 +350,4 @@ func restore(d: Dictionary) -> void:
 	for key: String in SAVED:
 		if d.has(key):
 			set(key, d[key])
+	loyalty.get_or_add("clergy", 50.0)      # whoever joined the council later

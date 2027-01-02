@@ -16,5 +16,11 @@
 	"tenth_sheaf":    {"age": 3, "votes": {"farm": -2, "craft": 0, "war": 2, "trade": 0}, "gives": {"dues": 0.6, "mood.farm": -6, "court.boyars": 4}},
 	"border_watch":   {"age": 3, "votes": {"farm": -1, "craft": 0, "war": 2, "trade": 1}, "gives": {"warning": 25, "courage": 0.1, "court.settled": 6, "yield.all": -0.03}},
 	"old_customs":    {"age": 3, "votes": {"farm": 1, "craft": 0, "war": 0, "trade": -1}, "gives": {"feast": 0.2, "court.priests": 10, "court.settled": 6, "learning": -0.1}},
-	"free_roads":     {"age": 3, "votes": {"farm": 0, "craft": 1, "war": -1, "trade": 2}, "gives": {"trade": 0.12, "trader_stays": 0.4, "toll": -2, "court.boyars": -5}}
+	"free_roads":     {"age": 3, "votes": {"farm": 0, "craft": 1, "war": -1, "trade": 2}, "gives": {"trade": 0.12, "trader_stays": 0.4, "toll": -2, "court.boyars": -5}},
+	"royal_peace":    {"age": 4, "votes": {"farm": 2, "craft": 1, "war": -2, "trade": 1}, "gives": {"mood": 3, "mood.war": -7, "court.boyars": -6, "less_plunder": 0.15}},
+	"guild_letters":  {"age": 4, "votes": {"farm": 0, "craft": 2, "war": 0, "trade": -1}, "gives": {"yield.all": 0.07, "mood.craft": 6, "growth": -1}},
+	"castle_duty":    {"age": 4, "votes": {"farm": -2, "craft": 1, "war": 2, "trade": 0}, "gives": {"stone": 0.5, "great": 0.3, "mood.farm": -7}},
+	"peace_of_faiths": {"age": 4, "votes": {"farm": 1, "craft": 0, "war": -1, "trade": 2}, "gives": {"trade": 0.1, "growth": 2, "court.settled": 8, "court.priests": 6, "court.clergy": -10}},
+	"school_duty":    {"age": 4, "votes": {"farm": -1, "craft": 1, "war": 0, "trade": 1}, "gives": {"learning": 0.25, "yield.field": -0.06}},
+	"market_coin":    {"age": 4, "votes": {"farm": 0, "craft": 1, "war": 0, "trade": 1}, "gives": {"trade": 0.1, "toll": 2, "trader_stays": -0.15}}
 }

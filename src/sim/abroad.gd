@@ -231,6 +231,8 @@ func why_no_journey() -> String:
 		return "why.journey.unknown"
 	if not party("journey").is_empty():
 		return "why.journey.out"
+	if realm.crown.level != "none":
+		return "why.journey.taxes"
 	if home.season() != Village.WINTER or home.clock() > float(Data.rules.journey.latest_minute) * 60.0:
 		return "why.journey.winter"
 	if home.battle.raiding() or home.under_arms():
@@ -322,9 +324,10 @@ func _next_stop(p: Dictionary) -> void:
 func hold() -> int:
 	var home := realm.home()
 	var rules: Dictionary = Data.rules.voyage
-	if not realm.known.has("ships") or not (home.has("shipyard") or home.has("harbour")):
+	var quay := home.has("harbour") or home.has("stoneharbour")
+	if not realm.known.has("ships") or not (home.has("shipyard") or quay):
 		return 0
-	return int(rules.load) + (int(rules.harbour) if home.has("harbour") else 0) + (int(rules.birdship) if realm.deeds.has("birdship") else 0)
+	return int(rules.load) * (2 if realm.known.has("sea_ships") else 1) + (int(rules.harbour) if quay else 0) + (int(rules.birdship) if realm.deeds.has("birdship") else 0)
 
 
 ## What the Greeks pay for a piece this year.
@@ -375,9 +378,11 @@ func sail(cargo: Dictionary, guards: int) -> bool:
 	return true
 
 
-## Who lies in wait at the rapids.
+## Who lies in wait at the rapids: of the riders in the south those who like us least.
 func _robbers() -> String:
-	return "pechenegs" if realm.relations.pechenegs <= realm.relations.khazars else "khazars"
+	var who: Array = realm.neighbours().filter(Realm.steppe_band)
+	who.sort_custom(func(a: String, b: String) -> bool: return realm.relations[a] < realm.relations[b])
+	return who[0] if not who.is_empty() else "khazars"
 
 
 ## How likely somebody waits for the ships, and how likely the crew beats them.
@@ -462,7 +467,7 @@ func _reach_port(p: Dictionary) -> void:
 	while true:
 		var best := ""
 		var least := INF
-		for good: String in Data.rules.voyage.brings:
+		for good: String in Data.rules.voyage.brings + (Data.rules.voyage.crown_brings if realm.age >= 4 else []):
 			var full: float = (home.stock[good] + goods.get(good, 0)) * float(Data.goods[good].worth)
 			if full < least and float(Data.goods[good].worth) <= value:
 				least = full
@@ -479,10 +484,32 @@ func _reach_port(p: Dictionary) -> void:
 
 ## Somebody has come to the end of a way.
 func arrive(p: Dictionary) -> void:
-	if p.kind == "journey":
-		_next_stop(p)
-	else:
-		_reach_port(p)
+	match p.kind:
+		"journey": _next_stop(p)
+		"guards": _guards_home(p)
+		_: _reach_port(p)
+
+
+## Some of our best go south for years, to stand guard in another man's palace.
+func send_guards(def: Dictionary) -> void:
+	var men := riders(int(def.men))
+	_leave(men)
+	realm._send("guards", realm.home().plot, "greeks", def.brings.duplicate())
+	realm.parties[-1].merge({"men": men, "share": float(def.share)})
+	realm.parties[-1].whole = float(def.years) * Village.season_start(4)
+	realm.parties[-1].left = realm.parties[-1].whole
+
+
+func _guards_home(p: Dictionary) -> void:
+	var alive := {}
+	for kind: String in p.men:
+		alive[kind] = roundi(p.men[kind] * p.share)
+		realm.home().away = maxi(realm.home().away - p.men[kind] + alive[kind], 0)
+	_return(alive)
+	for good: String in p.load:
+		realm.home().gain(good, int(p.load[good]), "court")
+	realm.court.touch("war", 8.0)
+	_say("guards_home", {"load": p.load})
 
 
 # --- storming a fort -----------------------------------------------------------------

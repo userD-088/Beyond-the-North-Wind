@@ -18,6 +18,7 @@ const MEETING := ["market", "markethall", "thing", "idol", "temple", "well", "ba
 ## Animals that belong to a building: kind, how many, the piece of ground they keep to as seen from its front.
 const HERDS := {
 	"farmyard": [["cow", 3, Rect2(-3.6, 1.0, 8.6, 3.0)], ["sheep", 4, Rect2(-4.6, 0.9, 9.6, 3.3)], ["pig", 2, Rect2(1.0, -1.6, 4.0, 2.4)], ["hen", 4, Rect2(-5.2, 0.8, 4.0, 3.4)], ["goose", 3, Rect2(-4.0, 6.0, 8.0, 5.0)]],
+	"caravanserai": [["camel", 3, Rect2(-3.4, -2.6, 6.8, 5.2)], ["horse", 1, Rect2(-3.4, -2.6, 6.8, 5.2)]], "tradehouse": [["dog", 1, Rect2(-3.0, 5.4, 6.0, 3.0)]],
 	"elkyard": [["elk", 3, Rect2(-3.6, -0.4, 7.4, 3.6)]], "falconer": [["dog", 1, Rect2(-2.6, 2.6, 5.0, 3.0)]],
 	"pen": [["pig", 1], ["hen", 3]], "stable": [["horse", 3, Rect2(-2.6, 0.6, 6.4, 2.4)]], "house": [["hen", 2, Rect2(-3.5, 4.8, 7.0, 3.0)]], "hunter": [["dog", 1, Rect2(-3.0, 3.2, 6.0, 4.0)]]}
 

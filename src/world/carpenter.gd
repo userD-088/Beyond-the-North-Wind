@@ -127,7 +127,8 @@ static func saddle(k: Kit, half: float, eave: float, ridge: float, z0: float, z1
 	if stuff == Kit.Stuff.THATCH:
 		k.beam(Vector3(0, ridge + 0.12, z0 + 0.05), Vector3(0, ridge + 0.12, z1 - 0.05), 0.24, color, 7, stuff)
 	else:
-		k.beam(Vector3(0, ridge + 0.05, z0 - 0.12), Vector3(0, ridge + 0.05, z1 + 0.16), 0.13, k.tint(Kit.DARK), 7)
+		var laid := stuff in [Kit.Stuff.TILE, Kit.Stuff.IRON]       # tiles and sheets go over the ridge, no log lies on it
+		k.beam(Vector3(0, ridge + 0.05, z0 - 0.12), Vector3(0, ridge + 0.05, z1 + (0.02 if laid else 0.16)), 0.13, color * 0.92 if laid else k.tint(Kit.DARK), 7, stuff if laid else Kit.Stuff.LOG)
 	return line
 
 

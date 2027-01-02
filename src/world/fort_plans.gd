@@ -519,7 +519,11 @@ static func temple(k: Kit, _v: int) -> void:
 ## He guards the way up to it. Of the one across from him only the block is left.
 static func lion(k: Kit, v: int) -> void:
 	k.box(Vector3(0, 0.05, 0), Vector3(1.75, 1.0, 3.2), Kit.STONE * 0.88, Kit.Stuff.WALL, Basis(Z, 0.03))
-	if v == 0:
+	if v == 0 and k.far:
+		k.box(Vector3(0, 1.15, -0.1), Vector3(0.75, 1.2, 2.3), Kit.STONE, Kit.Stuff.ROCK)
+		k.box(Vector3(0, 1.95, 0.85), Vector3(0.85, 0.95, 0.85), Kit.STONE, Kit.Stuff.ROCK)
+		return
+	elif v == 0:
 		k.inside(Transform3D(Basis(Z, 0.03), Vector3(0, 0.53, 0)), func() -> void: k.graft(preload("res://assets/lion.obj"), Kit.STONE * Color(1.0, 0.98, 0.92)))
 	else:
 		k.blob(Vector3(-0.25, 0.60, 1.05), Vector3(0.40, 0.34, 0.62), Kit.STONE, Kit.Stuff.ROCK, 0.10, 5, 9)

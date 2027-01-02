@@ -9,7 +9,7 @@ const WHOLE := AABB(Vector3(Land.CORNER.x, -10, Land.CORNER.y), Vector3(Land.SID
 var village: Village
 var scenery: Scenery
 var light := Daylight.new()
-var crowd := Crowd.new({"man": 420, "woman": 90, "child": 90, "horse": 150, "elk": 24, "mammoth": 8, "wolf": 16, "dog": 16, "cow": 24, "sheep": 40, "pig": 20, "goose": 24, "hen": 48, "crane": 10})
+var crowd := Crowd.new({"man": 420, "woman": 90, "child": 90, "horse": 150, "elk": 24, "mammoth": 8, "wolf": 16, "dog": 16, "cow": 24, "sheep": 40, "pig": 20, "goose": 24, "hen": 48, "crane": 10, "camel": 8})
 var folk: Folk
 var ways: Ways
 var ear: Ear
@@ -23,9 +23,9 @@ var blaze := 1.0                 # how high the great fire burns tonight
 var _fire := ShaderMaterial.new()
 var _dirty := true
 var _nodes := {}                 # site id -> Node3D
-var _walls: Array[MultiMeshInstance3D] = []      # palisades, ramparts, banks of earth, caltrops, split logs on a road
+var _walls: Array[MultiMeshInstance3D] = []      # palisades, ramparts, banks of earth, caltrops, split logs on a road, walls of stone and their corners
 var _laid := 0                   # the plan of the town for which the ways were trodden
-var _wheels: Array[Array] = []   # [water wheel, site]
+var _wheels: Array[Array] = []   # [water wheel or sails, site, whether ice stops it]
 var _dragons := {}               # site id -> Dragon
 var _smoke := MultiMeshInstance3D.new()
 var _ship: MeshInstance3D
@@ -39,7 +39,8 @@ var _torches: Array[Node3D] = []
 var _seen := {}                  # fighter id -> [shown position, stride]
 var _loose: Array[Array] = []    # riderless horses: [position, direction, seconds]
 var _perch := {}                 # fighter id -> where they stand up on a tower
-var _rams := {}                  # fighter id -> Node3D
+var _rams := {}                  # fighter id -> Node3D, rams and engines
+var _wings: Node3D               # somebody up there on wings
 var _camp: Array[Node3D] = []    # tents of those who lie before the walls
 var _pack: Array[Array] = []     # wolves: [position, face, way, stride, pace]
 
@@ -66,7 +67,7 @@ func _init(v: Village, laid: Scenery = null) -> void:
 	add_child(ear)
 	_hearth = _building("hearth", 0, Village.FIRE, 0.0)
 	_burn(_hearth, Vector3(0, 0.12, 0), 1.35, 13.0, 3.4, true)
-	for shape: Mesh in [Models.palisade(), Models.rampart(), Models.earthwall(), Models.caltrops(), Models.planks()]:
+	for shape: Mesh in [Models.palisade(), Models.rampart(), Models.earthwall(), Models.caltrops(), Models.planks(), Models.stonewall(), Models.stonecorner()]:
 		var node := MultiMeshInstance3D.new()
 		node.multimesh = MultiMesh.new()
 		node.multimesh.transform_format = MultiMesh.TRANSFORM_3D
@@ -108,6 +109,8 @@ func _init(v: Village, laid: Scenery = null) -> void:
 	v.battle.loosed.connect(_on_loosed)
 	v.battle.struck.connect(func(_by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void: Sound.at(self, "hit" if hit else "clash", v.land.ground(foe.pos)))
 	v.battle.fence_struck.connect(_on_fence_struck)
+	v.battle.hurled.connect(_on_hurled)
+	v.battle.crashed.connect(_on_crashed)
 
 
 func _on_change(_what: Variant = null) -> void:
@@ -279,7 +282,13 @@ func _raise(s: Dictionary) -> MeshInstance3D:
 		var wheel := _twins(Models.building("millwheel"), null, wood)
 		wheel.position = w[0]
 		node.add_child(wheel)
-		_wheels.append([wheel, s])
+		_wheels.append([wheel, s, true])
+	for w: Array in Models.marks(s.type, "sails", variant, look):
+		var sails := _twins(Models.building("sails"), null, wood)
+		sails.position = w[0]
+		sails.visibility_range_end = 0.0
+		node.add_child(sails)
+		_wheels.append([sails, s, false])
 	for b: Array in Models.marks(s.type, "beast", variant, look):
 		_dragons[s.id] = Dragon.new(wood)
 		_dragons[s.id].position = b[0]
@@ -377,7 +386,7 @@ func _sow(s: Dictionary, m: Vector2, node: Node3D) -> MultiMeshInstance3D:
 
 ## Stakes run between the middles of shared cell edges, so a staircase of cells still looks like a straight wall.
 func _set_fences() -> void:
-	var lists: Array[Array] = [[], [], [], [], []]
+	var lists: Array[Array] = [[], [], [], [], [], [], []]
 	var land := village.land
 	for c in land.fences:
 		if land.gates.has(c):
@@ -404,7 +413,11 @@ func _set_fences() -> void:
 			2: parts = [ends]
 			_: parts = ends.map(func(e: Vector2) -> Array: return [e, mid])
 		parts.append_array(into)
-		var kind := (1 if land.ramparts[c] else 2) if land.ramparts.has(c) else 0
+		var kind: int = [2, 1, 5][land.ramparts[c]] if land.ramparts.has(c) else 0
+		var hurt := 1.0 - land.fences[c] / float(Data.buildings[{0: "fence", 1: "rampart", 2: "earthwall", 5: "stonewall"}[kind]].blows)
+		if kind == 5:       # thick walls leave a gap where they turn
+			for e: Vector2 in ends if ends.size() == 2 and ends[0] + ends[1] != mid * 2.0 else ([mid] if ends.size() > 2 else []):
+				lists[6].append(Transform3D(Basis.IDENTITY, land.ground(e) - Vector3(0, hurt * 1.6, 0)))
 		for p: Array in parts:
 			var a: Vector2 = p[0]
 			var b: Vector2 = p[1]
@@ -418,9 +431,8 @@ func _set_fences() -> void:
 			var hb := land.height(b.x, b.y)
 			var long := a.distance_to(b)
 			var right := Vector3(along.x, (hb - ha) / long, along.y) * long * 0.5
-			var hurt := 1.0 - land.fences[c] / float(Data.buildings[["fence", "rampart", "earthwall"][kind]].blows)
-			var up := (Vector3.UP + Vector3(-along.y, 0, along.x) * hurt * (0.12 if kind else 0.45) * (1.0 if hash(c) % 2 else -1.0)).normalized()
-			lists[kind].append(Transform3D(Basis(right, up, Vector3(-along.y, 0, along.x)), Vector3(m.x, (ha + hb) * 0.5 - (hurt * 0.5 if kind else 0.0), m.y)))
+			var up := (Vector3.UP + Vector3(-along.y, 0, along.x) * hurt * ([0.45, 0.12, 0.12, 0, 0, 0.05][kind] as float) * (1.0 if hash(c) % 2 else -1.0)).normalized()
+			lists[kind].append(Transform3D(Basis(right, up, Vector3(-along.y, 0, along.x)), Vector3(m.x, (ha + hb) * 0.5 - hurt * ([0.0, 0.5, 0.5, 0, 0, 1.6][kind] as float), m.y)))
 	for c in land.traps:
 		lists[3].append(Transform3D(Basis(Vector3.UP, hash(c) % 4 * PI / 2), land.ground(Land.centre(c))))
 	for c in land.roads:
@@ -527,7 +539,7 @@ func show_frame(dt: float, live: float) -> void:
 				tell(node, "hearth", busy)
 				_tend(node, busy, flicker, 0.35 + 0.65 * lamps if works else lamps)
 	for w in _wheels:
-		var turns: bool = w[1].built >= 1.0 and w[1].staffed and not village.land.frozen
+		var turns: bool = w[1].built >= 1.0 and w[1].staffed and not (w[2] and village.land.frozen)
 		w[0].visible = w[1].built >= 0.9
 		if turns:
 			w[0].rotation.z += live * 0.55
@@ -547,6 +559,7 @@ func show_frame(dt: float, live: float) -> void:
 		for b in folk.blows:
 			Sound.at(self, b[0], b[1])
 		_draw_fighters(dt, live)
+		_soar()
 	if trial:
 		trial.show_frame(live)
 	if _omens:
@@ -687,6 +700,9 @@ const LOOK := {
 	"spear": ["warrior", "", Crowd.Hand.PIKE], "shield": ["warrior", "", Crowd.Hand.SPEAR], "guard": ["guard", "", Crowd.Hand.SWORD], "bow": ["man", "", Crowd.Hand.BOW], "archer": ["man", "", Crowd.Hand.BOW],
 	"horseman": ["warrior", "horseman", Crowd.Hand.NOTHING], "rider": ["stranger", "rider", Crowd.Hand.NOTHING], "bowrider": ["stranger", "rider", Crowd.Hand.BOW], "raider": ["raider", "", Crowd.Hand.SWORD],
 	"mailed": ["mailed", "", Crowd.Hand.SWORD], "lancer": ["lancer", "lancer", Crowd.Hand.NOTHING], "horsebow": ["warrior", "horseman", Crowd.Hand.BOW], "axeman": ["guard", "", Crowd.Hand.BATTLE_AXE], "ram": ["man", "", Crowd.Hand.NOTHING],
+	"cataphract": ["cataphract", "cataphract", Crowd.Hand.NOTHING], "orderknight": ["orderknight", "orderknight", Crowd.Hand.NOTHING], "volgarider": ["volgarider", "volgarider", Crowd.Hand.BOW], "wolf": ["wolfman", "", Crowd.Hand.AXE], "manyguard": ["manyguard", "", Crowd.Hand.SPEAR],
+	"crossbow": ["warrior", "", Crowd.Hand.CROSSBOW], "fireman": ["mailed", "", Crowd.Hand.SIPHON], "engine": ["man", "", Crowd.Hand.NOTHING], "cuman": ["cuman", "cuman", Crowd.Hand.BOW], "cumanlancer": ["cuman", "cuman", Crowd.Hand.NOTHING], "order": ["order", "order", Crowd.Hand.NOTHING],
+	"crossfoe": ["footman", "", Crowd.Hand.CROSSBOW], "foeengine": ["footman", "", Crowd.Hand.NOTHING],
 	"knight": ["knight", "knight", Crowd.Hand.NOTHING], "footman": ["footman", "", Crowd.Hand.SPEAR], "foeram": ["footman", "", Crowd.Hand.NOTHING], "tribesman": ["tribesman", "", Crowd.Hand.SPEAR], "watcher": ["tribesman", "", Crowd.Hand.BOW]}
 
 
@@ -717,6 +733,74 @@ func _show_ram(f: Battle.Fighter, at: Vector3, stride: float, blow: float) -> vo
 	for i in 4:
 		var p := f.pos + side * (0.55 if i % 2 else -0.55) + f.face * (0.9 if i < 2 else -0.9) + back
 		crowd.add(LOOK[f.kind][0], village.land.ground(p), f.face, stride, Crowd.Act.WALK if f.speed > 0.2 else Crowd.Act.KNEAD, Crowd.Hand.NOTHING, f.id * 5 + i)
+
+
+## An engine and its crew: the arm flies up, and it takes a while to draw it down again.
+func _show_engine(f: Battle.Fighter, at: Vector3, stride: float, live: float) -> void:
+	if not _rams.has(f.id):
+		var frame := stand("engineframe", 0, wood)
+		var arm := stand("enginearm", 0, wood)
+		arm.name = "Arm"
+		arm.position = StonePlans.PIVOT
+		var box := stand("enginebox", 0, wood)
+		box.name = "Box"
+		box.position = Vector3(0, 0, 1.3)
+		arm.add_child(box)
+		frame.add_child(arm)
+		add_child(frame)
+		_rams[f.id] = frame
+	var engine: Node3D = _rams[f.id]
+	engine.position = at
+	engine.rotation.y = atan2(f.face.x, f.face.y)
+	var since: float = engine.get_meta("since", 99.0) + live
+	if f.cool > float(engine.get_meta("cool", f.cool)) + 0.1:
+		since = 0.0
+	engine.set_meta("since", since)
+	engine.set_meta("cool", f.cool)
+	var up := smoothstep(0.0, 0.40, since) * smoothstep(float(f.unit.seconds) * 0.85, 1.6, since)
+	var arm: Node3D = engine.get_node("Arm")
+	arm.rotation.x = lerpf(StonePlans.DRAWN, StonePlans.THROWN, up)
+	(arm.get_node("Box") as Node3D).rotation.x = -arm.rotation.x
+	var side := f.face.orthogonal()
+	for i in 4:
+		var p := f.pos + side * (1.7 if i % 2 else -1.7) + f.face * (0.9 if i < 2 else -1.6)
+		crowd.add(LOOK[f.kind][0], village.land.ground(p), f.face if f.speed > 0.2 else (f.pos - p).normalized(), stride, Crowd.Act.WALK if f.speed > 0.2 else (Crowd.Act.KNEAD if since > 1.6 and since < float(f.unit.seconds) * 0.85 else Crowd.Act.STAND), Crowd.Hand.NOTHING, f.id * 5 + i)
+
+
+## From the leap of the wind tower in a wide round over town and field, and down again on the meadow behind it.
+func _soar() -> void:
+	if village.flight <= 0.0:
+		if _wings:
+			_wings.queue_free()
+			_wings = null
+		return
+	var towers := village.sites.filter(func(s: Dictionary) -> bool: return s.type == "windtower" and _nodes.has(s.id))
+	if towers.is_empty():
+		return
+	var tower: Node3D = _nodes[towers[0].id]
+	var leap: Vector3 = tower.transform * (Models.marks("windtower", "leap")[0][0] as Vector3)
+	if _wings == null:
+		_wings = stand("glider", 0, wood)
+		add_child(_wings)
+	var all := float(Data.crown.flight.seconds)
+	var place := func(t: float) -> Vector3:       # t runs from 0 to 1
+		var ahead := Vector3(tower.basis.z.x, 0, tower.basis.z.z).normalized()
+		var aside := ahead.cross(Vector3.UP)
+		var turn := TAU * 1.5 * t
+		var wide := 95.0 * smoothstep(0.0, 0.35, t) * smoothstep(1.06, 0.55, t) + 16.0 * t
+		var p := leap + ahead * (sin(turn) * wide + 26.0 * smoothstep(0.0, 0.08, t)) + aside * (1.0 - cos(turn)) * wide * 0.8
+		var ground := village.land.height(p.x, p.z)
+		p.y = maxf(lerpf(leap.y + 24.0 * sin(PI * minf(t * 1.25, 1.0)), ground + 2.1, smoothstep(0.72, 1.0, t)), ground + 2.1)
+		return p
+	var t := 1.0 - village.flight / all
+	var here: Vector3 = place.call(t)
+	var way: Vector3 = place.call(minf(t + 0.004, 1.003)) - here
+	var later: Vector3 = place.call(minf(t + 0.012, 1.011)) - place.call(minf(t + 0.008, 1.007))
+	if way.length() < 0.01:
+		return
+	_wings.position = here
+	_wings.basis = Basis.looking_at(way.normalized(), Vector3.UP, true) * Basis(Vector3.FORWARD, clampf(Vector2(way.x, way.z).angle_to(Vector2(later.x, later.z)) * 9.0, -0.7, 0.7))
+	crowd.add("man", here - Vector3(0, 2.02, 0), Vector2(way.x, way.z).normalized(), 0.0, Crowd.Act.CHEER, Crowd.Hand.NOTHING, 3)
 
 
 ## Those who mean to stay put up their tents.
@@ -772,6 +856,8 @@ func _draw_fighters(dt: float, live: float) -> void:
 		var shoots: bool = f.unit.has("shoots") and (not f.theirs or f.arrows > 0)
 		if f.unit.has("hack"):
 			_show_ram(f, at, seen[1], blow if f.foe or f.speed < 0.2 else 0.0)
+		elif f.unit.has("breaks"):
+			_show_engine(f, at, seen[1], live)
 		elif f.post >= 0:
 			if _nodes.has(f.post):
 				if not tops.has(f.post):
@@ -836,10 +922,67 @@ func _on_fell(f: Battle.Fighter) -> void:
 		_loose.append([f.pos, (village.battle.gate - f.pos).normalized(), 0.0, f.id])
 
 
+## A stone goes up in a high arc.
+func _on_hurled(from: Vector2, to: Vector2, seconds: float) -> void:
+	var a := village.land.ground(from) + Vector3(0, 6.5, 0)
+	var b := village.land.ground(to) + Vector3(0, 1.0, 0)
+	Sound.at(self, "creak", a)
+	var stone := MeshInstance3D.new()
+	stone.mesh = Models.building("shot")
+	stone.material_override = wood
+	add_child(stone)
+	var tw := create_tween()
+	tw.tween_method(func(t: float) -> void:
+		stone.position = a.lerp(b, t) + Vector3(0, sin(t * PI) * a.distance_to(b) * 0.20, 0)
+		stone.rotation = Vector3(t * 7.0, t * 3.0, 0), 0.0, 1.0, seconds)
+	tw.tween_callback(stone.queue_free)
+
+
+## Splinters and earth fly where it comes down.
+func _on_crashed(at: Vector2) -> void:
+	var middle := village.land.ground(at)
+	Sound.at(self, "crash", middle)
+	for i in 9:
+		var bit := MeshInstance3D.new()
+		bit.mesh = Models.building("shot")
+		bit.material_override = wood
+		bit.scale = Vector3.ONE * randf_range(0.15, 0.5)
+		add_child(bit)
+		var out := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * 5.0
+		var high := randf_range(1.5, 4.5)
+		var tw := create_tween()
+		tw.tween_method(func(t: float) -> void: bit.position = middle + out * t + Vector3(0, 0.6 + 4.0 * high * t * (1.0 - t) - 0.5 * t, 0), 0.0, 1.0, randf_range(0.7, 1.1))
+		tw.tween_interval(2.0)
+		tw.tween_callback(bit.queue_free)
+
+
+## A tongue of fire leaps from the pipe to whoever stands before it.
+func _spout(from: Vector3, to: Vector3) -> void:
+	Sound.at(self, "fire", from)
+	for i in 7:
+		var flame := MeshInstance3D.new()
+		flame.mesh = Models.flame()
+		flame.material_override = _fire
+		flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		flame.position = from.lerp(to, (i + 0.5) / 7.0) + Vector3(0, 0.4 * sin(i * 0.5), 0)
+		flame.scale = Vector3.ONE * 0.01
+		add_child(flame)
+		flame.set_instance_shader_parameter("hearth", 1.0)
+		var tw := create_tween()
+		tw.tween_interval(i * 0.05)
+		tw.tween_property(flame, "scale", Vector3.ONE * (0.25 + 0.10 * i), 0.15)
+		tw.tween_interval(0.5 + (0.8 if i == 6 else 0.0))
+		tw.tween_property(flame, "scale", Vector3.ONE * 0.01, 0.35)
+		tw.tween_callback(flame.queue_free)
+
+
 func _on_loosed(by: Battle.Fighter, foe: Battle.Fighter, hit: bool) -> void:
 	var from: Vector3 = _perch.get(by.id, village.land.ground(by.pos)) + Vector3(0, 1.3 if by.post >= 0 else (2.3 if by.unit.has("mounted") else 1.45), 0)
-	Sound.at(self, "arrow", from)
 	var aim := village.land.ground(foe.pos + foe.face * foe.speed * 0.6) + Vector3(0, 1.5 if hit else 0.1, 0)
+	if by.unit.has("burns"):
+		_spout(from - Vector3(0, 0.35, 0), aim)
+		return
+	Sound.at(self, "arrow", from)
 	if not hit:
 		aim += Vector3(randf_range(-2.0, 2.0), 0, randf_range(-2.0, 2.0))
 	var arrow := MeshInstance3D.new()

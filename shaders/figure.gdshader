@@ -4,7 +4,8 @@ render_mode diffuse_burley, specular_schlick_ggx;
 
 // People and animals. CUSTOM0: three bones and the piece the vertex belongs to. CUSTOM1: weight of the first two bones, how open it lies to the sky,
 // and what it is made of (layer of made_tex + 32 * place in the palette).
-// INSTANCE_CUSTOM: x row of the bone sheet with the part between two rows, y which pieces are worn (bits), z row of the palette.
+// INSTANCE_CUSTOM: x row of the bone sheet with the part between two rows, y which pieces are worn (bits), z row of the palette,
+// w for people the pieces from the 24th on, for a horse the row of whoever rides it.
 uniform sampler2D bones : filter_nearest, repeat_disable;
 uniform sampler2D palette : filter_nearest, repeat_disable;
 uniform sampler2DArray skin_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
@@ -14,24 +15,29 @@ varying vec3 way;
 varying vec3 tint;
 varying vec3 second;
 varying flat int what;
-varying flat int armour;       // 1 rings, 2 plates
+varying flat int armour;       // 1 rings, 2 plates, 3 rings below a coat of cloth
 varying float open;
 varying float dim;
 varying float lies;
 
-const int COAT = 1, SKIN = 7, FUR = 15, FLAME = 30;
+const int COAT = 1, SKIN = 7, FUR = 15, COVER = 22, FLAME = 30;
 
 void vertex() {
 	int piece = int(CUSTOM0.a * 255.0 + 0.5);
 	what = int(CUSTOM1.a * 255.0 + 0.5);
-	armour = person ? (int(INSTANCE_CUSTOM.y + 0.5) >> 21) & 3 : 0;
+	armour = (int(INSTANCE_CUSTOM.y + 0.5) >> 21) & 3;
 	open = CUSTOM1.b;
 	at = VERTEX;
 	way = NORMAL;
 	int row = int(INSTANCE_CUSTOM.z + 0.5);
 	tint = texelFetch(palette, ivec2(what / 32, row), 0).rgb;
 	second = texelFetch(palette, ivec2(2, row), 0).rgb;
-	if (piece > 0 && ((int(INSTANCE_CUSTOM.y + 0.5) >> piece) & 1) == 0) {
+	if (!person && what % 32 == COVER) {
+		tint = texelFetch(palette, ivec2(1, int(INSTANCE_CUSTOM.w + 0.5)), 0).rgb;
+		second = texelFetch(palette, ivec2(2, int(INSTANCE_CUSTOM.w + 0.5)), 0).rgb;
+	}
+	int worn = piece < 24 ? int(INSTANCE_CUSTOM.y + 0.5) >> piece : int(INSTANCE_CUSTOM.w + 0.5) >> (piece - 24);
+	if (piece > 0 && (worn & 1) == 0) {
 		VERTEX = vec3(0.0, -9.0, 0.0);
 	} else {
 		ivec3 b = ivec3(CUSTOM0.xyz * 255.0 + 0.5) * 3;
@@ -74,12 +80,20 @@ void fragment() {
 		rough = 0.55;
 		SSS_STRENGTH = 0.0;
 		BACKLIGHT = vec3(0.10, 0.03, 0.02);
-	} else if (armour > 0 && place == COAT && at.y > (armour == 1 ? 0.64 : 0.78) && abs(at.x) < 0.46) {      // iron over the coat, down to elbows and thighs
-		vec2 q = (abs(way.z) > abs(way.x) ? at.xy : at.zy) / (armour == 1 ? vec2(0.017, 0.013) : vec2(0.030, 0.052));
+	} else if (!person && layer == COVER && armour != 2) {       // cloth from breast to tail: a hem in the second colour and lozenges woven in
+		vec2 q = vec2(at.z + 0.3 * at.x, at.y) / 0.19;
+		float woven = smoothstep(0.44, 0.50, abs(fract(q.x + q.y) - 0.5)) + smoothstep(0.44, 0.50, abs(fract(q.x - q.y) - 0.5));
+		float hem = at.y < 1.0 ? step(at.y, 0.69 + 0.30 * smoothstep(0.35, 0.95, (at.z + 0.085) / 0.925)) : 0.0;
+		vec3 blend = pow(abs(normalize(way)), vec3(4.0));
+		vec4 t = wrapped(made_tex, at / 0.55, blend / (blend.x + blend.y + blend.z), 14.0);
+		c = t.rgb * 3.0 * mix(linear(tint) * (1.0 - 0.22 * min(woven, 1.0)), linear(second), hem) * mix(0.82, 1.12, cloud);
+		c *= mix(vec3(0.66, 0.60, 0.52), vec3(1.0), smoothstep(0.50, 0.95, at.y + cloud * 0.15));
+	} else if (armour > 0 && (person ? place == COAT && at.y > (armour == 2 ? 0.78 : 0.64) && abs(at.x) < (armour == 3 ? 0.50 : 0.46) && (armour != 3 || abs(at.x) > 0.245) : layer == COVER)) {      // iron over the coat, down to elbows and thighs
+		vec2 q = (abs(way.z) > abs(way.x) ? at.xy : at.zy) / (armour != 2 ? vec2(0.017, 0.013) : vec2(0.030, 0.052)) * (person ? 1.0 : 0.62);
 		float row = floor(q.y);
 		vec2 f = fract(vec2(q.x + 0.5 * mod(row, 2.0), q.y));
 		float seen = clamp(1.4 - max(fwidth(q.x), fwidth(q.y)) * 1.6, 0.0, 1.0);       // from afar only the shimmer is left
-		if (armour == 1) {
+		if (armour != 2) {
 			float ring = smoothstep(0.20, 0.06, abs(length(f - 0.5) - 0.34));
 			c = vec3(0.30, 0.31, 0.33) * mix(0.62, mix(0.16, 1.15, ring), seen);
 		} else {

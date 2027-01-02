@@ -4,7 +4,7 @@ class_name Kit extends RefCounted
 ## With far = true the same plan gives a few large faces for the distance.
 
 ## The first ones are pictures on the sheet made by tools/photos.py, in the same order. The rest is painted by the shader.
-enum Stuff { LOG, PLANK, BOARDS, SHINGLE, SCALE, END, PAINT, FRIEZE, MEDAL, WALL, ROCK, CLAY, THATCH, IRON, CLOTH, FUR, BARK, WICKER, BIRCH, MOSS, LOGS, WOVEN, BRAID, SCRATCHED, GLASS, SNOW, EMBER, ICE }
+enum Stuff { LOG, PLANK, BOARDS, SHINGLE, SCALE, END, PAINT, FRIEZE, MEDAL, WALL, ROCK, CLAY, THATCH, IRON, CLOTH, FUR, BARK, WICKER, BIRCH, MOSS, LOGS, WOVEN, BRAID, SCRATCHED, BRICK, ASHLAR, TILE, FRESCO, HEWN, SLABS, GLASS, SNOW, EMBER, ICE, WATER }
 
 const HONEY := Color(0.76, 0.57, 0.37)
 const DARK := Color(0.44, 0.33, 0.25)
@@ -41,6 +41,7 @@ var look := ""                    # what has been built on: l and r beside it, u
 var body := {}                    # the first hut or shed of the plan: at, w, d and what it was built with
 var half := Vector2.ZERO           # metres from the middle of the plot to its edges
 var staged := false               # a great work: all stone first, then all logs, all roofs and in the end the ornament
+var stone := false                # ... but one of stone simply grows from below
 
 
 func _init(from_seed := 1, for_distance := false) -> void:
@@ -222,7 +223,7 @@ func stake(foot: Vector3, height: float, r: float, color: Color, sides := 6) -> 
 func lathe(foot: Vector3, outline: Array, color: Color, stuff := Stuff.PLANK, sides := 10) -> void:
 	_part += 1
 	if far:
-		sides = mini(sides, 5)
+		sides = mini(sides, 5 if outline.all(func(p: Vector2) -> bool: return p.x < 1.3) else 10)      # domes stay round
 	var k := _v.size()
 	var o := rng.randf() * 9.0
 	var way := 0.0
@@ -354,8 +355,8 @@ func graft(shape: Mesh, color: Color, stuff := Stuff.ROCK, mossy := 2.0) -> void
 
 ## Lapped rows on a sloping face: a, b the eave from left to right seen from outside, c, d the upper edge from right to left (c == d for a gore).
 func slope(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color := SHINGLE, stuff := Stuff.SHINGLE) -> void:
-	var thatch := stuff == Stuff.THATCH
-	var row := 0.95 if thatch else (ROW * 0.8 if stuff == Stuff.SCALE else ROW)
+	var thatch := stuff == Stuff.THATCH or stuff == Stuff.TILE
+	var row := 1.3 if stuff == Stuff.TILE else 0.95 if thatch else (ROW * 0.8 if stuff == Stuff.SCALE else ROW)
 	var per_tile := 8.0 if stuff == Stuff.SCALE else 6.0
 	var long := ((d - a).length() + (c - b).length()) * 0.5
 	var rows := maxi(roundi(long / row), 1)
@@ -369,7 +370,7 @@ func slope(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color := SHINGLE, stu
 		var w1 := d.distance_to(c)
 		var s := (w0 - w1) * 0.5
 		var v := long if thatch else float(rows) / per_tile
-		var lift := out * (0.16 if thatch else 0.05)
+		var lift := out * (0.16 if stuff == Stuff.THATCH else 0.05)
 		quad(a + lift, d + lift, c + lift, b + lift, shade, stuff, [], [Vector2(0, v), Vector2(s * tile, 0), Vector2((s + w1) * tile, 0), Vector2(w0 * tile, v)])
 		return
 	var skip := rng.randi() % 6
@@ -389,10 +390,10 @@ func slope(a: Vector3, b: Vector3, c: Vector3, d: Vector3, color := SHINGLE, stu
 			foot_v = t1 * long
 			head_v = t0 * long
 		var col := tint(shade, 0.07)
-		var thick := 0.20 if thatch else 0.045
+		var thick := 0.20 if stuff == Stuff.THATCH else 0.045
 		var feet: Array[Vector3] = []
 		for i in n + 1:
-			feet.append(l0.lerp(r0, float(i) / n) + out * (thick + rng.randf_range(0.0, 0.05 if thatch else 0.022)) + (l0 - l1).normalized() * rng.randf_range(-0.02, 0.05))
+			feet.append(l0.lerp(r0, float(i) / n) + out * (thick + rng.randf_range(0.0, 0.05 if stuff == Stuff.THATCH else 0.022)) + (l0 - l1).normalized() * rng.randf_range(-0.02, 0.05))
 		for i in n:
 			var f0 := float(i) / n
 			var f1 := float(i + 1) / n
@@ -471,6 +472,9 @@ func _turns() -> PackedFloat32Array:
 		stage[p] = maxi(stage[p], 0 if stuff in GROUND else (2 if stuff in ROOF else (3 if stuff in JEWELS else 1)))
 		top = maxf(top, _v[i].y)
 	for p in low.size():
+		if stone:
+			low[p] = clampf(low[p] / top * 0.93 + [0.0, 0.01, 0.02, 0.05][stage[p]], 0.0, 0.99) if low[p] < INF else 0.0
+			continue
 		if stage[p] == 1 and low[p] > top * 0.4:       # what rides on the ridge cannot be there before the roof
 			stage[p] = 2
 		low[p] = (stage[p] + low[p] / top * 0.99) / 4.0 if low[p] < INF else 0.0

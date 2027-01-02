@@ -366,6 +366,36 @@ class Tailor:
         nose = np.maximum(np.abs(self.x) - 0.009 * s, np.maximum(np.abs(self.z - c[2] - 0.113 * s) - 0.006 * s, np.maximum(self.y - e[1] - 0.05 * s, e[1] - 0.045 * s - self.y)))
         return gaussian_filter(np.where(self.y > e[1] - 0.06 * s, np.minimum(f, nose), 1), 0.4)
 
+    def pothelm(self):
+        """A pot of iron over the whole head, flat on top, and the bands on its face: [pot, slit, bands]."""
+        s, (c, e) = self.s, self.skull()
+        top, low = self.top + 0.030 * s, self.neck[1] + 0.055 * s
+        up = np.clip((self.y - e[1]) / (top - e[1]), 0, 1)
+        r = np.sqrt((self.x / 0.88) ** 2 + (self.z - c[2] - 0.006 * s) ** 2)
+        pot = np.maximum(r - s * (0.124 - 0.016 * up ** 2), np.maximum(self.y - top, low - self.y + 0.10 * (self.z - c[2])))
+        front = self.z > c[2] + 0.02 * s
+        face = np.abs(r - s * 0.126)
+        slit = np.where(front & (self.ax > 0.012 * s), np.maximum(face - 0.006 * s, np.maximum(np.abs(self.y - e[1]) - 0.008 * s, self.ax - 0.074 * s)), 1)
+        bands = np.where(front, np.maximum(face - 0.009 * s, np.minimum(np.maximum(self.ax - 0.011 * s, np.maximum(self.y - top, low - self.y)), np.maximum(np.abs(self.y - e[1] - 0.024 * s) - 0.008 * s, self.ax - 0.105 * s))), 1)
+        return gaussian_filter(pot, 0.5), slit, bands
+
+    def wolfhood(self, coat):
+        """The skin of a wolf: its head over the brow, its ears up, its pelt on the shoulders."""
+        s, (c, e) = self.s, self.skull()
+        shag = self.noise(0.007, 0.030, 0.007)
+        hood = np.where(self.y > self.neck[1], self.d - 0.026 * s - 0.010 * s * shag, 1)
+        brow = e[1] + 0.056 * s
+        hood = np.maximum(hood, np.where(self.z > c[2] + 0.02 * s, brow - self.y, -1))
+        muzzle = np.sqrt((self.x / 0.040) ** 2 + ((self.y - brow - 0.030 * s + 0.30 * (self.z - c[2] - 0.13 * s)) / 0.032) ** 2 + ((self.z - c[2] - 0.125 * s) / 0.095) ** 2) * 0.032 * s - 0.032 * s
+        ears = np.sqrt(((self.ax - 0.062 * s) / 1.0) ** 2 + ((self.z - c[2] + 0.012 * s) / 0.6) ** 2) - 0.034 * s * np.clip((self.top + 0.105 * s - self.y) / (0.10 * s), 0, 1)
+        ears = np.maximum(ears, np.maximum(self.top - 0.02 * s - self.y, self.y - self.top - 0.105 * s))
+        cape = np.maximum(np.minimum(coat, self.d - 0.016 * s) - 0.026 * s - 0.012 * s * shag, self.neck[1] - 0.15 * s - self.y + 0.030 * s * shag)
+        cape = np.maximum(np.maximum(cape, self.ax - 0.26 * s), self.y - self.neck[1] - 0.035 * s)
+        f = smin(smin(smin(hood, muzzle, 0.03 * s), ears, 0.012 * s), cape, 0.05 * s)
+        face = np.sqrt((self.x / 0.078) ** 2 + ((self.y - e[1] + 0.045 * s) / 0.098) ** 2) - s
+        f = np.maximum(f, -np.where(self.z > c[2] + 0.030 * s, face * 0.085, 1))
+        return gaussian_filter(np.maximum(f, -(self.d + 0.004)), 0.5)
+
     def aventail(self, coat):
         """Mail from the helmet over neck and shoulders."""
         s, (c, e) = self.s, self.skull()
@@ -626,6 +656,26 @@ def clips(rig, small=False):
         return {"hips": (0, -0.03, 0), "lean": ry(-58) @ rx(1), "belly": ry(-8), "chest": ry(-12), "neck": ry(30), "head": ry(44) @ rz(3), "foot.L": st(".L", 0.05, 0.22, -30, pole=(-0.3, 0, 1)), "foot.R": st(".R", 0.10, -0.20, 70, pole=(-1, 0, 0.3)),
                 "shield": (bow, rx(8 * low)), "hand.L": {"grip": bow, "line": (0, 1, 0.12 * low), "ahead": (0, 0, 1), "elbow": (0.6, -0.8, 0)}, "hand.R": {"grip": pull, "line": (0.1, 1, 0), "ahead": (0.3, 0, 1), "elbow": (-1, 0.25, -0.6)}}
 
+    def crossing(t):
+        """A crossbow looses at the very beginning, is set on the ground, drawn with both hands, and aimed for the rest of the time."""
+        down = step(0.06, 0.18, t) * (1 - step(0.56, 0.70, t))
+        pull = step(0.24, 0.46, t)
+        kick = (1 - step(0.0, 0.05, t))
+        at = v(-0.13, 1.43, 0.22 - 0.05 * kick) * (1 - down) + v(-0.02, 0.44, 0.30) * down
+        r = rx(90 - 5 * kick + 84 * down)
+        R = at + r @ v(0, -0.02, 0) * (1 - down) + r @ v(-0.07, 0.30 - 0.34 * pull, 0) * down
+        L = at + r @ v(0, 0.30, 0.0) * (1 - down) + r @ v(0.07, 0.30 - 0.34 * pull, 0) * down
+        return {"hips": (0, -0.03 - 0.16 * down, -0.10 * down), "lean": ry(-24 * (1 - down)) @ rx(2 + 30 * down), "belly": rx(14 * down * (1 - 0.7 * pull)), "chest": ry(-10 * (1 - down)) @ rx(2 + 20 * down * (1 - 0.6 * pull)), "neck": ry(14 * (1 - down)), "head": ry(20 * (1 - down)) @ rx(6 * (1 - down) - 10 * down) @ rz(-6 * (1 - down)), "cloak": rx(-22 * down),
+                "foot.L": st(".L", 0.11, 0.24 - 0.10 * down, -8), "foot.R": st(".R", 0.13, -0.20 + 0.12 * down, 44 - 20 * down, pole=(-0.5, 0, 0.9)), "tool": (at, r),
+                "hand.R": {"grip": R, "line": (1, 0.2, 0) if down > 0.5 else (0.2, 1, 0.1), "ahead": (0.2, -0.6, 1), "elbow": (-1, -0.5, -0.5)}, "hand.L": {"grip": L, "line": (-1, 0.2, 0) if down > 0.5 else (0.3, 0.3, 1), "ahead": (-0.2, -0.3, 1), "elbow": (0.8, -1, -0.1)}}
+
+    def pouring(t):
+        """Both hands on a pipe at the hip, sweeping from side to side."""
+        a = 12 * w(t)
+        at, r = v(-0.20, 1.06, 0.12), ry(a) @ rx(80)
+        return {"hips": (0, -0.07, 0), "lean": ry(-20 + 0.5 * a) @ rx(7), "chest": ry(-8 + 0.4 * a) @ rx(4), "head": ry(24 + 0.3 * a) @ rx(-3), "cloak": rx(3), "foot.L": st(".L", 0.14, 0.26, 4), "foot.R": st(".R", 0.15, -0.24, 42, pole=(-0.5, 0, 0.9)),
+                "tool": (at, r), "hand.R": {"grip": at, "line": r @ up, "ahead": (0.4, -0.8, 0.4), "elbow": (-1, -0.4, -0.7)}, "hand.L": {"grip": at + r @ v(0, 0.34, 0), "line": r @ up, "ahead": (-0.6, -0.6, 0.4), "elbow": (0.8, -1, 0.1)}}
+
     def falling(t):
         """Down on the knees, then on the side. Stays there."""
         a, b = step(0.0, 0.06, t), step(0.045, 0.13, t)
@@ -716,7 +766,7 @@ def clips(rig, small=False):
 
     return {"stand": (32, standing), "guard": (32, guard), "talk": (48, talking), "walk": (32, walking), "carry": (32, lambda t: walking(t, carrying, 7)), "march": (32, lambda t: walking(t, armed)), "torch": (32, lambda t: walking(t, torch)),
             "run": (28, running), "charge": (28, lambda t: running(t, armed)), "strike": (36, fighting), "brace": (16, bracing), "shoot": (36, shooting), "fall": (40, falling), "stoop": (28, stooping), "sit": (32, sitting), "chop": (32, chopping), "hammer": (28, hammering),
-            "knead": (28, kneading), "cheer": (24, cheering), "kneel": (28, kneeling), "ride": (20, lambda t: riding(t, wild=0.35)), "gallop": (20, riding), "ride_strike": (28, ride_strike), "ride_shoot": (36, ride_shoot)}
+            "knead": (28, kneading), "cheer": (24, cheering), "kneel": (28, kneeling), "ride": (20, lambda t: riding(t, wild=0.35)), "gallop": (20, riding), "ride_strike": (28, ride_strike), "ride_shoot": (36, ride_shoot), "cross": (60, crossing), "pour": (24, pouring)}
 
 
 # ---------------------------------------------------------------- putting it together
@@ -724,7 +774,8 @@ def clips(rig, small=False):
 # What the shader paints a part with: a layer of assets/photo/made.webp (as in Kit.Stuff) and whose colour
 CLOTH, FUR, WOVEN, BRAID, IRON, PLANK, WICKER, SHIELD_WOOD, LOG = 14, 15, 21, 22, 13, 1, 17, 2, 0
 PLAIN, COAT, TRIM, HOSE, HAIR, LEATHER, MANTLE, SKIN = range(8)
-PIECES = ["body", "cloak", "cap", "hood", "hair", "beard", "longbeard", "helmet", "braid", "scarf", "spear", "shield", "axe", "sack", "bow", "torch", "hammer", "hoe", "sword", "basket", "lance"]
+PIECES = ["body", "cloak", "cap", "hood", "hair", "beard", "longbeard", "helmet", "braid", "scarf", "spear", "shield", "axe", "sack", "bow", "torch", "hammer", "hoe", "sword", "basket", "lance",
+          "-", "-", "-", "crossbow", "siphon", "pothelm", "wolfhood"]       # 21 to 23 belong to the shader, see Figures.of
 FACE = (0.625, 0.17, 1.0, 0.86)       # the part of MakeHuman's skin sheet that the game keeps
 LODS = (1.0, 0.2, 0.05)
 
@@ -795,6 +846,7 @@ def gear(s):
     scale = lambda m, k: (m[0] * k, m[1])
     blade = plate([(0.02, -0.030), (0.11, -0.085), (0.175, -0.075), (0.180, 0.075), (0.11, 0.035), (0.02, 0.035)], 0.014)
     axe = (blade[0] + [0, 0.52, 0], blade[1])
+    horn = [(-0.34, 0.27, 0.015), (-0.24, 0.385, 0.01), (-0.10, 0.435, 0), (0.10, 0.435, 0), (0.24, 0.385, 0.01), (0.34, 0.27, 0.015)]
     return {
         "spear": [(T, bar((0, -1.02, 0), (0, 1.12, 0), 0.016, 0.014, 6), PLANK, PLAIN), (T, join(bar((0, 1.10, 0), (0, 1.24, 0), 0.020, 0.030, 4, 0.45), bar((0, 1.24, 0), (0, 1.46, 0), 0.034, 0.002, 4, 0.40)), IRON, PLAIN)],
         "lance": [(T, bar((0, -0.95, 0), (0, 1.75, 0), 0.017, 0.013, 6), PLANK, PLAIN), (T, join(bar((0, 1.73, 0), (0, 1.84, 0), 0.018, 0.028, 4, 0.45), bar((0, 1.84, 0), (0, 2.02, 0), 0.030, 0.002, 4, 0.40)), IRON, PLAIN),
@@ -805,6 +857,11 @@ def gear(s):
         "hoe": [(T, bar((0, -0.75, 0), (0, 0.62, 0), 0.015, 0.014, 6), PLANK, PLAIN), (T, plate([(0.0, -0.68), (0.03, -0.76), (0.20, -0.86), (0.22, -0.80), (0.05, -0.70)], 0.16), IRON, PLAIN)],
         "sword": [(T, join(bar((0, 0.07, 0), (0, 0.78, 0), 0.026, 0.020, 4, 0.22), bar((0, 0.78, 0), (0, 0.90, 0), 0.020, 0.002, 4, 0.22)), IRON, PLAIN), (T, join(bar((0, 0.055, -0.09), (0, 0.055, 0.09), 0.014, 0.014, 5), bar((0, -0.09, 0), (0, 0.055, 0), 0.014, 0.014, 6), bar((0, -0.13, 0), (0, -0.09, 0), 0.016, 0.028, 6)), IRON, HAIR)],
         "torch": [(T, bar((0, -0.30, 0), (0, 0.34, 0), 0.014, 0.024, 6), LOG, PLAIN), (T, join(bar((0, 0.32, 0), (0, 0.45, 0), 0.036, 0.050, 7), bar((0, 0.45, 0), (0, 0.62, 0), 0.050, 0.004, 7)), 30, PLAIN)],
+        "crossbow": [(T, join(bar((0, -0.34, -0.035), (0, 0.02, 0), 0.030, 0.026, 6), bar((0, 0.02, 0), (0, 0.46, 0), 0.026, 0.024, 6)), PLANK, LEATHER),
+                     (T, join(*[bar(a, b, 0.019 - 0.007 * (abs(a[0]) > 0.3), 0.019 - 0.007 * (abs(b[0]) > 0.3), 5) for a, b in zip(horn, horn[1:])], *[bar((x, 0.45, 0), (x, 0.56, 0), 0.008, 0.008, 4) for x in (-0.045, 0.045)], bar((-0.05, 0.56, 0), (0.05, 0.56, 0), 0.008, 0.008, 4), bar((0, -0.10, -0.05), (0, 0.02, -0.085), 0.008, 0.008, 4)), IRON, PLAIN),
+                     (T, join(bar(horn[0], (0, 0.13, 0.03), 0.004, 0.004, 3), bar((0, 0.13, 0.03), horn[-1], 0.004, 0.004, 3), bar((0, 0.12, 0.034), (0, 0.50, 0.034), 0.007, 0.007, 4)), CLOTH, PLAIN), (B["hips"], scale(bar((-0.20, 0.72, -0.06), (-0.24, 1.00, -0.02), 0.045, 0.060, 7), s), CLOTH, LEATHER)],
+        "siphon": [(T, join(bar((0, -0.22, 0), (0, 0.46, 0), 0.030, 0.026, 9), bar((0, 0.44, 0), (0, 0.56, 0), 0.026, 0.052, 9), bar((0, 0.02, 0), (0, 0.10, 0), 0.042, 0.042, 9), bar((0, -0.30, 0), (0, -0.20, 0), 0.050, 0.038, 9)), IRON, HAIR), (T, bar((0, 0.55, 0), (0, 0.66, 0), 0.020, 0.003, 6), 30, PLAIN),
+                   (B["chest"], scale(join(bar((0.02, 0.98, -0.235), (0.02, 1.36, -0.225), 0.110, 0.105, 10), bar((0.02, 1.36, -0.225), (0.02, 1.43, -0.22), 0.105, 0.04, 10)), s), IRON, HAIR), (B["chest"], scale(bar((-0.06, 1.02, -0.17), (-0.25, 1.00, 0.02), 0.022, 0.022, 6), s), CLOTH, LEATHER)],
         "bow": [(S, bow, PLANK, LEATHER), (S, join(bar(arc[0], (0, 0, -0.145), 0.003, 0.003, 3), bar((0, 0, -0.145), arc[-1], 0.003, 0.003, 3)), CLOTH, PLAIN), (B["chest"], scale(quiver, s), CLOTH, LEATHER), (B["chest"], scale(arrows, s), CLOTH, PLAIN)],
     }
 
@@ -1050,6 +1107,11 @@ def dress(kind, src):
         o.add("longbeard", m(t.beard(0.13), 380, 80, 18), FUR, HAIR, "head")
         o.add("helmet", m(t.helmet(), 420, 100, 26), IRON, PLAIN, "head")
         o.add("helmet", m(t.aventail(coat), 260, 70, 20), IRON, PLAIN)
+        pot, slit, bands = t.pothelm()
+        o.add("pothelm", m(pot, 260, 80, 24), IRON, PLAIN, "head")
+        o.add("pothelm", m(slit, 90, 24, 0), CLOTH, LEATHER, "head", dark=0.3)
+        o.add("pothelm", m(bands, 200, 40, 0), IRON, TRIM, "head")
+        o.add("wolfhood", m(t.wolfhood(coat), 900, 210, 60), FUR, MANTLE)
     else:
         o.add("braid", m(t.braid(1.0, 0.40, True), 420, 80, 18), FUR, HAIR)
     if kind == "woman":

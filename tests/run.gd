@@ -512,7 +512,7 @@ func grow() -> void:
 
 ## The night at the stone head and the hunt in the swamp: lost by whoever does nothing, won by whoever knows how.
 func trial_test() -> void:
-	for place: String in ["stone_head", "dragon_swamp"]:
+	for place: String in ["stone_head", "dragon_swamp", "stone_bird"].filter(func(p: String) -> bool: return word("place") in ["", p]):
 		for lead: bool in [false, true]:
 			var won := 0
 			var longest := 0.0
@@ -541,7 +541,7 @@ func trial_test() -> void:
 				check(won >= rounds - 1, "%s: %d of %d succeed who know how, after %d seconds at most" % [place, won, rounds, longest])
 			else:
 				check(won == 0, "%s: whoever only watches fails (%d of %d won, at most %d seconds)" % [place, won, rounds, longest])
-	for season in 4:
+	for season in 4 if word("place") in ["", "golden_mountain"] else 0:
 		var r := Realm.begin(70)
 		r.home().time = Village.season_start(season) + 30.0
 		r.home().land.freeze(season == Village.WINTER)
@@ -1016,7 +1016,7 @@ func realm_test() -> void:
 	payer.deeds.greathall = true
 	payer.found.shore = true
 	for i in 20:
-		payer.home().land.ramparts[Vector2i(i, 0)] = true
+		payer.home().land.ramparts[Vector2i(i, 0)] = 1
 	give(payer.home(), {"honey": 30})
 	check(not payer.can_elect() and Advice._beyond(payer.home()).key == "peace", "whoever only ever pays the Khazars hears how to find peace with them")
 	var copy := Realm.restore(bytes_to_var(bytes))
@@ -1044,6 +1044,24 @@ func prince(from_seed := 5) -> Realm:
 	v.visit = {}
 	v.raid = {}
 	Steward.raise(v, 40, ["thing", "temple", "stable", "smithy", "weaver", "market", "shipyard", "boyarcourt", "barracks"] + Abroad.SETTLERS)
+	stock_up(r)
+	r._sum()
+	return r
+
+
+## The same people some generations later: a kingdom that has learned everything its faith allows.
+func king(from_seed := 5, faith := "") -> Realm:
+	var r := prince(from_seed)
+	r.age = 4
+	r.ages[4] = r.age_year
+	for type: String in ["sawpit", "carpenter"]:
+		put(r.home(), type)
+		r.home().sites[-1].built = 1.0
+	r.crown.faith = faith
+	r.crown.strict = r.crown.converted()
+	for id: String in Data.inventions:
+		if Data.inventions[id].age <= r.age and (not Data.inventions[id].has("faith") or Data.inventions[id].faith == faith):
+			r.known[id] = true
 	stock_up(r)
 	r._sum()
 	return r
@@ -1284,6 +1302,239 @@ func war_test() -> void:
 			took.append(Time.get_ticks_usec() - t)
 	took.sort()
 	check(took.size() > 300, "%d men against %d: %.1f ms a step as a rule, %.1f in the worst hundredth" % [y.battle.strength.men, y.battle.strength.foes, took[took.size() / 2] / 1000.0, took[took.size() * 99 / 100] / 1000.0])
+
+
+## The crown, its taxes and its army, and building in stone.
+func crown_test() -> void:
+	# the way up
+	var p := prince()
+	for g: Array in p.goals():
+		p.deeds[g[0]] = true
+	var k := p.crown
+	check(k.why_not_crown() == "crown.why.age" and not p.can_elect(), "a prince is no king yet: %s" % [p.steps()])
+	var r := king()
+	var v := r.home()
+	k = r.crown
+	check(r.goals().size() == 6 and r.goals().all(func(g: Array) -> bool: return not g[1]), "a kingdom has six things to do %s" % [r.goals().map(func(g: Array) -> String: return g[0])])
+	v.stock.mantle = 0
+	check(k.why_not_crown() == "crown.why.goods" and not k.be_crowned("crown"), "nobody is crowned without a mantle")
+	v.stock.mantle = 2
+	var yes := r.yes_share("fair_day")
+	check(k.be_crowned("crown") and v.stock.mantle == 1 and r.goals()[0][1] and r.yes_share("fair_day") > yes + 0.1 and not k.be_crowned("league"), "the crown is put on once, and the assembly listens to it")
+	# taxes: silver, then coins; the more the worse the mood
+	var before: int = v.stock.silver
+	v.stock.coin = 0
+	check(k.income("usual").get("silver", 0) >= 3 and k.income("hard").silver > k.income("mild").silver and k.income("none").is_empty(), "taxes bring %s silver a season" % [k.income("usual")])
+	var mood := r.power("mood")
+	k.set_taxes("usual")
+	check(r.power("mood") < mood and r.abroad.why_no_journey() == "why.journey.taxes", "nobody likes them, and nobody rides out for dues any more")
+	k._settle_accounts()
+	check(v.stock.silver == before + k.income().silver - k.pay_due(), "they come in with every season, and the warriors are paid")
+	check(put(v, "mint"), "room for a mint")
+	v.sites[-1].built = 1.0
+	check(k.income().has("coin"), "a mint makes coins of them: %s" % [k.income()])
+	# a standing army needs no hands from the workshops, as long as it is paid
+	v.families = v.staffed()
+	var who := v.levy()
+	var ten := {}
+	for kind: String in who:
+		ten[kind] = 10 if ten.is_empty() and who[kind] >= 10 else 0
+		if ten[kind] == 0 and not ten.values().has(10):
+			ten.clear()
+	for kind: String in who:
+		ten.get_or_add(kind, 0)
+	v.muster(ten)
+	check(k.standing(v) == 10 and k.pay_due() == 3 and v.battle.ours().size() == 10 and v.called.is_empty(), "ten men live in the barracks for three silver a season, and no workshop falls silent (%d, %s)" % [v.battle.ours().size(), v.called])
+	v.stock.silver = 0
+	v.stock.coin = 0
+	k.level = "none"
+	k._settle_accounts()
+	v._call_up()
+	check(not k.paid and k.standing(v) == 0 and not v.called.is_empty(), "without pay they are missing at their work")
+	v.dismiss()
+	# the three ways to rule: who was chosen can be sent away, and brothers quarrel
+	for form: String in ["republic", "league"]:
+		var q := king()
+		q.crown.crowned = q.year()
+		q.crown.judged = q.year() - 3
+		q.crown.form = form
+		q.fame = 50.0
+		q.court.appoint("judge", q.court.candidates("judge")[0])
+		if form == "republic":
+			q.court.heart = {"trade": -60.0, "craft": -60.0}
+			q.court.loyalty.trade = 5.0
+			q.crown.new_year()
+			check(q.fame < 50.0 and q.court.offices.is_empty(), "unhappy merchants choose another king")
+		else:
+			q.known.erase("succession")
+			q._sum()
+			q.settle("river")
+			q.home().time = 1200.0 * 4.0 + 10.0
+			until(q, 200.0, func() -> bool: return q.towns.size() > 1)
+			var felt: float = q.towns[1].moods.farm
+			q.crown.judged = q.year() - 3
+			q.crown.new_year()
+			check(q.towns[1].moods.farm < felt, "without a law on it brothers quarrel over the towns")
+	# stone rests in winter
+	var w := r.home()
+	w.time = 4.0 * 1200.0 + 3.0 * 60.0
+	stock_up(r)
+	check(put(w, "stonetower") and put(w, "tallhouse"), "a tower of stone and a house of wood are begun")
+	var tower: Dictionary = w.sites[-2]
+	var house: Dictionary = w.sites[-1]
+	w.time = 4.0 * 1200.0 + 15.1 * 60.0
+	run(w, 5.0)
+	check(tower.built == 0.0 and tower.note == "frost" and house.built > 0.0 and w.why_not("stonetower", tower.cell, 0) == "why.frost", "mortar does not set in the frost, wood goes on")
+	w.time = 5.0 * 1200.0 + 10.0
+	w.raid = {}
+	run(w, 60.0)
+	check(tower.built == 1.0, "in spring they go on")
+	# a lodge for master builders: two great works at once
+	stock_up(r)
+	w.time = 5.0 * 1200.0 + 60.0
+	check(put(w, "stoneharbour"), "room for a harbour of stone")
+	var at := Steward.search(w, "observatory", Vector2(0, 90))
+	check(at.is_empty() and w.why_not("observatory", Land.cell(Vector2(0, 90)), 0) in ["why.great", "why.forest", "why.occupied"], "one great work at a time")
+	check(put(w, "lodge"), "room for a lodge")
+	w.sites[-1].built = 1.0
+	check(put(w, "observatory"), "two with a lodge")
+	for s: Dictionary in w.sites.filter(func(x: Dictionary) -> bool: return x.has("stage")):
+		w.staff(s, true)
+	for good: String in ["limestone", "mortar"]:
+		w.stock[good] = 0
+	run(w, 1.0)
+	check(w.put_by.get("limestone", 0) == int(Data.buildings.stoneharbour.stages[0].limestone) + int(Data.buildings.observatory.stages[0].limestone), "both put their goods by %s" % [w.put_by])
+	var copy := Realm.restore(bytes_to_var(var_to_bytes(r.save())))
+	check(copy.save() == r.save() and copy.crown.form == "crown", "a loaded kingdom equals the saved one")
+
+
+## Five ways to believe, and what each of them opens and closes.
+func faith_test() -> void:
+	for faith: String in Data.crown.faiths:
+		var r := king(5)
+		var v := r.home()
+		r.known.erase("faith_talks")
+		check(not r.crown.believe(faith), "%s: nobody has asked the envoys yet" % faith)
+		r.known.faith_talks = true
+		r.patron = "perun"
+		r.favour.perun = 80.0
+		r.omens.awake = {"embers": 1}
+		r._sum()
+		var way: Dictionary = Data.crown.faiths[faith]
+		var warm := {}
+		for people: String in way.relations:
+			warm[people] = r.relations[people]
+		var closed := v.unlocked(way.house) and faith != "old"
+		check(not closed and r.crown.believe(faith) and not r.crown.believe("old") and r.goals()[1][1], "%s: chosen once and for all" % faith)
+		for people: String in way.relations:
+			check(signf(r.relations[people] - warm[people]) == signf(way.relations[people]) or absf(r.relations[people]) >= 99.0, "   the %s take note" % people)
+		var old := r.crown.old_gods()
+		if faith == "old":
+			check(old > 1.0 and r.patron == "perun" and v.unlocked("temple") and r.omens.gone < 0, "   the gods stay and give more")
+			check(r.court.might().clergy == 0.0, "   and there are no new priests")
+		else:
+			check(old == 0.0 and r.patron == "" and not v.unlocked("temple") and not r.offer(v, "perun", "honey") and r.omens.stars() == 0 and r.omens.waiting().is_empty(), "   the old gods are forbidden")
+			check(r.court.might().clergy > 0.0, "   new priests sit in the council")
+			check(r.crown.tolerate(true) and r.crown.old_gods() == 0.5 and v.unlocked("temple"), "   or stay beside it")
+		for id: String in Data.inventions:
+			if Data.inventions[id].get("faith", faith) != faith and r.why_not_learn(id) != "learn.faith":
+				check(false, "   %s belongs to another way" % id)
+		for id: String in Data.inventions:
+			if Data.inventions[id].get("faith", "") == faith:
+				r.known[id] = true
+		r._sum()
+		check(v.unlocked(way.house) and v.unlocked(way.great) and not Data.crown.faiths.keys().any(func(f: String) -> bool: return f != faith and v.unlocked(Data.crown.faiths[f].great)), "   its own houses can be built, no others")
+		# houses of worship: piety, a need that is met, a troop of its own
+		stock_up(r)
+		v.time = 4.0 * 1200.0 + 30.0
+		check(r.crown.seats(v) == (70 if faith == "old" else 0), "   room for %d families" % r.crown.seats(v))
+		if faith != "old":
+			check(put(v, way.house), "   room for a house of worship")
+			v.sites[-1].built = 1.0
+		check(r.crown.devotion() >= 70.0 and "worship" in v.needs_of("farm"), "   everybody finds room in it")
+		var own: Array = Data.units.levy.filter(func(u: String) -> bool: return Data.units[u].has("faith"))
+		var levy := v.levy()
+		check(own.all(func(u: String) -> bool: return (levy.get(u, 0) > 0) == (Data.units[u].faith == faith)), "   its own warriors, and only those: %s" % [own.filter(func(u: String) -> bool: return levy.get(u, 0) > 0)])
+	# what the council asks for from now on
+	var q := king(5, "greek")
+	var asked := {}
+	for i in 60:
+		q.court.request = {}
+		q.court.recent = []
+		q.home().time = (4.0 + i % 4) * 1200.0 + [60.0, 400.0, 800.0, 1000.0][i % 4]
+		q.court._ask()
+		asked[q.court.request.get("id", "-")] = true
+	check(asked.keys().any(func(id: String) -> bool: return Data.court.requests.get(id, {}).get("age", 0) == 4) and not asked.has("peace_customers"), "the council of a king asks for other things: %s" % [asked.keys()])
+	var v := q.home()
+	stock_up(q)
+	q.court.request = {"id": "emperor", "who": "Mila", "until": q.now() + 100.0}
+	check(q.court.answer(true) and v.away > 10 and q.parties[-1].kind == "guards", "%d men go to guard the emperor" % v.away)
+	q.parties[-1].left = 0.1
+	var gold: int = v.stock.gold
+	q.tick(STEP)
+	check(v.away == 0 and v.stock.gold > gold, "and come home years later with gold")
+	# the realm on the Volga
+	check(q.crown.why_not_volga("pact") == "volga.why.trust" and q.crown.settle_volga("trade") and q.crown.volga == "trade" and q.goals()[5][1] and not q.crown.settle_volga("war"), "a contract with the realm on the Volga")
+	var z := king(5, "greek")
+	z.home().time = 5.0 * 1200.0 + 400.0
+	z.home().raid = {}
+	check(z.crown.settle_volga("war") and z.field != null and z.field.battle.men().size() > 10, "or a war: %d men march" % z.field.battle.men().size())
+	z.field.battle.let_captain_lead()
+	z.campaign.won = true
+	z._field_over(true)
+	check(z.crown.volga == "war" and z.home().stock.silver > 0, "won, and it is settled")
+	check(king(5, "islam").crown.why_not_volga("war") == "volga.why.brothers", "nobody rides against brothers in faith")
+
+
+## An engine before walls of wood and of stone, and what crossbows and fire are good for.
+func siege_test() -> void:
+	var left := {}
+	for wall: String in ["fence", "stonewall"]:
+		var v := Village.new(5)
+		v.visit = {}
+		for x in range(-16, 17):
+			for c: Vector2i in [Vector2i(x, -16), Vector2i(x, 16), Vector2i(-16, x), Vector2i(16, x)]:
+				v.land.set_fence(Land.cell(Village.FIRE) + c, int(Data.buildings[wall].blows), Village.WALLS.find(wall))
+		var engine := v.battle.enlist("foeengine", Vector2(0, 110))
+		v.raid = {"side": 1, "by": "order", "band": {}, "way": "land", "at": 0.0}
+		v.battle.phase = "camp"
+		engine.goal = engine.pos
+		var flown := []
+		v.battle.hurled.connect(func(_a: Vector2, _b: Vector2, seconds: float) -> void: flown.append(seconds))
+		var stakes := v.land.fences.size()
+		for i in 900:
+			v.battle._drop_stones(STEP)
+			engine.cool = maxf(engine.cool - STEP, 0.0)
+			v.battle._work_engine(engine)
+		if flown.is_empty():
+			flown.append(0.0)
+		left[wall] = stakes - v.land.fences.size()
+		check(flown.size() >= 3 and flown.all(func(x: float) -> bool: return x > 1.0), "%s: an engine throws %d stones in ninety seconds, each %.1f s in the air, %d cells fall" % [wall, flown.size(), flown[0], left[wall]])
+	check(left.fence > 0 and left.stonewall == 0, "stone stands longer than stakes")
+	# a bolt goes through a shield, an arrow does not
+	var hits := {}
+	for kind: String in ["archer", "crossbow"]:
+		var v := Village.new(5)
+		v.battle.rng.seed = 3
+		var us := v.battle.enlist(kind, Vector2(0, 20))
+		var struck := 0
+		for i in 400:
+			var foe := v.battle.enlist("order", Vector2(0, 40))
+			us.cool = 0.0
+			v.battle._sort_in()
+			v.battle._shoot(us)
+			struck += int(foe.hp < float(Data.units.order.hp))
+			v.battle.disband()
+			us = v.battle.enlist(kind, Vector2(0, 20))
+		hits[kind] = struck
+	check(hits.crossbow > hits.archer * 1.4, "crossbows pierce armour and shields: %s of 400" % [hits])
+	# fire among rams
+	var w := Village.new(5)
+	w.battle.rng.seed = 2
+	var ram := w.battle.enlist("foeram", Vector2(0, 30))
+	var near := w.battle.enlist("footman", Vector2(1, 30))
+	w.battle._burst(Vector2(0, 30), Data.units.fireman, false)
+	check(float(Data.units.foeram.hp) - ram.hp > (float(Data.units.footman.hp) - near.hp) * 4.0 and near.hp < float(Data.units.footman.hp), "fire burns whoever stands there, and rams best of all")
 
 
 func visit_test() -> void:
@@ -1803,7 +2054,7 @@ func save_test() -> void:
 	check(r != null and r.age == 3 and r.deeds.has_all(["highfort", "suntower", "birdship"]) and not r.known.has("dragon_taming"), "the grown realm opens")
 	var gated: Village = prince(8).home()
 	var gate: Vector2i = gated.land.gates.keys()[0]
-	gated.land.set_fence(gate, 7, false, true)
+	gated.land.set_fence(gate, 7, -1, true)
 	check(Village.restore(gated.save()).land.fences[gate] == 7, "a battered gate is as battered after loading")
 	for i in 600:
 		r.tick(STEP)

@@ -4,8 +4,8 @@ class_name Steward extends RefCounted
 
 const RINGS := 46             # cells from the fire where a steward still builds
 const LOOKS := 60             # places looked at in one step, so nobody notices the search
-const NEVER := ["why.goods", "why.season", "why.raid", "why.unknown", "why.salt", "why.one", "why.great"]      # no other place would help
-const ROOFS := ["tallhouse", "clanhouse", "pilehouse", "house"]
+const NEVER := ["why.goods", "why.season", "why.raid", "why.unknown", "why.salt", "why.one", "why.great", "why.frost"]      # no other place would help
+const ROOFS := ["stonehouse", "tallhouse", "clanhouse", "pilehouse", "house"]
 
 
 static func tick(v: Village, dt: float) -> void:
@@ -48,7 +48,7 @@ static func choose(v: Village) -> String:
 	var count := func(type: String) -> int: return Advice._planned_count(v, type)
 	if v.homes() <= v.families + 2 + mini(v.people.waiting, 6) and v.clock() < Village.season_start(Village.AUTUMN) + 60.0:
 		for t: String in ROOFS:
-			if v.unlocked(t) and v.can_pay(Village.price(t)):
+			if v.unlocked(t) and v.can_pay(Village.price(t)) and not (Data.buildings[t].has("stone") and v.season() == Village.WINTER):
 				return t
 		return "house"
 	if count.call("woodcutter") < 1 + v.families / 10:

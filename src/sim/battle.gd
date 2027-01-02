@@ -4,6 +4,8 @@ class_name Battle extends RefCounted
 
 signal struck(by: Fighter, at: Fighter, hit: bool)
 signal loosed(by: Fighter, at: Fighter, hit: bool)
+signal hurled(from: Vector2, to: Vector2, seconds: float)      # a stone is in the air
+signal crashed(at: Vector2)                    # and comes down
 signal fell(f: Fighter)
 signal fence_struck(c: Vector2i, broken: bool)
 signal landed                                 # the ships have reached the bank
@@ -17,6 +19,7 @@ const SAIL_SECONDS := 48.0
 const HOME := 1.6        # how much longer people stand fast behind their own stakes
 const BUCKET := 4.0      # metres; everybody is sorted into squares of this size, so nobody has to look at the whole field
 const WIDE := 258        # squares per side
+const STONE := 36.0      # metres a second, for what an engine throws
 const CROWD := 60        # above this they go along with each other; a small band breaks in at several places, a shared way makes it too strong
 
 enum Order { FREE, MOVE, ATTACK, HOLD, RETREAT, FLEE }
@@ -70,6 +73,7 @@ var gate := Vector2.ZERO   # where the foes came in and will leave again
 var rally := 0.0
 var next_id := 0
 var captain := false   # somebody leads our men until the player gives an order
+var stones: Array[Dictionary] = []     # in the air: {"to", "left", "theirs", "unit"}
 
 var _village: WeakRef
 var _someone_left := false
@@ -161,6 +165,7 @@ func enlist(kind: String, pos: Vector2, post := -1) -> Fighter:
 
 func disband() -> void:
 	fighters.clear()
+	stones.clear()
 	strength = {"men": 0, "foes": 0}
 	rally = 0.0
 	_count()
@@ -445,6 +450,7 @@ func tick(dt: float) -> void:
 		landed.emit()
 	if phase not in ["", "camp", "hold"] and _foes.any(func(f: Fighter) -> bool: return f.pos.distance_to(Village.FIRE) < NEAR):
 		raging += dt
+	_drop_stones(dt)
 	_command_foes()
 	if captain and _turn % 15 == 0 and phase in ["ride", "gather", "charge"]:
 		_see_to_it()
@@ -506,8 +512,10 @@ func _man(f: Fighter, dt: float) -> void:
 		Order.FREE, Order.ATTACK:
 			if f.foe == null or not f.foe.up() or f.order == Order.FREE:
 				f.foe = _nearest(f, _foes, 400.0 if f.order == Order.ATTACK else float(f.unit.sight))
-			if f.unit.has("hack") and _storm and f.order == Order.ATTACK:
+			if f.unit.has("hack") and _storm and f.order == Order.ATTACK or f.unit.has("breaks") and _storm and not _shoot(f):
 				_walk(f, Village.FIRE + Vector2(0, 3), dt)
+			elif f.unit.has("breaks") and _storm:
+				pass
 			elif f.foe:
 				_close_in(f, dt)
 			elif f.order == Order.ATTACK:
@@ -518,6 +526,8 @@ func _man(f: Fighter, dt: float) -> void:
 
 ## Looses an arrow at whoever is nearest. True if there is somebody to shoot at.
 func _shoot(f: Fighter) -> bool:
+	if f.unit.has("breaks"):
+		return _work_engine(f)
 	f.foe = _nearest(f, _ours if f.theirs else _foes, f.unit.reach)
 	if f.foe == null or not f.theirs and phase in ["flee", "leave"]:
 		f.foe = null
@@ -526,11 +536,70 @@ func _shoot(f: Fighter) -> bool:
 	if f.cool <= 0.0:
 		f.cool = f.unit.seconds
 		f.arrows -= 1
-		var hit := rng.randf() < float(f.unit.chance) * (1.0 - _cover(f.foe, true)) * (1.0 if f.theirs else 1.0 + village.power("arrows") * 0.5)
+		var hit := rng.randf() < float(f.unit.chance) * (1.0 - _cover(f.foe, true) * (1.0 - float(f.unit.get("pierces", 0.0)))) * (1.0 if f.theirs else 1.0 + village.power("arrows") * 0.5)
 		loosed.emit(f, f.foe, hit)
-		if hit:
+		if f.unit.has("throws"):
+			if hit:
+				_burst(f.foe.pos, f.unit, f.theirs)
+			if rng.randf() < float(f.unit.get("backfires", 0.0)):       # the wind has turned
+				_hurt(f, float(f.unit.damage))
+		elif hit:
 			_hurt(f.foe, float(f.unit.damage) * (1.0 if f.theirs else 1.0 + village.power("arrows")))
 	return true
+
+
+## Fire or a stone comes down: it hurts everybody who stands there, and fire loves the wood of engines and rams.
+func _burst(at: Vector2, unit: Dictionary, theirs: bool) -> void:
+	for o: Fighter in (_ours if theirs else _foes).duplicate():
+		if o.post < 0 and o.pos.distance_to(at) < float(unit.throws):
+			_hurt(o, float(unit.damage) * (float(unit.get("burns", 1.0)) if o.unit.has("hack") or o.unit.has("breaks") else 1.0))
+
+
+## An engine throws at the first wall on the way to what its people want, or at other engines, or at whoever stands still long enough.
+func _work_engine(f: Fighter) -> bool:
+	f.speed = 0.0
+	if f.cool > 0.0:
+		return true
+	var reach := float(f.unit.reach)
+	var to := Vector2.INF
+	if f.theirs != _storm:
+		var goal := village.hearth_spot(target) if f.theirs else Village.FIRE + Vector2(0, 3)
+		for p in land.way(land.riders, f.pos, goal):
+			if land.fences.has(Land.cell(p)):
+				to = Land.centre(Land.cell(p))
+				break
+	if to == Vector2.INF or to.distance_to(f.pos) > reach:
+		var least := reach
+		for o in _ours if f.theirs else _foes:
+			var d := o.pos.distance_to(f.pos) * (0.3 if o.unit.has("breaks") or o.unit.has("hack") else 1.0)
+			if d < least and o.pos.distance_to(f.pos) > 12.0 and (o.post < 0 or f.theirs):
+				least = d
+				to = o.pos
+		if to == Vector2.INF or to.distance_to(f.pos) > reach:
+			return false
+	f.cool = float(f.unit.seconds)
+	f.face = (to - f.pos).normalized()
+	var at := to + Vector2.from_angle(rng.randf() * TAU) * (0.0 if rng.randf() < float(f.unit.chance) else rng.randf_range(2.0, 7.0))
+	var seconds := maxf(at.distance_to(f.pos) / STONE, 0.6)
+	stones.append({"to": at, "left": seconds, "theirs": f.theirs, "unit": f.unit})
+	hurled.emit(f.pos, at, seconds)
+	return true
+
+
+func _drop_stones(dt: float) -> void:
+	for s in stones.duplicate():
+		s.left -= dt
+		if s.left > 0.0:
+			continue
+		stones.erase(s)
+		var c := Land.cell(s.to)
+		if land.fences.has(c):
+			var left := land.fences[c] - int(s.unit.breaks)
+			land.set_fence(c, left)
+			_breach = s.to
+			fence_struck.emit(c, left <= 0)
+		_burst(s.to, s.unit, s.theirs)
+		crashed.emit(s.to)
 
 
 ## What a shield is worth; in a closed line it covers the neighbour too.
@@ -570,13 +639,19 @@ func _foe(f: Fighter, dt: float) -> void:
 			f.foe = null
 			_walk(f, village.hearth_spot(target), dt, 1.0 if clock < 200.0 else 1.3)
 		"gather", "camp":
+			if f.unit.has("breaks"):
+				if f.pos.distance_to(f.goal) > 4.0 and clock < 60.0 or not _shoot(f):
+					_walk(f, f.goal, dt)
+				return
 			f.foe = _nearest(f, _ours, float(f.unit.reach) + 0.5 if not skirmisher else 4.0)
-			if f.foe:
+			if f.foe and f.unit.has("shoots") and not f.unit.has("arrows"):
+				_shoot(f)
+			elif f.foe:
 				_strike(f, false)
 			elif f.pos.distance_to(f.goal) > 2.5:
 				_walk(f, f.goal, dt)
 		"charge":
-			if skirmisher and _skirmish(f, dt):
+			if f.unit.has("breaks") and _shoot(f) or skirmisher and _skirmish(f, dt):
 				return
 			f.foe = _nearest(f, _ours, f.unit.sight)
 			if f.foe and f.foe.post >= 0:
@@ -701,8 +776,9 @@ func _judge(dt: float) -> void:
 		rally = float(Data.units.rally_seconds) * (1.0 - village.power("rally"))
 		var hide := cluster(Village.FIRE + Vector2(0, 42), band.size(), 3.0)
 		for i in band.size():
-			band[i].order = Order.FLEE
-			band[i].goal = hide[i]
+			if not band[i].unit.has("fearless"):
+				band[i].order = Order.FLEE
+				band[i].goal = hide[i]
 	elif rally > 0.0:
 		rally -= dt
 		if rally <= 0.0:
@@ -761,7 +837,7 @@ func _nearest(f: Fighter, among: Array[Fighter], within: float) -> Fighter:
 func _close_in(f: Fighter, dt: float) -> void:
 	if f.pos.distance_to(f.foe.pos) > f.reach() * 0.85:
 		_walk(f, f.foe.pos, dt)
-	if f.unit.has("shoots") and not f.theirs:
+	if f.unit.has("shoots") and (not f.theirs or not f.unit.has("arrows")):
 		_shoot(f)
 	else:
 		_strike(f, false)
@@ -785,7 +861,7 @@ func _strike(f: Fighter, braced: bool) -> void:
 	if stakes.x >= 0:
 		chance *= float(f.unit.over_fence)
 		if land.ramparts.has(stakes) and f.theirs != _storm:
-			chance *= 0.55       # those on the wall strike down, those below strike up
+			chance *= 0.35 if land.ramparts[stakes] == 2 else 0.55       # those on the wall strike down, those below strike up
 		braced = false   # nobody rides into the spear there
 	var hit := rng.randf() < chance
 	var weight := 1.0

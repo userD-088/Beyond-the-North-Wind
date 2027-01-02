@@ -314,13 +314,13 @@ static func dragonyard(k: Kit, _v: int) -> void:
 		k.mark("fire", Vector3(s * 3.1, 2.6, 8.2), [0.35, 8.0, 1.8])
 
 
-static func chain(k: Kit, a: Vector3, b: Vector3) -> void:
+static func chain(k: Kit, a: Vector3, b: Vector3, color := Kit.IRON * 1.2) -> void:
 	if k.far:
 		return
 	var n := int(a.distance_to(b) / 0.22)
 	for i in n:
 		var p := a.lerp(b, (i + 0.5) / n) - Y * sin(PI * (i + 0.5) / n) * 0.55
-		k.box(p, Vector3(0.24, 0.09 if i % 2 else 0.025, 0.025 if i % 2 else 0.09), Kit.IRON * 1.2, Kit.Stuff.IRON, Basis(Y, -atan2(b.z - a.z, b.x - a.x)))
+		k.box(p, Vector3(0.24, 0.09 if i % 2 else 0.025, 0.025 if i % 2 else 0.09), color, Kit.Stuff.IRON, Basis(Y, -atan2(b.z - a.z, b.x - a.x)))
 
 
 ## A plough as long as a boat, with a share of iron.
