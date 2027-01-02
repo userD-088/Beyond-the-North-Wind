@@ -249,7 +249,7 @@ func open_save(file: String, broken := Callable()) -> void:
 
 ## how: name of the village, seed of the valley, and start = shore, village or grown
 func new_game(how := {}) -> void:
-	_switch(func(realm: Realm) -> Node: return Play.new(realm), _found.bind(how), Callable(), how.get("name", ""))
+	_switch(func(realm: Realm) -> Node: return Play.new(realm), _found.bind(how), Callable(), how.name if how.get("name", "") != "" else tr("town.home"))
 
 
 func _found(how: Dictionary) -> Realm:
