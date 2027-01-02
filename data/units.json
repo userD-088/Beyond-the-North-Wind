@@ -1,7 +1,7 @@
 {
 	"levy":                ["ram", "mailed", "lancer", "guard", "horsebow", "horseman", "axeman", "shield", "spear", "bow", "archer"],
-	"spear":               {"hp": 10, "damage": 4, "damage_braced": 8, "chance": 0.36, "seconds": 2.0, "reach": 3.8, "over_fence": 0.34, "sight": 9, "speed": 3.4, "space": 1.1, "takes": {"spear": 1}},
-	"shield":              {"hp": 15, "damage": 4, "damage_braced": 8, "chance": 0.36, "seconds": 2.0, "reach": 3.8, "over_fence": 0.34, "sight": 9, "speed": 3.2, "space": 1.0, "guard": 0.35, "takes": {"spear": 1, "shield": 1}, "needs": "shields"},
+	"spear":               {"hp": 10, "damage": 4, "damage_braced": 5, "chance": 0.36, "seconds": 2.0, "reach": 3.8, "over_fence": 0.34, "sight": 9, "speed": 3.4, "space": 1.1, "takes": {"spear": 1}},
+	"shield":              {"hp": 15, "damage": 4, "damage_braced": 5, "chance": 0.36, "seconds": 2.0, "reach": 3.8, "over_fence": 0.34, "sight": 9, "speed": 3.2, "space": 1.0, "guard": 0.35, "takes": {"spear": 1, "shield": 1}, "needs": "shields"},
 	"guard":               {"hp": 26, "damage": 6, "chance": 0.6, "seconds": 1.8, "reach": 2.4, "over_fence": 0.4, "sight": 12, "speed": 3.4, "space": 1.2, "guard": 0.35, "takes": {"sword": 1, "armour": 1, "shield": 1}, "needs": "retinue"},
 	"horseman":            {"hp": 20, "damage": 5, "chance": 0.5, "seconds": 1.9, "reach": 2.8, "over_fence": 0.5, "sight": 14, "speed": 6.4, "space": 1.9, "mounted": true, "takes": {"horse": 1, "spear": 1}, "needs": "light_horse"},
 	"mailed":              {"hp": 34, "damage": 6, "chance": 0.6, "seconds": 1.8, "reach": 2.4, "over_fence": 0.4, "sight": 12, "speed": 3.2, "space": 1.2, "guard": 0.5, "takes": {"sword": 1, "mail": 1, "shield": 1}, "needs": "mail"},

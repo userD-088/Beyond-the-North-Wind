@@ -423,7 +423,7 @@ func game() -> void:
 	Game.settings.quality = opts.get("quality", "high")
 	Game.settings.cozy = opts.has("cozy")
 	Game.apply()
-	var r := Realm.restore(FileAccess.open(opts.load, FileAccess.READ).get_var()) if opts.has("load") else Realm.begin(int(opts.get("seed", "5")), opts.has("cozy"))
+	var r := Realm.restore(FileAccess.open(opts.load, FileAccess.READ).get_var()) if opts.has("load") else Realm.begin(int(opts.get("seed", "5")), opts.has("cozy"), opts.has("settled"))
 	if opts.has("town"):
 		r.visit_town(opts.town)
 	var tests: Node = load("res://tests/run.gd").new()

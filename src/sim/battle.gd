@@ -69,6 +69,7 @@ var prizes := 0        # hearths they have put out
 var gate := Vector2.ZERO   # where the foes came in and will leave again
 var rally := 0.0
 var next_id := 0
+var captain := false   # somebody leads our men until the player gives an order
 
 var _village: WeakRef
 var _someone_left := false
@@ -259,6 +260,7 @@ func break_off() -> void:
 # --- orders ------------------------------------------------------------------
 
 func order_move(who: Array[Fighter], spots: PackedVector2Array, look := Vector2.ZERO, brace := false) -> void:
+	captain = false
 	var free := Array(spots)
 	for f in who:
 		if f.order == Order.FLEE or free.is_empty():
@@ -274,6 +276,7 @@ func order_move(who: Array[Fighter], spots: PackedVector2Array, look := Vector2.
 
 
 func order_attack(who: Array[Fighter], foe: Fighter) -> void:
+	captain = false
 	for f in who:
 		if f.order != Order.FLEE:
 			f.order = Order.ATTACK
@@ -281,6 +284,7 @@ func order_attack(who: Array[Fighter], foe: Fighter) -> void:
 
 
 func order_hold(who: Array[Fighter]) -> void:
+	captain = false
 	for f in who:
 		if f.order != Order.FLEE:
 			f.order = Order.HOLD
@@ -337,6 +341,7 @@ func let_captain_lead() -> void:
 	var band: Array[Fighter] = men().filter(func(f: Fighter) -> bool: return f.order != Order.FLEE)
 	if _storm:
 		order_attack(band, null)
+		captain = true
 		return
 	var path := forecast()
 	if band.is_empty() or path.size() < 4:
@@ -364,6 +369,19 @@ func let_captain_lead() -> void:
 			look = ahead
 	if best < INF:
 		order_line(band, ends[0], ends[1], look)
+	captain = true
+
+
+## A line is worth nothing once the foes are past it. Then everybody goes at them.
+func _see_to_it() -> void:
+	var band: Array[Fighter] = men().filter(func(f: Fighter) -> bool: return f.order in [Order.MOVE, Order.HOLD, Order.FREE])
+	if band.is_empty() or not village.burning(target):
+		return
+	var goal := village.hearth_spot(target)
+	var ours := band.reduce(func(sum: Vector2, f: Fighter) -> Vector2: return sum + f.pos, Vector2.ZERO) / band.size() as Vector2
+	if _foes.any(func(f: Fighter) -> bool: return f.pos.distance_to(goal) + 6.0 < ours.distance_to(goal)):
+		order_attack(band, null)
+		captain = true
 
 
 ## Metres of open ground across a way, up to 20.
@@ -383,8 +401,23 @@ func forecast() -> PackedVector2Array:
 	var now := Vector3i(land.changes, village.hearths_burning(), hash(village.raid.get("way", "")))
 	if now != _forecast_of:
 		_forecast_of = now
-		_forecast = _best_way(entry(village.raid))[1] if village.raid.has("way") else PackedVector2Array()
+		_forecast = _ridden(_best_way(entry(village.raid))) if village.raid.has("way") else PackedVector2Array()
 	return _forecast
+
+
+## Nobody follows the bends of a way once its end lies open before them: from there on it goes straight.
+func _ridden(found: Array) -> PackedVector2Array:
+	var way: PackedVector2Array = found[1]
+	if way.is_empty():
+		return way
+	var goal: Vector2 = way[-1]
+	for i in way.size():
+		if land.clear_line(land.riders, goal, way[i]):
+			var short := way.slice(0, i + 1)
+			for k in range(1, int(way[i].distance_to(goal) / Land.CELL) + 1):
+				short.append(way[i].move_toward(goal, k * Land.CELL))
+			return short
+	return way
 
 
 ## True if that way leads into the village without meeting a single stake.
@@ -413,6 +446,8 @@ func tick(dt: float) -> void:
 	if phase not in ["", "camp", "hold"] and _foes.any(func(f: Fighter) -> bool: return f.pos.distance_to(Village.FIRE) < NEAR):
 		raging += dt
 	_command_foes()
+	if captain and _turn % 15 == 0 and phase in ["ride", "gather", "charge"]:
+		_see_to_it()
 	for f in fighters:
 		f.speed = 0.0
 		if not f.up():
@@ -900,13 +935,14 @@ func save() -> Dictionary:
 			d[key] = f.get(key)
 		list.append(d)
 	return {"fighters": list, "strength": strength, "came": came, "phase": phase, "clock": clock, "raging": raging,
-		"target": target, "prizes": prizes, "gate": gate, "rally": rally, "next_id": next_id, "rng": rng.state}
+		"target": target, "prizes": prizes, "gate": gate, "rally": rally, "next_id": next_id, "captain": captain, "rng": rng.state}
 
 
 func restore(d: Dictionary) -> void:
 	for key: String in ["strength", "phase", "clock", "raging", "target", "prizes", "gate", "rally", "next_id"]:
 		set(key, d[key])
 	came = d.get("came", {})
+	captain = d.get("captain", false)
 	rng.state = d.rng
 	for entry_of: Dictionary in d.fighters:
 		var f := Fighter.new()

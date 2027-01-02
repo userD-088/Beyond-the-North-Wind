@@ -1,6 +1,6 @@
 {
 	"season_minutes":       [5, 6, 4, 5],
-	"start":                {"families": 5, "loyalty": 80, "stock": {"wood": 60, "bread": 40}},
+	"start":                {"families": 5, "loyalty": 80, "stock": {"wood": 60, "bread": 40}, "village": {"families": 9, "sites": ["house", "woodcutter", "store", "pier", "field", "gatherer"], "stock": {"wood": 80, "bread": 60, "fish": 12}}},
 	"eats_per_minute":      1,
 	"burns_per_minute":     1,
 	"room":                 {"timber": 60, "food": 40, "cloth": 20, "ware": 20, "metal": 20, "arms": 20},

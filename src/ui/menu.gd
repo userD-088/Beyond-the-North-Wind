@@ -2,12 +2,15 @@ class_name Menu extends Control
 ## All pages with buttons: the title menu, the pause menu, saves, settings, controls.
 
 const GROWN := "res://assets/principality.save"      # a realm of the third age that comes with the game
+const GROWN_SEED := 43
+const NAMES := 24         # villages that have a name to offer
 
 var play: Play            # null on the title screen
 var page := ""
 
 var _frame := MarginContainer.new()
 var _saves: Array[Dictionary] = []
+var _valley: Valley
 
 
 func _init(of: Play = null) -> void:
@@ -149,16 +152,80 @@ func _sure() -> Control:
 		_go("menu.cancel", _to("main"), 420)], 12)
 
 
+var _plan := {"name": "", "start": "shore", "seed": randi() % 1000000}      # what the next village will be like
+
+## Its name, what is there already, how hard it will be, and where it lies.
 func _new() -> Control:
-	var words := Look.note(tr("mode.cozy.d" if Game.settings.cozy else "mode.hard.d"), 560, 20)
-	words.custom_minimum_size.y = 118
+	var name := LineEdit.new()
+	name.text = _plan.name
+	name.placeholder_text = tr("town.home")
+	name.max_length = 24
+	name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	name.add_theme_font_size_override("font_size", 24)
+	name.text_changed.connect(func(text: String) -> void: _plan.name = text)
+	name.text_submitted.connect(func(_text: String) -> void: _begin())
+	var other := Look.button(tr("new.dice"), func() -> void:
+		Sound.ui("click")
+		name.text = tr("village.%d" % (randi() % NAMES + 1))
+		_plan.name = name.text)
+	_valley = Valley.new()
+	_valley.show_seed(_plan.seed)
+	var elsewhere := Look.button(tr("new.elsewhere"), func() -> void:
+		Sound.ui("click")
+		_plan.seed = randi() % 1000000
+		_valley.show_seed(_plan.seed))
+	var starts: Array[Button] = []
+	for start: String in ["shore", "village", "grown"]:
+		starts.append(_start_card(start))
+	var show := func() -> void:
+		for i in starts.size():
+			starts[i].set_pressed_no_signal(["shore", "village", "grown"][i] == _plan.start)
+		elsewhere.disabled = _plan.start == "grown"      # that one stands where it stands
+		_valley.show_seed(GROWN_SEED if _plan.start == "grown" else _plan.seed)
+	for i in starts.size():
+		starts[i].pressed.connect(func() -> void:
+			Sound.ui("click")
+			_plan.start = ["shore", "village", "grown"][i]
+			show.call())
+	show.call()
+	var words := Look.note(tr("mode.cozy.d" if Game.settings.cozy else "mode.hard.d") + " " + tr("mode.any_time"), 800, 18, Look.DIM)
+	words.custom_minimum_size.y = 74
 	var modes := _choice([[false, "mode.hard"], [true, "mode.cozy"]], func() -> Variant: return Game.settings.cozy, func(v: Variant) -> void:
 		Game.settings.cozy = v
 		Game.apply()
-		words.text = tr("mode.cozy.d" if v else "mode.hard.d"))
-	return Look.column([Look.title(tr("menu.new"), 34), Look.note(tr("new.text"), 560, 21), HSeparator.new(), Look.label(tr("mode"), 20, Look.HONEY, true), modes, words, Look.note(tr("mode.any_time"), 560, 18, Look.DIM),
-		Look.row([_go("new.start", Game.new_game, 260), _back()], 12),
-		HSeparator.new(), Look.note(tr("new.grown.d"), 560, 18), _go("new.grown", func() -> void: _load(GROWN), 400)], 14)
+		words.text = tr("mode.cozy.d" if v else "mode.hard.d") + " " + tr("mode.any_time"))
+	var left := Look.column([Look.row([Look.label(tr("new.name"), 21), name, other], 14), Look.row(starts, 12), Look.row([Look.label(tr("mode"), 21), modes], 14), words], 16)
+	var right := Look.column([_valley, Look.row([Look.note(tr("new.valley"), 250, 17, Look.DIM), elsewhere], 12)], 10)
+	return Look.column([Look.title(tr("menu.new"), 34), Look.row([left, right], 30), Look.row([_go("new.start", _begin, 300), _back()], 12)], 16)
+
+
+func _start_card(start: String) -> Button:
+	var picture := TextureRect.new()
+	picture.texture = load("res://assets/ages/%s.webp" % start)
+	picture.custom_minimum_size = Vector2(252, 142)
+	picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	picture.clip_contents = true
+	var inside := Look.column([picture, Look.label(tr("new." + start), 21, Look.HONEY, true), Look.note(tr("new.%s.d" % start), 252, 17)], 4)
+	for c: Control in [inside] + inside.get_children():
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	inside.position = Vector2(6, 6)
+	var b := Button.new()
+	Look.niche(b)
+	b.toggle_mode = true
+	b.focus_mode = Control.FOCUS_NONE
+	b.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	b.add_child(inside)
+	b.custom_minimum_size.x = 264
+	inside.minimum_size_changed.connect(func() -> void: b.custom_minimum_size.y = inside.get_combined_minimum_size().y + 12.0)
+	return b
+
+
+func _begin() -> void:
+	_valley.finish()
+	var how := _plan.duplicate()
+	how.name = _plan.name.strip_edges()
+	Game.new_game(how)
 
 
 # --- saves -------------------------------------------------------------------
@@ -180,7 +247,7 @@ static func name_of(note: Dictionary) -> String:
 
 static func details_of(note: Dictionary) -> String:
 	var when := Time.get_datetime_dict_from_unix_time(int(note.when) + int(Time.get_time_zone_from_system().bias) * 60)
-	return "%s, %s   %02d.%02d.  %02d:%02d   %s" % [Game.tr("age.%d" % note.age), Game.say("save.default", {"season": Game.tr("season.%d" % note.season), "year": note.year, "families": note.families}), when.day, when.month, when.hour, when.minute, Game.tr("mode.cozy" if note.cozy else "mode.hard")]
+	return "%s, %s, %s   %02d.%02d.  %02d:%02d   %s" % [Game.tr(note.get("town", "town.home")), Game.tr("age.%d" % note.age), Game.say("save.default", {"season": Game.tr("season.%d" % note.season), "year": note.year, "families": note.families}), when.day, when.month, when.hour, when.minute, Game.tr("mode.cozy" if note.cozy else "mode.hard")]
 
 
 ## All saves with one main action each; the second button deletes, but only when clicked twice.
@@ -213,7 +280,7 @@ func _load_page() -> Control:
 
 
 static func default_name(realm: Realm) -> String:
-	return Game.say("save.default", {"season": Game.tr("season.%d" % realm.home().season()), "year": realm.year() + 1, "families": realm.families()})
+	return Game.tr(realm.home().town_name()) + ", " + Game.say("save.default", {"season": Game.tr("season.%d" % realm.home().season()), "year": realm.year() + 1, "families": realm.families()})
 
 
 func _save() -> Control:
@@ -327,8 +394,8 @@ var _told := ""
 ## What the mouse does, and for every key which one it is. A click on a key and the next one pressed takes its place.
 func _controls() -> Control:
 	var all := HBoxContainer.new()
-	all.add_theme_constant_override("separation", 40)
-	for column: Array in [["camera", "battle"], ["village", "pages"]]:
+	all.add_theme_constant_override("separation", 32)
+	for column: Array in [["camera"], ["village", "battle"], ["pages"]]:
 		var grid := GridContainer.new()
 		grid.columns = 2
 		grid.add_theme_constant_override("h_separation", 16)
@@ -346,7 +413,7 @@ func _controls() -> Control:
 					_told = ""
 					open("controls"))
 				b.add_theme_font_size_override("font_size", 17)
-				b.custom_minimum_size.x = 150
+				b.custom_minimum_size.x = 128
 				b.toggle_mode = a == _waiting
 				b.button_pressed = a == _waiting
 				grid.add_child(b)
@@ -355,7 +422,7 @@ func _controls() -> Control:
 	mouse.add_theme_constant_override("separation", 7)
 	mouse.add_child(Look.label(tr("keys.mouse"), 21, Look.HONEY, true))
 	for k: String in ["wheel", "drag", "click", "shift", "select", "go", "line", "group", "arrows", "esc"]:
-		mouse.add_child(Look.column([Look.note(tr("key." + k), 360, 18), Look.note(tr("do." + k), 360, 16, Look.DIM)], 0))
+		mouse.add_child(Look.column([Look.note(tr("key." + k), 300, 18), Look.note(tr("do." + k), 300, 16, Look.DIM)], 0))
 	all.add_child(mouse)
 	var usual := _go("keys.usual", func() -> void:
 		Game.settings.keys.clear()

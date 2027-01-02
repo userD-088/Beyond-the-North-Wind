@@ -171,17 +171,19 @@ static func wooded(v: Village, type: String) -> Vector2:
 
 
 ## Puts up a whole small town at once, as the people who live there have it: roofs, work, food, a tower.
-static func raise(v: Village, families: int, list: Array) -> void:
+static func raise(v: Village, families: int, list: Array, walled := true) -> void:
 	var kept := v.stock.duplicate()
 	for good: String in v.stock:
 		v.stock[good] = 999
 	v.families = families
 	v.steward = {"name": "", "of": "farm", "skill": 1, "goal": "food", "built": 0}      # so that doors look to the fire
-	_wall(v, "rampart" if v.unlocked("rampart") else "fence", 110)       # first, or a field would lie where it should stand
+	if walled:       # first, or a field would lie where it should stand
+		_wall(v, "rampart" if v.unlocked("rampart") else "fence", 110)
 	for i in ceili((families + 1) / 3.0):
 		list = ["house"] + list
 	for type: String in list:
-		var at := search(v, type, start(v, type))
+		var outside: bool = not walled and Data.buildings[type].has("crops")      # a field beside the houses, so that a palisade still fits round them
+		var at := search(v, type, Village.FIRE + Vector2(-46.0 * v.land.side, 14.0) if outside else start(v, type))
 		if not at.is_empty() and v.build(type, at[0], at[1]):
 			var s: Dictionary = v.sites[-1]
 			s.built = 1.0

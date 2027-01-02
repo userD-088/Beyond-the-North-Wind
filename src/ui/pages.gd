@@ -826,6 +826,24 @@ func _demand() -> Control:
 
 # --- the realm ---------------------------------------------------------------
 
+## The name of a town, to be changed by writing another one over it.
+func _sign(town: Village, map: RealmMap) -> LineEdit:
+	var e := LineEdit.new()
+	e.text = tr(town.town_name())
+	e.placeholder_text = tr("town." + town.plot)
+	e.max_length = 24
+	e.tooltip_text = tr("realm.rename")
+	e.add_theme_font_override("font", Look.TITLE)
+	e.add_theme_font_size_override("font_size", 25)
+	e.add_theme_color_override("font_color", Look.RUST)
+	e.add_theme_stylebox_override("normal", Look.flat(Color(1, 1, 1, 0.25), Color(Look.FADED, 0.45), 1, 6, Vector2(10, 3)))
+	e.text_changed.connect(func(text: String) -> void:
+		town.title = "" if text.strip_edges() == tr("town." + town.plot) else text.strip_edges()
+		map.queue_redraw())
+	e.text_submitted.connect(func(_text: String) -> void: e.release_focus())
+	return e
+
+
 func _realm() -> Control:
 	var map := RealmMap.new(realm)
 	map.chosen = _chosen
@@ -853,9 +871,11 @@ func _realm() -> Control:
 		_tribe(side, id)
 	elif Data.plots.has(id):
 		var town := realm.town(id)
-		side.add_child(Look.title(tr(realm.known_as(id)), 26))
 		if town:
+			side.add_child(_sign(town, map))
 			side.add_child(Look.label(tr("plot." + id), 18, Look.FADED))
+		else:
+			side.add_child(Look.title(tr(realm.known_as(id)), 26))
 		side.add_child(Look.note(tr("plot.%s.d" % id), 350, 18))
 		var gifts: Dictionary = Data.plots[id].gifts
 		for t: String in gifts:

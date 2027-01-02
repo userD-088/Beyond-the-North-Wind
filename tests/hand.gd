@@ -84,6 +84,18 @@ func key(code: Key, ctrl := false) -> void:
 		await frames(2)
 
 
+## Letters on a line.
+func write(text: String) -> void:
+	for letter in text:
+		for down: bool in [true, false]:
+			var e := InputEventKey.new()
+			e.keycode = OS.find_keycode_from_string(letter.to_upper()) if letter != " " else KEY_SPACE
+			e.unicode = letter.unicode_at(0)
+			e.pressed = down
+			Input.parse_input_event(e)
+			await frames(1)
+
+
 func hold_down(code: Key, down: bool, ctrl := false) -> void:
 	var e := InputEventKey.new()
 	e.keycode = code
@@ -96,7 +108,8 @@ func hold_down(code: Key, down: bool, ctrl := false) -> void:
 ## Finds a button by what it says, or else by its tooltip, and clicks its middle.
 func button(text: String, inside: Node = null) -> bool:
 	var all := (inside if inside else get_tree().root).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled)
-	for says: Callable in [func(b: Button) -> bool: return b.text.begins_with(text), func(b: Button) -> bool: return b.get_tooltip().begins_with(text)]:
+	var written := func(b: Button) -> bool: return b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == text)
+	for says: Callable in [func(b: Button) -> bool: return b.text.begins_with(text), func(b: Button) -> bool: return b.get_tooltip().begins_with(text), written]:
 		var found := all.filter(says)
 		if not found.is_empty():
 			await click((found[0] as Button).get_global_rect().get_center())
@@ -362,7 +375,7 @@ func menus() -> void:
 	await button(tr("menu.settings"), play.menu)
 	await button("English", play.menu)
 	await frames(5)
-	check(TranslationServer.get_locale() == "en" and play.menu.page == "settings" and play.hud._live.top[0][0].text == "Village", "the language changes at once, the page stays open")
+	check(TranslationServer.get_locale() == "en" and play.menu.page == "settings" and play.hud._live.top[0][0].text == "Craneford", "the language changes at once, the page stays open")
 	await button("Deutsch", play.menu)
 	await frames(5)
 	await button("Gemütlich", play.menu)
@@ -409,8 +422,40 @@ func menus() -> void:
 	check(play.village.stock.wood == 7, "F9 loads the last save")
 	Game.open_title()
 	await frames(8)
+	# a small village with a name of its own, in a valley somebody has chosen
+	await button(tr("menu.new"))
+	var menu: Menu = get_tree().root.find_children("*", "Menu", true, false)[0]
+	var valley: int = menu._plan.seed
+	await button(tr("new.elsewhere"))
+	check(menu._plan.seed != valley and menu._valley.from_seed == menu._plan.seed, "another valley can be looked at")
+	await button(tr("new.dice"))
+	check(menu._plan.name != "", "somebody thinks of a name")
+	var line: LineEdit = menu.find_children("*", "LineEdit", true, false)[0]
+	await click(line.get_global_rect().get_center())
+	line.clear()
+	await write("Am Moor")
+	await button(tr("new.village"))
+	valley = menu._plan.seed
+	await button(tr("new.start"))
+	await frames(8)
+	play = get_tree().current_scene as Play
+	check(play != null and play.village.town_name() == "Am Moor" and play.hud._live.top[0][0].text == "Am Moor", "the village is called as one likes, and the bar at the top says so")
+	check(play.village.families == 9 and play.village.sites.size() >= 8 and play.village.land.rng_seed == valley, "the small village stands in the valley that was chosen")
+	await key(KEY_F4)
+	var map: RealmMap = play.menu.find_children("*", "", true, false).filter(func(c: Node) -> bool: return c is RealmMap)[0]
+	await click(map.get_global_rect().position + map._at("home"))
+	line = play.menu.find_children("*", "LineEdit", true, false)[0]
+	await click(line.get_global_rect().get_center())
+	line.clear()
+	await write("Hohes Ufer")
+	await key(KEY_ENTER)
+	await key(KEY_ESCAPE)
+	check(play.menu == null and play.village.town_name() == "Hohes Ufer", "and can be called something else later on")
+	Game.open_title()
+	await frames(8)
 	await button(tr("menu.new"))
 	await button(tr("new.grown"))
+	await button(tr("new.start"))
 	await frames(8)
 	play = get_tree().current_scene as Play
 	check(play != null and play.realm.age == 3, "the grown realm opens from the title")

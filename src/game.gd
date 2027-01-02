@@ -152,7 +152,7 @@ func save_game(title: String, realm: Realm, mark := "") -> bool:
 	var f := FileAccess.open(saves + file + ".tmp", FileAccess.WRITE)
 	if f == null:
 		return false
-	f.store_var({"title": title, "mark": mark, "season": realm.home().season(), "year": realm.year() + 1, "age": realm.age, "families": realm.families(), "cozy": realm.cozy,
+	f.store_var({"title": title, "mark": mark, "season": realm.home().season(), "year": realm.year() + 1, "age": realm.age, "families": realm.families(), "cozy": realm.cozy, "town": realm.home().town_name(),
 		"when": Time.get_unix_time_from_system(), "version": Realm.VERSION})
 	f.store_var(realm.save())
 	var fine := f.get_error() == OK
@@ -238,13 +238,21 @@ func open_title() -> void:
 
 
 func start(realm: Realm) -> void:
-	var there := realm.place()
-	_switch(func(_made: Variant) -> Node: return Play.new(realm), Callable(), Callable(), there.town_name() if realm.field == null else ("place." + there.quest if Data.places.has(there.quest) else ""))
+	_switch(func(_made: Variant) -> Node: return Play.new(realm), Callable(), Callable(), realm.place_name())
 
 
 func open_save(file: String, broken := Callable()) -> void:
 	_switch(func(realm: Realm) -> Node: return Play.new(realm), load_game.bind(file), broken)
 
 
-func new_game() -> void:
-	_switch(func(realm: Realm) -> Node: return Play.new(realm), Realm.begin.bind(randi() % 1000000, settings.cozy))
+## how: name of the village, seed of the valley, and start = shore, village or grown
+func new_game(how := {}) -> void:
+	_switch(func(realm: Realm) -> Node: return Play.new(realm), _found.bind(how), Callable(), how.get("name", ""))
+
+
+func _found(how: Dictionary) -> Realm:
+	var start: String = how.get("start", "shore")
+	var realm := load_game(Menu.GROWN) if start == "grown" else Realm.begin(how.get("seed", randi() % 1000000), settings.cozy, start == "village")
+	realm.cozy = settings.cozy
+	realm.home().title = how.get("name", "")
+	return realm

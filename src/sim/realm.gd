@@ -51,7 +51,8 @@ var _share_wait := 0.0
 var _pair := 0
 
 
-static func begin(from_seed: int, easy := false) -> Realm:
+## settled = some people live here already, with houses, a field and a store.
+static func begin(from_seed: int, easy := false, settled := false) -> Realm:
 	var r := Realm.new()
 	r.cozy = easy
 	r.rng.seed = from_seed + 23
@@ -64,6 +65,11 @@ static func begin(from_seed: int, easy := false) -> Realm:
 	for people: String in Data.peoples:
 		r.relations[people] = float(Data.peoples[people].start)
 	r._add(Village.new(from_seed, r))
+	if settled:
+		var there: Dictionary = Data.rules.start.village
+		Steward.raise(r.home(), there.families, there.sites, false)
+		for good: String in there.stock:
+			r.home().stock[good] = int(there.stock[good])
 	r.abroad.begin()
 	r._sum()
 	return r
@@ -86,6 +92,13 @@ func place() -> Village:
 
 func home() -> Village:
 	return towns[0]
+
+
+## What the place the player sees is called, "" for a field without a name.
+func place_name() -> String:
+	if field == null:
+		return place().town_name()
+	return "place." + field.quest if Data.places.has(field.quest) else ""
 
 
 func town(plot: String) -> Village:

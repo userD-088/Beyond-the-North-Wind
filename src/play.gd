@@ -106,7 +106,7 @@ func build() -> void:
 		eye.far = 95.0
 		eye.place()
 		eye.far = 58.0
-		hud.card.call_deferred("season.0", "season.0.d")
+		hud.card.call_deferred(village.town_name(), "season.0.d")
 	if village.under_arms():
 		_new_groups()
 

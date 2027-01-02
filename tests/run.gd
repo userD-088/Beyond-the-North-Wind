@@ -144,6 +144,9 @@ func texts_test() -> void:
 	want.call("", de.keys().filter(func(k: String) -> bool: return k.begins_with("keyname.")))
 	want.call("loading.", ["land", "ground", "river", "forest", "stones", "houses"])
 	want.call("menu.", ["mood", "bench"])
+	want.call("new.", ["shore", "shore.d", "village", "village.d", "grown", "grown.d"])
+	for i in Menu.NAMES:
+		want.call("village.%d" % (i + 1), [""])
 	for i in Loading.HINTS:
 		want.call("hint.%d" % (i + 1), [""])
 	for age: int in Ages.WHEN:
@@ -535,9 +538,14 @@ func trial_test() -> void:
 
 ## A newcomer who does nothing but what the elders say has to come through the winter.
 func advice_test() -> void:
-	for s: int in [arg("seed", 0)] if arg("seed", -1) >= 0 else [0, 1, 2]:
-		var r := Realm.begin(40 + s)
+	for s: int in [arg("seed", 0)] if arg("seed", -1) >= 0 else [0, 1, 2, 3]:
+		var r := Realm.begin(40 + s, false, s == 3)        # the last one begins with the small village
 		var v := r.home()
+		if s == 3:
+			var types := v.sites.map(func(site: Dictionary) -> String: return site.type)
+			check(types.count("house") >= 3 and Data.rules.start.village.sites.all(func(t: String) -> bool: return t in types) and v.sites.all(func(site: Dictionary) -> bool: return site.built == 1.0), "the small village stands: %s" % [types])
+			check(v.families == 9 and v.homes() >= 9 and v.people.houses.size() == 9 and v.sites.all(func(site: Dictionary) -> bool: return site.staffed or not Data.buildings[site.type].get("work", false)), "everybody has a roof, and every workshop somebody")
+			check(v.land.fences.is_empty() and v.stock.wood == int(Data.rules.start.village.stock.wood), "the palisade is left to the player")
 		var heard: Array[String] = []
 		var led := false
 		var texts := Data.read("lang/de.json")
@@ -1803,6 +1811,34 @@ func cozy_test() -> void:
 		check(v.over == "" and v.families >= 5, "cosy year %d ends well: %d hearths, %d families, raid %s" % [s, v.hearths_burning(), v.families, v.done.get("raid_result", "-")])
 
 
+## The riders come where the red track says, and if they get past the line the captain sends everybody after them.
+func track_test() -> void:
+	for s in 4:
+		var v := Realm.begin(40 + s, false, true).home()
+		v.time = Village.season_start(Village.WINTER) + 60.0
+		v.land.freeze(true)
+		v.stock.merge({"spear": 30, "shield": 30}, true)
+		v.raid_at = v.clock() + 2.0
+		v.muster()
+		var track := v.battle.forecast()
+		var off := 0.0
+		while v.battle.phase in ["", "ride"] and v.time < 1100.0:
+			v.tick(STEP)
+			for f in v.battle.foes():
+				if f.pos.distance_to(Village.FIRE) < 120.0:
+					off = maxf(off, Array(track).reduce(func(least: float, p: Vector2) -> float: return minf(least, p.distance_to(f.pos)), INF))
+		check(track.size() > 20 and off < 14.0, "valley %d: nobody rides further than %.0f m beside the red track" % [s, off])
+		var men := v.battle.men()
+		v.battle.order_line(men, Vector2(-3, 90), Vector2(3, 90), Vector2.UP)      # far too deep in the south
+		for f in men:
+			f.pos = f.goal
+		v.battle.captain = true
+		var lit := v.hearths_burning()
+		for i in 1200:
+			v.tick(STEP)
+		check(men.size() >= 8 and v.done.get("raid_result", "") == "won" and v.hearths_burning() >= lit - 2, "%d men who stood in the wrong place come running, %d of %d hearths are still burning" % [men.size(), v.hearths_burning(), lit])
+
+
 func battle_test() -> void:
 	var rounds := arg("rounds", 40)
 	var expected := [0, 20, 34, 73, 86]
@@ -1907,5 +1943,6 @@ func battle_setup(s: int, level: int) -> Village:
 	run(v, 10.0)
 	if level >= 1:
 		v.battle.let_captain_lead()
+		v.battle.captain = false      # the table is about what one order is worth: whoever stands in the line stays there
 	run(v, 10.5)
 	return v

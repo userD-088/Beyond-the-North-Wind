@@ -200,12 +200,13 @@ func _make_top() -> void:
 	bar.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	var line := _line
 	bar.add_child(line)
-	var age := _keep("top", Look.title("", 19), func(l: Label) -> void: l.text = tr("age.%d" % realm.age)) as Label
-	var season := _keep("top", Look.label("", 17, Look.CREAM), func(l: Label) -> void: l.text = tr("top.midsummer") if village.trial and village.trial.kind == "watch" else Game.say("top.season", {"season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
+	var name := _keep("top", Look.title("", 19), func(l: Label) -> void: l.text = tr(realm.place_name()) if realm.place_name() != "" else tr("age.%d" % realm.age)) as Label
+	var season := _keep("top", Look.label("", 17, Look.CREAM), func(l: Label) -> void:
+		l.text = tr("top.midsummer") if village.trial and village.trial.kind == "watch" else Game.say("top.season", {"age": tr("age.%d" % realm.age), "season": tr("season.%d" % village.season()), "year": village.year() + 1})) as Label
 	var when := Button.new()
 	when.flat = true
 	when.pressed.connect(func() -> void: play.open_page("goals"))
-	var words := Look.column([age, season], -5)
+	var words := Look.column([name, season], -5)
 	words.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	when.add_child(words)
 	_keep("top", when, func(b: Button) -> void:
