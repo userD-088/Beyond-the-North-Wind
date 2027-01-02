@@ -8,6 +8,8 @@ Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wir
 
 | | |
 |---|---|
+| ![Eine Königsstadt am Sommerabend: Goldener Palast, Kathedrale und Steinfestung](docs/koenigsstadt.jpg) | ![Ordensritter und Steinwerfer vor den Mauern](docs/steinmauern.jpg) |
+| ![Die Glaubenswahl: fünf Wege, alle gleich stark](docs/glaube.jpg) | ![Beim Steinvogel in der Steppe](docs/steinvogel.jpg) |
 | ![Die Stadt im Sommer](docs/sommer.jpg) | ![Dieselbe Stadt an einem Winterabend, der Fluss ist zugefroren](docs/winter.jpg) |
 | ![Herbst über den Dächern](docs/herbst.jpg) | ![Die Holzburg des Fürstentums und die Große Halle](docs/burg.jpg) |
 | ![Der Baum der Erfindungen](docs/erfindungen.jpg) | ![Wie viele wir sind: Bevölkerung, Alterspyramide, Geburten und Todesfälle](docs/bevoelkerung.jpg) |
@@ -15,7 +17,7 @@ Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wir
 | ![Rammböcke vor dem Wall](docs/belagerung.jpg) | ![Vierhundert gegen vierhundert auf dem Eis, aus der Belastungsprobe](docs/schlacht.jpg) |
 | ![Mit Netzen im Moor](docs/drache.jpg) | ![Wintertag am Sonnenturm](docs/wintertag.jpg) |
 
-- **Bauen:** 127 Gebäude, darunter vierzehn Großbauten, die in sichtbaren Abschnitten wachsen. Straßen, Felder und Gärten zieht man selbst in jeder Größe, Palisaden mit Toren schließen an Türme an. Die meisten Häuser lassen sich erweitern: 22 Anbauten vom Seitenflügel bis zum Erkerturm, dazu Giebeltiere, Farben und eigene Namen. Im vierten Zeitalter kommt der Stein dazu: Steinbruch, Kalkofen und Ziegelei, steinerne Häuser und Mauern, Goldener Palast und Steinfestung.
+- **Bauen:** 127 Gebäude, darunter vierzehn Großbauten, die in sichtbaren Abschnitten wachsen. Straßen, Felder und Gärten zieht man selbst in jeder Größe, Palisaden mit Toren schließen an Türme an. Die meisten Häuser lassen sich erweitern: 23 Anbauten vom Seitenflügel bis zum steinernen Treppenturm, dazu Giebeltiere, Farben und eigene Namen. Im vierten Zeitalter kommt der Stein dazu: Steinbruch, Kalkofen und Ziegelei, steinerne Häuser und Mauern, Goldener Palast und Steinfestung.
 - **Wirtschaft:** 123 Waren in geschlossenen Ketten, vom Flachs bis zum gefärbten Tuch, vom Sumpferz bis zum Panzerhemd und vom Sand bis zum Glasfenster. Eine Ware erscheint erst, wenn der passende Betrieb steht. Eine Ansicht stellt Verbrauch und Erzeugung gegenüber, und Handelswege tragen zwischen den eigenen Städten, was die eine zu viel und die andere zu wenig hat.
 - **Volk:** Familien mit Namen, Alter, Ehen und Kindern, dazu Alterspyramide, Geburten und Sterbefälle. Vier Stände mit eigener Stimmung, eine Versammlung, die über Gesetze abstimmt, vier Feste im Jahr und sechs alte Götter.
 - **Krone:** drei Formen der Herrschaft, Steuern in vier Stufen, eigene Münzen und ein stehendes Heer, das bezahlt werden will. Mit dem Reich an der Wolga gibt es Krieg, Handelsfrieden oder ein Bündnis.
@@ -25,7 +27,7 @@ Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wir
 - **Reich:** eine Karte mit 22 Bauplätzen, die alle anders aussehen, neun Nachbarvölker und sechs Stämme, mit denen man handelt, streitet oder Hochzeit feiert. Fünf alte Orte warten darauf, dass jemand hingeht; wer sie entdeckt, sieht einen kurzen Film.
 - **Heer:** Speerträger, Bogenschützen, Schwertleute, Panzerreiter und Rammböcke, im Königreich auch Ritter, Armbrüste, Steinwerfer, flüssiges Feuer und Gleitflügel, mit denen Späher das feindliche Lager von oben sehen. Gekämpft wird am Wall, auf dem Eis, gegen Schiffe, auf offenem Feld und vor den Burgen anderer.
 
-Auf dem Titelbild stehen unter „Einstellungen“ ganz unten ein **Stimmungstest** (Sommerabend und Winternacht) und eine **Belastungsprobe** mit 500 Häusern und 800 Figuren, die die Bilder pro Sekunde misst.
+Auf dem Titelbild stehen unter „Einstellungen“ ganz unten ein **Stimmungstest** (Sommerabend und Winternacht) und eine **Belastungsprobe** mit 500 Häusern und 800 Figuren, die die Bilder pro Sekunde misst, am Ende auch über einer Königsstadt aus Stein.
 
 ## Spielen
 

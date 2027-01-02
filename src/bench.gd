@@ -1,16 +1,21 @@
 extends Node3D
-## The stress test: 500 houses and 800 figures at once. Flies over them and measures how fast the pictures come.
+## The stress test: 500 houses and 800 figures at once, and the same town once more as the seat of a king. Flies over them and
+## measures how fast the pictures come.
 ## It measures the drawing, not the rules: a battle of 800 is still to be written.
 
 const HOUSES := 500
 const FIGURES := 800
 const SECONDS := 15.0
-const SCENES := [["summer", 10.2, 60], ["battle", 17.8, 30], ["far", 10.2, 60]]   # name, minute of the year, pictures per second wanted
+const SCENES := [["summer", 10.2, 60], ["battle", 17.8, 30], ["far", 10.2, 60], ["kingdom", 10.2, 60]]   # name, minute of the year, pictures per second wanted
+## What stands in the town of the king, mixed up, and his great works with the place they take up.
+const STONE := ["stonehouse", "tallhouse", "stonehouse", "clanhouse", "house", "stonehouse", "tallhouse", "scribe", "stonehouse", "house", "stonehouse", "tallhouse", "mint", "stonehouse", "clanhouse", "courttailor", "stonehouse", "tallhouse", "glassworks", "church"]
+const GREAT := [["cathedral", Vector2(0, 4)], ["goldpalace", Vector2(-56, 30)], ["citadel", Vector2(52, 2)]]
 
 var seconds := SECONDS
 var auto := 0.0                  # starts by itself, for checks
 var _land := Land.new(3)
 var _light: Daylight
+var _towns: Array[Node3D] = []       # of a prince, of a king
 var _crowd: Crowd
 var _camera := Camera3D.new()
 var _scene := -1
@@ -92,13 +97,32 @@ func _build() -> void:
 	spots.sort_custom(func(a: Vector2, b: Vector2) -> bool: return a.distance_squared_to(Vector2(0, 20)) < b.distance_squared_to(Vector2(0, 20)))
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 1
+	var kinds := range(HOUSES).map(func(i: int) -> String: return "house" if i % 7 else ["bakery", "smithy", "store", "tower", "hunter", "weaver", "potter", "brewery", "clanhouse"][(i / 7) % 9])
+	_towns = [_settle(spots, kinds, wood, rng), null]
+	var free: Array[Vector2] = spots.filter(func(p: Vector2) -> bool: return GREAT.all(func(g: Array) -> bool: return p.distance_to(g[1]) > Village.size_of(g[0], 0).x * Land.CELL * 0.5 + 9.0))
+	_towns[1] = _settle(free, range(mini(HOUSES, free.size())).map(func(i: int) -> String: return STONE[i * 7 % STONE.size()]), wood, rng)
+	for g: Array in GREAT:
+		var m := World.stand(g[0], 0, wood, [])
+		m.position = _land.ground(g[1])
+		_towns[1].add_child(m)
+	for i in FIGURES:       # everyone walks up and down a lane of their own
+		var home := spots[rng.randi() % HOUSES]
+		var along := Vector2.RIGHT if i % 2 else Vector2.DOWN
+		_walkers.append([home + along.orthogonal() * 6.1 + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), along, rng.randf_range(10.0, 26.0), rng.randf_range(1.2, 1.9), rng.randf() * 100.0, rng.randi() % 240])
+
+
+## A town of these buildings with its lights and its smoke.
+func _settle(spots: Array[Vector2], kinds: Array, wood: ShaderMaterial, rng: RandomNumberGenerator) -> Node3D:
+	var town := Node3D.new()
+	add_child(town)
 	var smokes := MultiMesh.new()
 	smokes.transform_format = MultiMesh.TRANSFORM_3D
 	smokes.use_custom_data = true
 	smokes.mesh = QuadMesh.new()
-	smokes.instance_count = HOUSES * 5
-	for i in HOUSES:
-		var kind: String = "house" if i % 7 else ["bakery", "smithy", "store", "tower", "hunter", "weaver", "potter", "brewery", "clanhouse"][(i / 7) % 9]
+	smokes.instance_count = kinds.size() * 5
+	for i in kinds.size():
+		var kind: String = kinds[i]
+		var lived_in: bool = Data.buildings[kind].has("homes")
 		var add := []
 		if kind == "house":
 			for a: Array in [[3, "wing", "left"], [4, "gable_deer", "gable"], [5, "woodshed", "right"], [6, "loft", "roof"]]:
@@ -107,8 +131,8 @@ func _build() -> void:
 		var m := World.stand(kind, Models.variant(kind, i), wood, add)
 		m.position = _land.ground(spots[i])
 		m.rotation.y = (rng.randi() % 4) * PI / 2 + rng.randf_range(-0.1, 0.1)
-		add_child(m)
-		if kind == "house":
+		town.add_child(m)
+		if lived_in:
 			var l := OmniLight3D.new()
 			l.light_color = Color(1.0, 0.56, 0.24)
 			l.omni_range = 8.5
@@ -119,18 +143,17 @@ func _build() -> void:
 			l.position = Vector3(0, 1.7, 4.2)
 			m.add_child(l)
 		var chimney: Vector3 = Models.marks("house", "smoke", i % Models.HOUSES)[0][0]
+		if kind in ["stonehouse", "tallhouse"]:
+			chimney.y += 7.0
 		for k in 5:
 			smokes.set_instance_transform(i * 5 + k, Transform3D(Basis.IDENTITY, m.transform * chimney))
-			smokes.set_instance_custom_data(i * 5 + k, Color(k / 5.0 + i * 0.137, 7.0, 1.9, 0.42 if kind == "house" else 0.0))
+			smokes.set_instance_custom_data(i * 5 + k, Color(k / 5.0 + i * 0.137, 7.0, 1.9, 0.42 if lived_in else 0.0))
 	var smoke := MultiMeshInstance3D.new()
 	smoke.multimesh = smokes
 	smoke.material_override = ShaderMaterial.new()
 	smoke.material_override.shader = preload("res://shaders/smoke.gdshader")
-	add_child(smoke)
-	for i in FIGURES:       # everyone walks up and down a lane of their own
-		var home := spots[rng.randi() % HOUSES]
-		var along := Vector2.RIGHT if i % 2 else Vector2.DOWN
-		_walkers.append([home + along.orthogonal() * 6.1 + Vector2(rng.randf_range(-1, 1), rng.randf_range(-1, 1)), along, rng.randf_range(10.0, 26.0), rng.randf_range(1.2, 1.9), rng.randf() * 100.0, rng.randi() % 240])
+	town.add_child(smoke)
+	return town
 
 
 # --- each frame --------------------------------------------------------------
@@ -149,6 +172,8 @@ func _process(dt: float) -> void:
 	_time += dt
 	_count.text = Game.say("bench.running", {"n": ceili((SCENES.size() - _scene) * seconds - maxf(_time, 0.0))})
 	_light.show_minute(SCENES[_scene][1])
+	_towns[0].visible = SCENES[_scene][0] != "kingdom"
+	_towns[1].visible = not _towns[0].visible
 	var u := clampf(_time / seconds, 0.0, 1.0)
 	_crowd.cold = _scene == 1
 	_crowd.begin(dt)
@@ -157,7 +182,7 @@ func _process(dt: float) -> void:
 	if _scene == 2:      # as far out and as flat as the player can go
 		var back := Vector2.DOWN.rotated(lerpf(-0.9, 0.9, u))
 		_camera.look_at_from_position(Vector3(back.x * 395.0, 145.0, back.y * 395.0), Vector3(0, 0, 10))
-	elif _scene == 0:
+	elif _scene != 1:
 		var a := lerpf(-2.5, 0.9, u)
 		var at := Vector3(sin(a) * lerpf(150, 60, u), 0, 20.0 + cos(a) * lerpf(120, 70, u))
 		at.y = _land.height(at.x, at.z) + lerpf(62.0, 16.0, smoothstep(0.0, 0.7, u))

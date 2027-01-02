@@ -32,9 +32,9 @@ und lassen sich dort umlegen.
 Wie schnell läuft es?
 ---------------------
 Auf dem Titelbild unter Einstellungen, ganz unten: Die Belastungsprobe baut 500
-Häuser und 800 Figuren auf und misst eine Dreiviertelminute lang die Bilder je
-Sekunde. "Ergebnis kopieren" legt die Zahlen in die Zwischenablage. Daneben steht
-der Stimmungstest mit Sommerabend und Winternacht.
+Häuser und 800 Figuren auf und misst eine Minute lang die Bilder je Sekunde, am
+Ende auch über einer Königsstadt aus Stein. "Ergebnis kopieren" legt die Zahlen in
+die Zwischenablage. Daneben steht der Stimmungstest mit Sommerabend und Winternacht.
 
 
 Neu in 0.4
@@ -46,7 +46,8 @@ Stufen, eigene Münzen und ein stehendes Heer.
 Glaube: Gesandte aus vier Himmelsrichtungen kommen in die Halle. Fünf Wege, alle
 gleich stark, jeder mit eigenen Gotteshäusern, eigenem Großbau und eigenen Kriegern.
 Stein: Steinbruch, Kalkofen, Ziegelei, steinerne Häuser, Mauern, Tore und Türme,
-dazu neun neue Großbauten vom Goldenen Palast bis zur Sternwarte.
+dazu neun neue Großbauten vom Goldenen Palast bis zur Sternwarte. Auch Steinhäuser
+lassen sich erweitern, zum Beispiel um einen Treppenturm.
 Nachbarn und Krieg: Kumanen, Ordensritter und das Reich an der Wolga. Steinwerfer,
 Armbrüste, flüssiges Feuer und Gleitflügel, mit denen Späher das Lager der Feinde
 finden.
@@ -148,7 +149,8 @@ and feast, three forms of rule, taxes, your own coins and a standing army. Envoy
 to your hall and offer five ways of faith, all equally strong, each with its own houses
 of worship, great work and warriors. You build in stone: quarry, lime kiln and
 brickyard, stone houses, walls, gates and towers, and nine new great works from the
-golden palace to the observatory. New neighbours are the Cumans, the knights of the
+golden palace to the observatory. Stone houses can be extended, too, with a stair
+tower for example. New neighbours are the Cumans, the knights of the
 orders and the realm on the Volga; new in battle are stone throwers, crossbows, liquid
 fire and gliders that find the enemy's camp. Woodcutters and hunters move on by
 themselves once you know "Forest Care" and their wood is empty. Key K opens the crown,
