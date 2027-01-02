@@ -14,7 +14,7 @@ const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 
-static var PLANS := {"sungate": sungate, "bluegate": bluegate, "stairhill": stairhill, "supplysled": supplysled, "tusk": tusk, "skyiron": skyiron, "waymark": waymark, "gatewing": gatewing, "supplies": supplies, "swan": swan, "runestone": runestone}
+static var PLANS := {"sungate": sungate, "bluegate": bluegate, "stairhill": stairhill, "supplysled": supplysled, "tusk": tusk, "skyiron": skyiron, "waymark": waymark, "gatewing": gatewing, "supplies": supplies, "swan": swan, "runestone": runestone, "stonebird": stonebird, "birdslab": birdslab, "windstones": windstones, "windpole": windpole}
 
 
 ## Four walls that lean in a little, as large as half at the foot and as half - lean above.
@@ -270,3 +270,37 @@ static func runestone(k: Kit, _v: int) -> void:
 	for i in 6:
 		var a := i * 1.1
 		k.blob(Vector3(cos(a) * 1.5, 0.05, sin(a) * 1.0), Vector3(0.9, 0.6, 0.8) * k.rng.randf_range(0.6, 1.2), k.tint(Kit.STONE * 0.95), Kit.Stuff.ROCK, 0.15, 4, 8)
+
+
+## The bird that sings when the wind blows into its breast, see tools/stone_bird.py.
+static func stonebird(k: Kit, _v: int) -> void:
+	k.graft(preload("res://assets/stone_bird.obj"), Kit.STONE * Color(1.10, 1.08, 1.02), Kit.Stuff.ROCK, 0.955)
+
+
+## The round slab it is turned on.
+static func birdslab(k: Kit, _v: int) -> void:
+	k.lathe(Vector3(0, -1.2, 0), [Vector2(5.3, 0), Vector2(5.2, 1.22), Vector2(5.0, 1.30), Vector2(3.5, 1.34), Vector2(3.4, 1.56), Vector2(3.2, 1.62), Vector2(0, 1.64)], Kit.STONE * 1.04, Kit.Stuff.SLABS, 36)
+	k.lathe(Vector3(0, 0.10, 0), [Vector2(4.55, 0), Vector2(4.45, 0.045), Vector2(4.05, 0.045), Vector2(3.95, 0)], Kit.STONE * 0.72, Kit.Stuff.SCRATCHED, 36)
+	for i in 8:             # holes for the ropes, bound with iron
+		var a := TAU * (i + 0.5) / 8.0
+		k.beam(Vector3(sin(a) * 4.9, 0.34, cos(a) * 4.9), Vector3(sin(a) * 5.34, 0.34, cos(a) * 5.34), 0.13, Kit.IRON, 8, Kit.Stuff.IRON)
+
+
+## A stone for each of the sixteen winds, in a ring round the slab.
+static func windstones(k: Kit, _v: int) -> void:
+	for i in 16:
+		var a := TAU * i / 16.0
+		var tall := 1.5 if i % 4 == 0 else (0.95 if i % 2 == 0 else 0.6)
+		k.inside(C.turned(Vector3(sin(a) * 8.6, 0, cos(a) * 8.6), a), func() -> void:
+			k.carve(PackedVector2Array([Vector2(-0.34, -0.9), Vector2(0.36, -0.9), Vector2(0.30, tall * 0.7), Vector2(0.05, tall), Vector2(-0.26, tall * 0.86)]), 0.30, k.tint(Kit.STONE, 0.10), -0.15, Kit.Stuff.ROCK, true))
+
+
+## A pole for ribbons, painted in rings, with a carved head on top.
+static func windpole(k: Kit, v: int) -> void:
+	k.beam(Vector3(0, -0.8, 0), Vector3(0, 5.7, 0), 0.105, k.tint(Kit.OLD), 9, Kit.Stuff.LOG, 0.08)
+	for i in 3:
+		var y: float = [1.3, 3.0, 5.25][i]
+		k.beam(Vector3(0, y, 0), Vector3(0, y + 0.22, 0), 0.125, [RED, BLUE, GOLD][(i + v) % 3], 10, Kit.Stuff.PAINT)
+	C._head(k, Vector3(0, 5.75, 0), ["crane", "horse", "deer"][v % 3], 0.85, [RED, BLUE, RED][v % 3], 1.0)
+	for i in 4:
+		k.blob(Vector3(cos(i * 1.7) * 0.28, 0.06, sin(i * 1.7) * 0.28), Vector3(0.34, 0.26, 0.30), k.tint(Kit.STONE, 0.12))

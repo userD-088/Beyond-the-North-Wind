@@ -6,6 +6,7 @@ const SHARES := [[0.4, 0.5], [0.7, 0.8], [1.0, 1.0]]      # by quality: how far 
 const TWIGS := 72.0
 const MODELS := 140.0
 const CHUNK := 64             # cells
+const WIDE := 8               # cells between two lines of the hills beyond the map
 const GROVE := 24
 const REGION := 64
 const BUSH := 200             # looks from here on are kinds of bushes
@@ -173,54 +174,76 @@ func _lay_ground() -> void:
 	const ROW := Land.N / CHUNK
 	var sheets := []
 	sheets.resize(ROW * ROW)
-	Land.spread(ROW * ROW, func(i: int) -> void: sheets[i] = _chunk(Vector2i(i % ROW, i / ROW)))
+	Land.spread(ROW * ROW, func(i: int) -> void: sheets[i] = _simpler(_chunk(Vector2i(i % ROW, i / ROW))))
 	for i in sheets.size():
-		var node := _add("Ground", _surface(sheets[i]), ground)
+		var node := _add("Ground", sheets[i].get_mesh(), ground)
+		node.lod_bias = 0.4
 		if node.get_aabb().size.y < 5.0:           # so flat that it shades nothing
 			node.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_chunks[Vector2i(i % ROW, i / ROW)] = node
-	# beyond the map: coarse, but its edge has the same corners
+	_add("Hills", _surface(_hills()), ground).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## The hills beyond the map: a wide grid that has every corner of the ground only where it touches the map.
+## They have to bring along what the shader reads from pictures elsewhere.
+func _hills() -> Array:
 	var xs := _ruler(Land.CORNER.x)
 	var zs := _ruler(Land.CORNER.y)
-	var k := (xs.size() - Land.N - 1) / 2          # lines past each side
-	for band: Array in [[xs, zs.slice(0, k + 1)], [xs, zs.slice(-k - 1)], [xs.slice(0, k + 1), zs.slice(k, -k)], [xs.slice(-k - 1), zs.slice(k, -k)]]:
-		_add("Hills", _surface(_band(band[0], band[1])), ground).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-
-## A piece of the hills beyond the map, which has to bring along what the shader reads from pictures elsewhere.
-func _band(xs: PackedFloat32Array, zs: PackedFloat32Array) -> Array:
-	var rows := []
-	rows.resize(zs.size())
-	Land.spread(zs.size(), func(j: int) -> void:
-		var row := PackedVector3Array()            # height, metres from the water, forest
-		for x in xs:
-			row.append(Vector3(land.shape(x, zs[j]), clampf(land.shore(x, zs[j]), -20.0, 60.0), land.density(Vector2(x, zs[j]))))
-		rows[j] = row)
 	var n := xs.size()
+	var k := (n - 1 - Land.N / WIDE) / 2          # lines past each side
+	var off := func(i: int) -> bool: return i < k or i >= n - 1 - k      # this strip lies beyond the map
+	var rows := []
+	rows.resize(n)
+	Land.spread(n, func(j: int) -> void:
+		var row := PackedVector3Array()
+		for i in n:
+			row.append(_far_corner(xs[i], zs[j]) if i <= k or i >= n - 1 - k or j <= k or j >= n - 1 - k else Vector3.ZERO)
+		rows[j] = row)
 	var v := PackedVector3Array()
 	var normal := PackedVector3Array()
 	var uv := PackedVector2Array()
 	var uv2 := PackedVector2Array()
 	var index := PackedInt32Array()
-	for j in zs.size():
-		var row: PackedVector3Array = rows[j]
-		var above: PackedVector3Array = rows[maxi(j - 1, 0)]
-		var below: PackedVector3Array = rows[mini(j + 1, zs.size() - 1)]
-		var deep := zs[mini(j + 1, zs.size() - 1)] - zs[maxi(j - 1, 0)]
+	var corner := func(x: float, z: float, r: Vector3, up: Vector3) -> int:
+		v.append(Vector3(x, r.x, z))
+		normal.append(up)
+		uv.append(Vector2(r.y, 0.0))
+		uv2.append(Vector2(r.z, 0.0))
+		return v.size() - 1
+	for j in n:
 		for i in n:
-			var a := maxi(i - 1, 0)
-			var b := mini(i + 1, n - 1)
-			v.append(Vector3(xs[i], row[i].x, zs[j]))
-			uv.append(Vector2(row[i].y, 0.0))
-			uv2.append(Vector2(row[i].z, 0.0))
-			normal.append(Vector3((row[a].x - row[b].x) / (xs[b] - xs[a]), 1.0, (above[i].x - below[i].x) / deep).normalized())
-			if i < n - 1 and j < zs.size() - 1:
-				var k := j * n + i
-				index.append_array([k, k + 1, k + n + 1, k, k + n + 1, k + n])
+			var a := Vector2i(maxi(i - 1, 0), maxi(j - 1, 0))
+			var b := Vector2i(mini(i + 1, n - 1), mini(j + 1, n - 1))
+			corner.call(xs[i], zs[j], rows[j][i], Vector3((rows[j][a.x].x - rows[j][b.x].x) / (xs[b.x] - xs[a.x]), 1.0, (rows[a.y][i].x - rows[b.y][i].x) / (zs[b.y] - zs[a.y])).normalized())
+	for j in n - 1:
+		for i in n - 1:
+			if not off.call(i) and not off.call(j):
+				continue
+			var square := [j * n + i, j * n + i + 1, (j + 1) * n + i + 1, (j + 1) * n + i]
+			var side := -1               # of the square where the map begins
+			if not off.call(i):
+				side = 2 if j == k - 1 else (0 if j == n - 1 - k else -1)
+			elif not off.call(j):
+				side = 1 if i == k - 1 else (3 if i == n - 1 - k else -1)
+			var ring := [square[(side + 2) % 4], square[(side + 3) % 4], square[side % 4]]
+			if side >= 0:
+				var from: int = square[side]
+				var to: int = square[(side + 1) % 4]
+				for s in range(1, WIDE):
+					var at := v[from].lerp(v[to], float(s) / WIDE)
+					ring.append(corner.call(at.x, at.z, _far_corner(at.x, at.z), normal[from].lerp(normal[to], float(s) / WIDE).normalized()))
+			ring.append(square[(side + 1) % 4])
+			for s in range(1, ring.size() - 1):
+				index.append_array([ring[0], ring[s], ring[s + 1]])
 	return _arrays(v, normal, uv, index, uv2)
 
 
-## Where the lines of the ground run along one side: every cell on the map, wider and wider beyond.
+## Height, metres from the water, and how thick the forest is.
+func _far_corner(x: float, z: float) -> Vector3:
+	return Vector3(land.shape(x, z), clampf(land.shore(x, z), -20.0, 60.0), land.density(Vector2(x, z)))
+
+
+## Where the lines of the hills run along one side: evenly beside the map, further and further apart beyond.
 static func _ruler(corner: float) -> PackedFloat32Array:
 	var beyond := PackedFloat32Array()
 	var d := 0.0
@@ -230,7 +253,7 @@ static func _ruler(corner: float) -> PackedFloat32Array:
 	var marks := PackedFloat32Array()
 	for i in range(beyond.size() - 1, -1, -1):
 		marks.append(corner - beyond[i])
-	for i in Land.N + 1:
+	for i in range(0, Land.N + 1, WIDE):
 		marks.append(corner + i * Land.CELL)
 	for b in beyond:
 		marks.append(corner + Land.SIDE + b)
@@ -345,6 +368,14 @@ static func _arrays(v: PackedVector3Array, normal: PackedVector3Array, uv: Packe
 	arrays[Mesh.ARRAY_TEX_UV2] = uv2
 	arrays[Mesh.ARRAY_INDEX] = index
 	return arrays
+
+
+## Ground that loses corners with distance, never along its edges: small triangles far away cost the most and show the least.
+static func _simpler(arrays: Array) -> ImporterMesh:
+	var m := ImporterMesh.new()
+	m.add_surface(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	m.generate_lods(60.0, 25.0, [])
+	return m
 
 
 static func _surface(arrays: Array) -> ArrayMesh:

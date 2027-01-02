@@ -8,6 +8,7 @@ global uniform sampler2D plants_tex : source_color, filter_linear_mipmap_anisotr
 global uniform float world_time;
 global uniform float eye_reach;       // from the camera to what it looks at, 0 = leave the trees alone
 global uniform vec3 eye_spot;         // what it looks at
+global uniform vec2 blow;             // where a strong wind pushes, 0 = it only breathes
 global uniform float snow_amount;
 global uniform float leaf_amount;
 global uniform float autumn_amount;

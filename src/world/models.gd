@@ -156,7 +156,8 @@ static func stonewall() -> ArrayMesh:
 				k._part += 1
 				var foot := 0.98 if s > 0.0 else 0.80
 				k.quad(Vector3(-1.01, 4.0, 0.80), Vector3(1.01, 4.0, 0.80), Vector3(1.01, 0.5, 0.80), Vector3(-1.01, 0.5, 0.80), lime, Kit.Stuff.HEWN, [], [Vector2(0, -4.0), Vector2(2.9, -4.0), Vector2(2.9, -0.5), Vector2(0, -0.5)])
-				k.quad(Vector3(-1.01, 0.5, 0.80), Vector3(1.01, 0.5, 0.80), Vector3(1.01, -0.8, foot + 0.25), Vector3(-1.01, -0.8, foot + 0.25), Mason.GREY, Kit.Stuff.WALL, [], [Vector2(0, -0.5), Vector2(2.6, -0.5), Vector2(2.6, 0.8), Vector2(0, 0.8)]))
+				k.quad(Vector3(-1.01, 0.5, 0.80), Vector3(1.01, 0.5, 0.80), Vector3(1.01, -0.8, foot + 0.25), Vector3(-1.01, -0.8, foot + 0.25), Mason.GREY, Kit.Stuff.WALL, [], [Vector2(0, -0.5), Vector2(2.6, -0.5), Vector2(2.6, 0.8), Vector2(0, 0.8)])
+				k.quad(Vector3(1, 4.0, 0.8), Vector3(1, 4.0, -0.8), Vector3(1, -0.8, -0.8), Vector3(1, -0.8, 0.8), lime, Kit.Stuff.HEWN))       # seen only where the wall ends
 		k.box(Vector3(0, 4.02, 0), Vector3(2.02, 0.12, 1.84), Mason.GREY, Kit.Stuff.SLABS)
 		k.box(Vector3(0, 4.38, 0.66), Vector3(2.02, 0.66, 0.34), lime, Kit.Stuff.HEWN)
 		for x: float in [-0.5, 0.5]:

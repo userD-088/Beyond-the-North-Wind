@@ -7,13 +7,14 @@ const V := preload("res://src/world/village_plans.gd")
 const F := preload("res://src/world/fort_plans.gd")
 const P := preload("res://src/world/prince_plans.gd")
 const G := preload("res://src/world/great_plans.gd")
+const M := preload("res://src/world/mason.gd")
 const X := Vector3.RIGHT
 const Y := Vector3.UP
 const Z := Vector3.BACK
 
 static var PLANS := {
 	"wing": wing, "woodshed": woodshed, "patch": patch, "pen": pen, "hives": hives, "bench": bench, "pantry": pantry, "aisle": aisle, "turret": turret,
-	"gallery": gallery, "treasury": treasury, "guesthouse": guesthouse, "fort_wing": fort_wing, "fort_hall": fort_hall, "fort_tower": fort_tower,
+	"stairtower": stairtower, "gallery": gallery, "treasury": treasury, "guesthouse": guesthouse, "fort_wing": fort_wing, "fort_hall": fort_hall, "fort_tower": fort_tower,
 	"gable_deer": gable.bind("deer"), "gable_crane": gable.bind("crane"), "gable_horse": gable.bind("horse"), "gable_cock": gable.bind("cock"), "gable_owl": gable.bind("owl")}
 ## What lies on the second bench, by workshop.
 const WARES := {"weaver": "yarn", "tailor": "cloth", "tanner": "pelt", "furrier": "pelt", "smokehouse": "fish", "potter": "pots", "bakery": "bread", "brewery": "barrels", "cooper": "barrels", "smithy": "iron", "armourer": "iron", "goldsmith": "iron", "bloomery": "iron"}
@@ -219,6 +220,19 @@ static func turret(k: Kit, w: Dictionary) -> void:
 	k.inside(C.turned(Vector3(w.fore * (w.long * 0.5 - r), 0, w.out - r - 0.9)), func() -> void:
 		F.roundel(k, r, tall * 0.55, tall * 0.55 + 2.3, tall * 1.22, w.paint, w.second)
 		k.mark("top", Vector3(0, tall * 0.55, r + 0.35)))
+
+
+## A round tower of stone with a winding stair in it and a room of its own under the tiles.
+static func stairtower(k: Kit, w: Dictionary) -> void:
+	var r := 1.35
+	var tall: float = minf(w.base + w.h + 2.2, w.ridge - 1.2)
+	k.inside(C.turned(Vector3(w.fore * (w.long * 0.5 - r - 0.1), 0, maxf(w.out - r - 0.75, 0.55))), func() -> void:
+		C.plinth(k, r * 2.0 + 0.3, r * 2.0 + 0.3, 0.5)
+		M.round_wall(k, Vector3(0, 0.3, 0), r, tall - 0.3, M.LIME, Kit.Stuff.HEWN, 14)
+		for i in int(tall / 2.0):
+			k.inside(C.turned(Vector3(0, 1.6 + i * 2.0, 0), (0.15 + i * 0.7) * w.fore) * C.turned(Vector3(0, 0, r - 0.01)), func() -> void: M.window(k, Vector3.ZERO, 0.30, 0.90, M.LIME, 0.0, false))
+		C.tent(k, 8, r + 0.5, tall + 0.05, tall + 4.6, M.TILE, Kit.Stuff.TILE)
+		C.spear(k, Vector3(0, tall + 4.5, 0), 1.0, Kit.GOLD))
 
 
 ## Rooms and walks hung on to the side of a tall house, with a stair up to them.

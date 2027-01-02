@@ -229,5 +229,5 @@ static func draw(k: Kit, what: String) -> bool:
 			k.lathe(Vector3.ZERO, [Vector2(0.20, 0), Vector2(0.16, 0.18), Vector2(0.30, 0.34), Vector2(0.0, 0.36)], Kit.DARK, Kit.Stuff.LOG, 12)
 			P.falcon(k, Vector3(0, 0.38, 0), 1.5, 0.5)
 		_:
-			return false
+			return Riches.draw(k, what)
 	return true

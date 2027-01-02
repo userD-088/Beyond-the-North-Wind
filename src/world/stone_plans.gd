@@ -1041,10 +1041,12 @@ static func stonetower(k: Kit, v: int) -> void:       # v 1: one whose door is i
 			k.inside(C.turned(Vector3(0, y, 0), i * PI / 2 + (PI / 4 if y > 5.0 else 0.0)), func() -> void:
 				if y > 5.0 or i != 0:
 					M.window(k, Vector3(0, 0, 2.32 - (y - 1.2) * 0.022), 0.24, 1.1, M.LIME, 0.0, false))
+	k.beam(Vector3(0, 9.45, 2.5), Vector3(0, 10.0, 3.75), 0.06, Kit.IRON, 6, METAL)       # the watch fire hangs outside, away from the beams
+	k.lathe(Vector3(0, 9.95, 3.75), [Vector2(0.18, 0), Vector2(0.44, 0.42), Vector2(0.36, 0.42), Vector2(0, 0.2)], Kit.IRON, METAL, 8)
+	k.mark("fire", Vector3(0, 10.25, 3.75), [0.5, 13.0, 2.4])
 	if v == 0:
 		M.portal(k, Vector3(0, 0.2, 2.50), 1.0, 2.0, BLUE, M.LIME, 1)
 		M.steps(k, Vector3(0, 0, 2.6), 1.5, 0.2)
-		k.mark("glow", Vector3(0, 2.4, 4.0), [7.0, 1.4])
 	for i in 5:
 		var a := (i - 2) * 0.55
 		k.mark("top", Vector3(sin(a) * 2.15, 9.75, cos(a) * 2.15))

@@ -231,21 +231,32 @@ func _let_loose() -> void:
 		net.scale = Vector3.ONE * (1.0 + 0.03 * b)
 		_nets.append(net)
 		for i in 3:
-			var rope := MeshInstance3D.new()
-			rope.mesh = CylinderMesh.new()
-			rope.mesh.top_radius = 0.028
-			rope.mesh.bottom_radius = 0.028
-			rope.mesh.height = 1.0
-			rope.mesh.radial_segments = 5
-			rope.material_override = StandardMaterial3D.new()
-			rope.material_override.albedo_color = Color(0.60, 0.48, 0.30)
-			add_child(rope)
-			_ropes.append(rope)
+			_ropes.append(_rope())
 	trial.netted.connect(func(b: int) -> void: _throw(b, true))
 	trial.torn.connect(func(b: int) -> void: _throw(b, false))
 	trial.bitten.connect(func(at: Vector2) -> void:
 		dragon.bite()
 		Sound.at(world, "roar", world.village.land.ground(at)))
+
+
+func _rope() -> MeshInstance3D:
+	var rope := MeshInstance3D.new()
+	rope.mesh = CylinderMesh.new()
+	rope.mesh.top_radius = 0.028
+	rope.mesh.bottom_radius = 0.028
+	rope.mesh.height = 1.0
+	rope.mesh.radial_segments = 5
+	rope.material_override = StandardMaterial3D.new()
+	rope.material_override.albedo_color = Color(0.60, 0.48, 0.30)
+	add_child(rope)
+	return rope
+
+
+static func _stretch(rope: MeshInstance3D, from: Vector3, to: Vector3) -> void:
+	var way := to - from
+	var up := way.normalized()
+	var x := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
+	rope.global_transform = Transform3D(Basis(x, up * way.length(), x.cross(up)), from + way * 0.5)
 
 
 ## The net flies from its warband over the beast, or falls beside it and stays there.
@@ -339,7 +350,4 @@ func _show_hunt(live: float) -> void:
 				continue
 			var hand := land.ground(world.shown(men[i])) + Vector3(0, 1.05, 0)
 			var hem := _nets[b].global_transform * Vector3(1.62 * (1.0 if (hand - dragon.position).dot(dragon.basis.x) > 0.0 else -1.0), 0.95, -1.2 + i * 1.2)
-			var way := hand - hem
-			var up := way.normalized()
-			var x := up.cross(Vector3.FORWARD if absf(up.z) < 0.9 else Vector3.RIGHT).normalized()
-			rope.global_transform = Transform3D(Basis(x, up * way.length(), x.cross(up)), hem + way * 0.5)
+			_stretch(rope, hem, hand)

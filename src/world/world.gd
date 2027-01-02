@@ -93,7 +93,7 @@ func _init(v: Village, laid: Scenery = null) -> void:
 		t.visible = false
 		_torches.append(t)
 	if v.trial:
-		trial = TrekView.new(self) if v.trial is Trek else PeakView.new(self) if v.trial.kind == "torch" else TrialView.new(self)
+		trial = TrekView.new(self) if v.trial is Trek else PeakView.new(self) if v.trial.kind == "torch" else WindView.new(self) if v.trial is Wind else TrialView.new(self)
 		add_child(trial)
 	elif v.quest != "":
 		_uncover()
@@ -531,7 +531,7 @@ func show_frame(dt: float, live: float) -> void:
 			if s.type != "orchard":
 				_show_crop(s, node.get_node("Crop"))
 		elif node.has_meta("lit"):
-			if s.type in ["tower", "bastion"]:
+			if s.type in ["tower", "bastion", "stonetower"]:
 				_tend(node, 1.0 if s.built >= 1.0 and village.under_arms() and village.done.has("alarm") else 0.0, flicker, 1.0)
 			else:
 				var works: bool = Data.buildings[s.type].get("work", false)

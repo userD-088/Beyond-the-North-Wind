@@ -13,8 +13,12 @@ const JOBS := {
 	"smithy": [A.STRIKE, H.HAMMER, "anvil"], "armourer": [A.STRIKE, H.HAMMER, "anvil"], "goldsmith": [A.STRIKE, H.HAMMER, "hammer"], "barracks": [A.STRIKE, H.SWORD, "clash"], "sawpit": [A.STRIKE, H.AXE, "chop"],
 	"locksmith": [A.STRIKE, H.HAMMER, "hammer"], "ramyard": [A.STRIKE, H.AXE, "chop"], "ashburner": [A.WORK, H.HOE, ""], "harbour": [A.TALK, H.NOTHING, ""], "tollhouse": [A.TALK, H.NOTHING, ""], "chancery": [A.TALK, H.NOTHING, ""], "falconer": [A.STAND, H.NOTHING, ""], "elkyard": [A.WORK, H.NOTHING, ""],
 	"claypit": [A.WORK, H.HOE, ""], "bogpit": [A.WORK, H.HOE, ""], "collier": [A.WORK, H.HOE, ""], "tarkiln": [A.WORK, H.NOTHING, ""], "farmyard": [A.WORK, H.NOTHING, ""], "stable": [A.WORK, H.NOTHING, ""], "bath": [A.WORK, H.NOTHING, ""],
+	"quarry": [A.STRIKE, H.HAMMER, "hammer"], "lodge": [A.STRIKE, H.HAMMER, "hammer"], "mine": [A.STRIKE, H.HAMMER, "hammer"], "sandpit": [A.WORK, H.HOE, ""], "limekiln": [A.WORK, H.HOE, ""], "brickyard": [A.WORK, H.NOTHING, ""],
+	"hammermill": [A.STRIKE, H.HAMMER, "anvil"], "mint": [A.STRIKE, H.HAMMER, "anvil"], "bellfounder": [A.STRIKE, H.HAMMER, "anvil"], "wingmaker": [A.STRIKE, H.HAMMER, "hammer"], "monastery": [A.WORK, H.HOE, ""], "fishpond": [A.WORK, H.NOTHING, ""],
+	"tradehouse": [A.TALK, H.NOTHING, ""], "caravanserai": [A.TALK, H.NOTHING, ""], "school": [A.TALK, H.NOTHING, ""],
 	"market": [A.TALK, H.NOTHING, ""], "markethall": [A.TALK, H.NOTHING, ""], "beekeeper": [A.WORK, H.NOTHING, ""]}
-const MEETING := ["market", "markethall", "thing", "idol", "temple", "well", "bath", "pier", "landing", "harbour", "suntower", "field", "garden", "orchard"]     # where people go who have time
+const MEETING := ["market", "markethall", "thing", "idol", "temple", "well", "bath", "pier", "landing", "harbour", "suntower", "field", "garden", "orchard",
+	"fountain", "church", "kirk", "mosque", "synagogue", "greattemple", "cathedral", "minster", "grandmosque", "academy", "tradehouse", "stoneharbour"]     # where people go who have time
 ## Animals that belong to a building: kind, how many, the piece of ground they keep to as seen from its front.
 const HERDS := {
 	"farmyard": [["cow", 3, Rect2(-3.6, 1.0, 8.6, 3.0)], ["sheep", 4, Rect2(-4.6, 0.9, 9.6, 3.3)], ["pig", 2, Rect2(1.0, -1.6, 4.0, 2.4)], ["hen", 4, Rect2(-5.2, 0.8, 4.0, 3.4)], ["goose", 3, Rect2(-4.0, 6.0, 8.0, 5.0)]],

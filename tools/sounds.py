@@ -420,6 +420,21 @@ def falls():
     return np.array(out)
 
 
+def stonesong():
+    """Wind over a hollow stone: one deep note that is always there, and others above it that come and go."""
+    s = 20
+    t = clock(s)
+    x = np.zeros((2, len(t)))
+    for f, gain in ((73.4, 0.55), (110.1, 0.34), (146.8, 1.0), (220.2, 0.55), (293.6, 0.50), (440.4, 0.26), (587.2, 0.17), (880.8, 0.08), (1174.4, 0.04)):
+        for side in (0, 1):
+            comes = np.clip(0.55 + 0.5 * loops((1, 2, 3, 5), s) / 1.7, 0.05, None) if f > 150 else 0.85 + 0.15 * loops((1, 2, 3), s) / 1.5
+            x[side] += gain * comes * np.sin(TAU * round(f * s) / s * t + 0.35 * loops((7, 11, 13), s) + side)
+    for side in (0, 1):       # the breath that makes it sound
+        breath = sum(shaped(white(s), bump(f, 0.06)) for f in (146.8, 293.6, 587.2)) + 0.5 * shaped(white(s), bump(900, 0.9))
+        x[side] += breath / np.std(breath) * 0.16 * (1 + 0.4 * loops((1, 3, 4), s) / 1.5)
+    return room(x, 3.0, 0.5, 1800, circle=True)
+
+
 def roar():
     """Three throats at once, wet and low."""
     s = 2.3
@@ -517,12 +532,12 @@ def signs():
 
 # --- writing them out --------------------------------------------------------
 
-ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans, ancient, signs)}
+ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans, ancient, signs, stonesong)}
 
 
 def save(name, x):
     x = np.atleast_2d(x)
-    if name not in ("wind", "river", "fire", "birds", "crickets", "hooves", "falls"):      # single sounds end in silence
+    if name not in ("wind", "river", "fire", "birds", "crickets", "hooves", "falls", "stonesong"):      # single sounds end in silence
         fade = min(int(0.03 * SR), x.shape[1])
         x[:, -fade:] *= np.linspace(1, 0, fade)
     x = x / np.abs(x).max() * 0.89

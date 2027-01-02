@@ -118,6 +118,11 @@ void vertex() {
 		float gust = textureLod(noise_tex, p * 0.012 + world_time * vec2(0.021, 0.013), 0.0).r;
 		float bend = off.y * (0.10 + 0.30 * gust * gust) * (1.0 - tall);
 		off.xz += bend * vec2(0.8 + 0.5 * sin(world_time * 2.3 + p.x * 0.7 + r.x * 3.0), 0.45 + 0.4 * sin(world_time * 1.9 + p.y * 0.8 + r.y * 3.0));
+		if (blow != vec2(0.0)) {       // waves run through it with the wind
+			float push = length(blow) * (0.75 + 0.45 * sin(dot(p, blow / length(blow)) * 0.42 - world_time * 4.2)) * (1.0 - tall);
+			off.xz += blow / length(blow) * off.y * push;
+			off.y *= 1.0 - 0.35 * push;
+		}
 		VERTEX = vec3(p.x, l.x - 0.03 - sunk * s.y, p.y) + off;
 	}
 	NORMAL = normalize(vec3(off.x * 0.25, 1.0, off.z * 0.25));
