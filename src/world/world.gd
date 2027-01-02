@@ -44,11 +44,14 @@ var _camp: Array[Node3D] = []    # tents of those who lie before the walls
 var _pack: Array[Array] = []     # wolves: [position, face, way, stride, pace]
 
 
-func _init(v: Village) -> void:
+func _init(v: Village, laid: Scenery = null) -> void:
 	village = v
 	wood.shader = preload("res://shaders/wood.gdshader")
 	_fire.shader = preload("res://shaders/flame.gdshader")
-	scenery = Scenery.new(v.land)
+	scenery = laid
+	if laid == null:
+		scenery = Scenery.new(v.land)
+		scenery.lay()
 	ways = Ways.new(v)
 	ways.changed.connect(func() -> void: scenery.wear(ways.worn()))
 	add_child(ways)

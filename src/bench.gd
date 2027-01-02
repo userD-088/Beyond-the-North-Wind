@@ -76,7 +76,9 @@ func _build() -> void:
 			_land.trees[i] = Land.Plant.NONE
 	var wood := ShaderMaterial.new()
 	wood.shader = preload("res://shaders/wood.gdshader")
-	add_child(Scenery.new(_land))
+	var scenery := Scenery.new(_land)
+	scenery.lay()
+	add_child(scenery)
 	_light = Daylight.new()
 	add_child(_light)
 	_crowd = Crowd.new({"man": FIGURES, "woman": FIGURES / 3, "child": FIGURES / 6, "horse": FIGURES / 2})

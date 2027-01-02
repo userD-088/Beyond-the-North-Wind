@@ -104,10 +104,7 @@ func _chronicle() -> void:
 	else:
 		buttons.append(Look.button(tr("end.again"), Game.new_game))
 	if not won and not saves.is_empty():
-		buttons.append(Look.button(tr("end.reload"), func() -> void:
-			var v := Game.load_game(saves[0].file)
-			if v:
-				Game.start(v)))
+		buttons.append(Look.button(tr("end.reload"), func() -> void: Game.open_save(saves[0].file)))
 	buttons.append(Look.button(tr("menu.to_title"), Game.open_title))
 	box.add_child(HSeparator.new())
 	box.add_child(Look.row(buttons, 10))

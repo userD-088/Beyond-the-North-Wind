@@ -51,7 +51,14 @@ func _init(r: Realm) -> void:
 
 
 func _ready() -> void:
-	world = World.new(village)
+	if Game.cover == null:       # behind a loading screen that one builds it, step by step
+		build()
+
+
+func build() -> void:
+	var scenery := Scenery.new(village.land)
+	await scenery.lay()
+	world = World.new(village, scenery)
 	add_child(world)
 	eye = Eye.new(village.land)
 	add_child(eye)
@@ -376,44 +383,42 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 func _key(e: InputEventKey) -> void:
-	match e.keycode:
-		KEY_ESCAPE:
-			if tool != Tool.NONE:
-				drop_tool()
-			elif not chosen.is_empty():
-				pick({})
-			elif not selected.is_empty():
-				selected.clear()
-			else:
-				open_menu()
-		KEY_SPACE: toggle_pause()
-		KEY_TAB: set_speed(1.0 if speed > 1.0 else 2.0)
-		KEY_HOME: eye.go(Village.FIRE, 58.0)
-		KEY_F: reform()
-		KEY_H: hold()
-		KEY_R:
-			if tool == Tool.BUILD:
-				rot = (rot + 1) % 4
-			else:
-				retreat()
-		KEY_G: muster() if not village.under_arms() else dismiss()
-		KEY_N:
-			Game.settings.names = not Game.settings.names
-			Game.apply()
-		KEY_F5: save(Menu.default_name(realm))
-		KEY_F1, KEY_F2, KEY_F3, KEY_F4: open_page(["learn", "thing", "talk", "realm"][e.keycode - KEY_F1])
-		KEY_F6 when realm.age >= 3: open_page("court")
-		KEY_F9:
-			var list := Game.list_saves()
-			if not list.is_empty():
-				var v := Game.load_game(list[0].file)
-				if v:
-					Game.start(v)
-		_:
-			if e.keycode >= KEY_0 and e.keycode <= KEY_9:
-				_number(e.keycode - KEY_0, e.ctrl_pressed)
-			else:
-				return
+	var does := Keys.of(e)
+	if e.keycode == KEY_ESCAPE:
+		if tool != Tool.NONE:
+			drop_tool()
+		elif not chosen.is_empty():
+			pick({})
+		elif not selected.is_empty():
+			selected.clear()
+		else:
+			open_menu()
+	elif Keys.where(e) >= KEY_0 and Keys.where(e) <= KEY_9:
+		_number(Keys.where(e) - KEY_0, e.ctrl_pressed)
+	elif Keys.page(e) != "":
+		if Keys.page(e) != "court" or realm.age >= 3:
+			open_page(Keys.page(e))
+	elif tool == Tool.BUILD and "turn" in does:
+		rot = (rot + 1) % 4
+	elif not does.is_empty():
+		match does[-1]:          # turn and retreat may share a key, and retreat is the later one
+			"pause": toggle_pause()
+			"faster": set_speed(1.0 if speed > 1.0 else 2.0)
+			"home": eye.go(Village.FIRE, 58.0)
+			"form": reform()
+			"hold": hold()
+			"retreat": retreat()
+			"muster": muster() if not village.under_arms() else dismiss()
+			"names":
+				Game.settings.names = not Game.settings.names
+				Game.apply()
+			"save": save(Menu.default_name(realm))
+			"load":
+				var list := Game.list_saves()
+				if not list.is_empty():
+					Game.open_save(list[0].file)
+	else:
+		return
 	get_viewport().set_input_as_handled()
 
 

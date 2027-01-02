@@ -8,8 +8,11 @@ const SHARPNESS := [1.0, 0.85, 0.72, 0.6]      # shares of the resolution in whi
 const ALLOWED := 15.0      # milliseconds of the graphics card for one picture; sixty a second leave 16.7
 
 var saves := "user://saves/" if OS.get_cmdline_user_args().is_empty() else "user://test_saves/"    # tests keep their hands off real games
-var settings := {"language": "", "quality": "high", "fullscreen": true, "size": 1.0, "volume": 0.8, "edge": false, "advice": true, "cozy": false, "smooth": true, "names": true}
+var settings := {"language": "", "quality": "high", "fullscreen": true, "size": 1.0, "volume": 0.8, "edge": false, "advice": true, "cozy": false, "smooth": true, "names": true, "keys": {}}
+var cover: Loading         # the loading screen as long as one is up
+var _aside := Thread.new()
 var _step := 0             # which of SHARPNESS
+var _texts := {}           # language -> [the translation, all texts as they stand in the file]
 var _load := 0.0           # milliseconds the graphics card needs, smoothed
 var _calm := 0.0           # seconds since the last change
 
@@ -20,6 +23,9 @@ func _ready() -> void:
 		for key: String in settings:
 			if stored.has(key) and typeof(stored[key]) == typeof(settings[key]):
 				settings[key] = stored[key]
+	for action: String in settings.keys.keys():
+		if action not in Keys.USUAL or not settings.keys[action] is float:
+			settings.keys.erase(action)
 	if settings.language not in LANGUAGES:
 		settings.language = "de" if OS.get_locale_language() == "de" else "en"
 	for code: String in LANGUAGES:
@@ -29,11 +35,36 @@ func _ready() -> void:
 		for key: String in texts:
 			t.add_message(key, texts[key])
 		TranslationServer.add_translation(t)
+		_texts[code] = [t, texts]
+	name_keys()
 	DirAccess.make_dir_recursive_absolute(saves)
 	get_window().theme = Look.theme()
 	get_window().size_changed.connect(_fit)
 	RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
 	apply()
+
+
+func _exit_tree() -> void:
+	if _aside.is_started():       # the window was closed while something was being opened
+		_aside.wait_to_finish()
+
+
+## Writes the names of the keys into the texts that speak of them: "Pause ([pause])" becomes "Pause (Space)".
+func name_keys() -> void:
+	var mark := RegEx.create_from_string("\\[(\\w+)\\]")
+	for code: String in _texts:
+		for key: String in _texts[code][1]:
+			var text: String = _texts[code][1][key]
+			if "[" in text:
+				for m in mark.search_all(text):
+					if m.get_string(1) in Keys.USUAL:
+						text = text.replace(m.get_string(), Keys.label(m.get_string(1), _texts[code][1]))
+				_texts[code][0].add_message(key, text)
+	get_tree().root.propagate_notification(NOTIFICATION_TRANSLATION_CHANGED)
+
+
+func key_name(action: String) -> String:
+	return Keys.label(action, _texts[settings.language][1])
 
 
 ## Puts the settings into effect and remembers them.
@@ -159,19 +190,47 @@ func delete_save(file: String) -> void:
 
 # --- changing the scene ------------------------------------------------------
 
-func _switch(scene: Node) -> void:
+## Changes the scene behind the loading screen. first is what takes long and draws nothing; it is done aside, so that the screen keeps moving, and the scene is made
+## from what it brings. If it brings nothing, all stays as it was and broken is told.
+func _switch(scene: Callable, first := Callable(), broken := Callable(), title := "") -> void:
+	if cover and cover.share < 1.0:
+		return
+	while cover:       # it is just being lifted, and the place has changed again behind it
+		await get_tree().process_frame
+	cover = Loading.new(title)
+	add_child(cover)
 	var tree := get_tree()
-	var old := tree.current_scene
-	tree.root.add_child(scene)
-	tree.current_scene = scene
+	tree.paused = true
+	await cover.step(0.03, "land")
+	var made: Variant = null
+	if first.is_valid():
+		_aside.start(first)
+		while _aside.is_alive():
+			await cover.step(minf(cover.share + 0.003, 0.25), "land")
+		made = _aside.wait_to_finish()
+		if made == null:
+			tree.paused = false
+			cover.queue_free()
+			cover = null
+			if broken.is_valid():
+				broken.call()
+			return
+	if tree.current_scene:
+		tree.current_scene.queue_free()
+		await tree.process_frame       # two worlds at once would be too much for a small graphics card
+	var next: Node = scene.call(made)
+	tree.root.add_child(next)
+	tree.current_scene = next
+	if next.has_method("build"):
+		await next.build()
 	tree.paused = false
 	_sharpen(0)
-	if old:
-		old.queue_free()
+	await cover.lift()
+	cover = null
 
 
 func open(script: String) -> void:
-	_switch(load(script).new())
+	_switch(func(_made: Variant) -> Node: return load(script).new())
 
 
 func open_title() -> void:
@@ -179,8 +238,13 @@ func open_title() -> void:
 
 
 func start(realm: Realm) -> void:
-	_switch(Play.new(realm))
+	var there := realm.place()
+	_switch(func(_made: Variant) -> Node: return Play.new(realm), Callable(), Callable(), there.town_name() if realm.field == null else ("place." + there.quest if Data.places.has(there.quest) else ""))
+
+
+func open_save(file: String, broken := Callable()) -> void:
+	_switch(func(realm: Realm) -> Node: return Play.new(realm), load_game.bind(file), broken)
 
 
 func new_game() -> void:
-	start(Realm.begin(randi() % 1000000, settings.cozy))
+	_switch(func(realm: Realm) -> Node: return Play.new(realm), Realm.begin.bind(randi() % 1000000, settings.cozy))

@@ -124,12 +124,12 @@ func _ready() -> void:
 
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e.is_pressed() and not e.is_echo():
-		if e.keycode == KEY_ESCAPE and page not in ALONE:
+		var to := Keys.page(e)
+		if page not in ALONE and (e.keycode == KEY_ESCAPE or to == page):
 			play.close_menu()
-		elif e.keycode >= KEY_F1 and e.keycode <= KEY_F4 and page not in ALONE:
-			open(["learn", "thing", "talk", "realm"][e.keycode - KEY_F1])
-		elif e.keycode == KEY_F6 and page not in ALONE and realm.age >= 3:
-			open("court")
+		elif page not in ALONE and to != "" and (to != "court" or realm.age >= 3):
+			_chosen = ""
+			open(to)
 		get_viewport().set_input_as_handled()
 
 

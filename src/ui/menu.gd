@@ -36,14 +36,37 @@ func _notification(what: int) -> void:
 func _unhandled_key_input(e: InputEvent) -> void:
 	if e.is_pressed() and e.keycode == KEY_ESCAPE:
 		if page != "main":
-			open("main")
+			open("settings" if page == "controls" else "main")
 		elif play:
 			play.close_menu()
 		get_viewport().set_input_as_handled()
 
 
+## The next key goes to the action that waits for one.
+func _input(e: InputEvent) -> void:
+	if _waiting == "" or not e is InputEventKey or not e.pressed or e.echo:
+		return
+	get_viewport().set_input_as_handled()
+	_told = ""
+	if e.keycode == KEY_ESCAPE:
+		_waiting = ""
+	elif Keys.where(e) in Keys.TAKEN:
+		_told = tr("keys.taken")
+	else:
+		var moved := Keys.lay(_waiting, Keys.where(e))
+		_waiting = ""
+		Game.name_keys()
+		Game.apply()
+		if not moved.is_empty():
+			_told = Game.say("keys.swapped", {"what": ", ".join(moved.map(func(a: String) -> String: return tr(Keys.text(a)))), "key": Game.key_name(moved[0])})
+	open("controls")
+
+
 func open(what: String) -> void:
 	page = what
+	if what != "controls":
+		_waiting = ""
+		_told = ""
 	for c in _frame.get_children():
 		_frame.remove_child(c)
 		c.queue_free()
@@ -77,8 +100,8 @@ func _to(where: String) -> Callable:
 	return func() -> void: open(where)
 
 
-func _back() -> Button:
-	return _go("menu.back", _to("main"), 220)
+func _back(where := "main") -> Button:
+	return _go("menu.back", _to(where), 220)
 
 
 # --- the first page ----------------------------------------------------------
@@ -96,11 +119,7 @@ func _main() -> Control:
 		list.append(_go("menu.new", _to("new")))
 	if not _saves.is_empty():
 		list.append(_go("menu.load", _to("load_page")))
-	if play == null:
-		list.append(_go("menu.mood", func() -> void: Game.open("res://src/mood.gd")))
-		list.append(_go("menu.bench", func() -> void: Game.open("res://src/bench.gd")))
 	list.append(_go("menu.settings", _to("settings")))
-	list.append(_go("menu.controls", _to("controls")))
 	if play:
 		list.append(_go("menu.to_title", func() -> void: _leave(Game.open_title)))
 	list.append(_go("menu.quit", func() -> void: _leave(func() -> void: get_tree().quit())))
@@ -145,11 +164,7 @@ func _new() -> Control:
 # --- saves -------------------------------------------------------------------
 
 func _load(file: String) -> void:
-	var v := Game.load_game(file)
-	if v:
-		Game.start(v)
-	else:
-		_problem(tr("save.broken"))
+	Game.open_save(file, func() -> void: _problem(tr("save.broken")))
 
 
 func _problem(text: String) -> void:
@@ -272,7 +287,15 @@ func _settings() -> Control:
 		add.call("set." + key, _choice([[true, "yes"], [false, "no"]], state[0], state[1]))
 	add.call("set.volume", _slider("volume", 0.0, 1.0, true))
 	add.call("set.size", _slider("size", 0.8, 1.3, false))
-	return Look.column([Look.title(tr("menu.settings"), 34), grid, _back()], 20)
+	var box := Look.column([Look.title(tr("menu.settings"), 34), grid, Look.row([_go("menu.controls", _to("controls")), _back()], 12)], 20)
+	if play == null:       # for whoever wants to measure their computer
+		var tests := [Look.label(tr("set.tests"), 16, Look.DIM)]
+		for which: String in ["mood", "bench"]:
+			var b := Look.button(tr("menu." + which), func() -> void: Game.open("res://src/%s.gd" % which))
+			b.add_theme_font_size_override("font_size", 16)
+			tests.append(b)
+		box.add_child(Look.row(tests, 8))
+	return box
 
 
 ## The size only changes when the mouse lets go, or the slider would run away from under it.
@@ -298,14 +321,48 @@ func _slider(key: String, low: float, high: float, at_once: bool) -> Control:
 	return Look.row([s, number], 12)
 
 
+var _waiting := ""         # the action that gets the next key
+var _told := ""
+
+## What the mouse does, and for every key which one it is. A click on a key and the next one pressed takes its place.
 func _controls() -> Control:
-	var both := HBoxContainer.new()
-	both.add_theme_constant_override("separation", 44)
-	for part: Array in [["ctl.village", ["wasd", "wheel", "qe", "home", "click", "turn", "shift", "space", "tab", "pages", "save"]], ["ctl.battle", ["select", "go", "line", "group", "fhr", "muster"]]]:
-		var list := VBoxContainer.new()
-		list.add_theme_constant_override("separation", 9)
-		list.add_child(Look.label(tr(part[0]), 23, Look.HONEY, true))
-		for k: String in part[1]:
-			list.add_child(Look.column([Look.note(tr("key." + k), 430, 20), Look.note(tr("do." + k), 430, 18, Look.DIM)], 0))
-		both.add_child(list)
-	return Look.column([Look.title(tr("menu.controls"), 34), both, _back()], 16)
+	var all := HBoxContainer.new()
+	all.add_theme_constant_override("separation", 40)
+	for column: Array in [["camera", "battle"], ["village", "pages"]]:
+		var grid := GridContainer.new()
+		grid.columns = 2
+		grid.add_theme_constant_override("h_separation", 16)
+		grid.add_theme_constant_override("v_separation", 5)
+		for group: String in column:
+			grid.add_child(Look.label(tr("keys." + group), 21, Look.HONEY, true))
+			grid.add_child(Control.new())
+			for a: String in Keys.GROUPS[group]:
+				var name := Look.label(tr(Keys.text(a)), 18)
+				name.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+				grid.add_child(name)
+				var b := Look.button(tr("keys.press") if a == _waiting else Game.key_name(a), func() -> void:
+					Sound.ui("click")
+					_waiting = a
+					_told = ""
+					open("controls"))
+				b.add_theme_font_size_override("font_size", 17)
+				b.custom_minimum_size.x = 150
+				b.toggle_mode = a == _waiting
+				b.button_pressed = a == _waiting
+				grid.add_child(b)
+		all.add_child(grid)
+	var mouse := VBoxContainer.new()
+	mouse.add_theme_constant_override("separation", 7)
+	mouse.add_child(Look.label(tr("keys.mouse"), 21, Look.HONEY, true))
+	for k: String in ["wheel", "drag", "click", "shift", "select", "go", "line", "group", "arrows", "esc"]:
+		mouse.add_child(Look.column([Look.note(tr("key." + k), 360, 18), Look.note(tr("do." + k), 360, 16, Look.DIM)], 0))
+	all.add_child(mouse)
+	var usual := _go("keys.usual", func() -> void:
+		Game.settings.keys.clear()
+		Game.name_keys()
+		Game.apply()
+		_waiting = ""
+		_told = ""
+		open("controls"), 300)
+	usual.disabled = Game.settings.keys.is_empty()
+	return Look.column([Look.title(tr("menu.controls"), 34), Look.label(_told if _told != "" else tr("keys.how"), 18, Look.HONEY if _told != "" else Look.DIM), all, Look.row([usual, _back("settings")], 12)], 14)

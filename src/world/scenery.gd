@@ -58,6 +58,21 @@ var _stumps := MultiMesh.new()
 
 func _init(of: Land) -> void:
 	land = of
+
+
+## All that stands on the land. At once, or step by step as long as a loading screen is up, so that it keeps moving.
+func lay() -> void:
+	var parts := [[_prepare, 0.34, "ground"], [_lay_ground, 0.52, "river"], [_lay_river, 0.55, "river"], [_lay_lake, 0.58, "forest"], [_plant_forest, 0.67, "forest"],
+		[_plant_beyond, 0.79, "stones"], [_strew_stones, 0.83, "stones"], [_lay_carpets, 0.86, "houses"]]
+	for part: Array in parts:
+		part[0].call()
+		if Game.cover:
+			await Game.cover.step(part[1], part[2])
+	add_to_group("quality")
+	set_quality(Game.quality())
+
+
+func _prepare() -> void:
 	var map := Vector4(Land.CORNER.x, Land.CORNER.y, 1.0 / Land.SIDE, 1.0 / Land.SIDE)
 	_mask = Image.create(Land.N * 2, Land.N * 2, false, Image.FORMAT_RGBA8)
 	_mask.fill(Color(0, 0, 0, 0))
@@ -86,15 +101,6 @@ func _init(of: Land) -> void:
 		material.set_shader_parameter("looks", Vector4(looks[0], looks[1], looks[2], looks[3]))
 	ground.set_shader_parameter("beach", 3.2 if land.ground_kind == "coast" else 1.0)
 	water.set_shader_parameter("swell", 1.0 if land.ground_kind == "coast" else 0.0)
-	_lay_ground()
-	_lay_river()
-	_lay_lake()
-	_plant_forest()
-	_plant_beyond()
-	_strew_stones()
-	_lay_carpets()
-	add_to_group("quality")
-	set_quality(Game.quality())
 
 
 func set_quality(level: int) -> void:

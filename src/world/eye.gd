@@ -58,10 +58,12 @@ func go(to: Vector2, distance := 0.0) -> void:
 func _process(dt: float) -> void:
 	if free:
 		var push := Vector2.ZERO
-		var key := func(a: Key, b: Key) -> float: return float(Input.is_physical_key_pressed(a) or Input.is_physical_key_pressed(b))
-		push.x = key.call(KEY_D, KEY_RIGHT) - key.call(KEY_A, KEY_LEFT)
-		push.y = key.call(KEY_S, KEY_DOWN) - key.call(KEY_W, KEY_UP)
-		turn += (key.call(KEY_Q, KEY_Q) - key.call(KEY_E, KEY_E)) * dt * 1.6
+		var arrow := func(key: Key) -> float: return float(Input.is_physical_key_pressed(key))
+		push.x = maxf(Keys.down("right"), arrow.call(KEY_RIGHT)) - maxf(Keys.down("left"), arrow.call(KEY_LEFT))
+		push.y = maxf(Keys.down("down"), arrow.call(KEY_DOWN)) - maxf(Keys.down("up"), arrow.call(KEY_UP))
+		turn += (Keys.down("turn_left") - Keys.down("turn_right")) * dt * 1.6
+		tilt = clampf(tilt + (Keys.down("steeper") - Keys.down("flatter")) * dt * 0.7, -0.6, 0.8)
+		far = clampf(far * pow(0.25, (Keys.down("closer") - Keys.down("farther")) * dt), NEAREST, FARTHEST)
 		if push == Vector2.ZERO and Game.settings.edge and DisplayServer.window_is_focused():
 			var m := get_viewport().get_mouse_position()
 			var s := get_viewport().get_visible_rect().size

@@ -15,7 +15,14 @@ var _turning := false
 
 
 func _ready() -> void:
-	_world = World.new(_village)
+	if Game.cover == null:
+		build()
+
+
+func build() -> void:
+	var scenery := Scenery.new(_village.land)
+	await scenery.lay()
+	_world = World.new(_village, scenery)
 	add_child(_world)
 	_eye = Eye.new(_village.land)
 	add_child(_eye)

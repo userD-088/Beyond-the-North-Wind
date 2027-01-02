@@ -159,7 +159,9 @@ func gallery() -> void:
 func valley() -> void:
 	var land := Land.new(int(opts.get("seed", "5")), opts.get("ground", "river"))
 	var t := Time.get_ticks_msec()
-	add_child(Scenery.new(land))
+	var scenery := Scenery.new(land)
+	scenery.lay()
+	add_child(scenery)
 	print("scenery ", Time.get_ticks_msec() - t, " ms")
 	var light := Daylight.new()
 	add_child(light)
@@ -676,6 +678,29 @@ func elk() -> void:
 		await get_tree().process_frame
 	await RenderingServer.frame_post_draw
 	get_viewport().get_texture().get_image().save_png(opts.out)
+
+
+## The loading screen on its way, or a page of the title menu in front of it:  loading share=0.6 step=forest title=town.home n=2 · loading page=controls press=pause
+func loading() -> void:
+	Game.settings.language = opts.get("lang", "de")
+	Game.settings.size = float(opts.get("size", "1.0"))
+	Game.apply()
+	Loading._last = int(opts.get("n", "0"))
+	var screen := Loading.new(opts.get("title", ""))
+	if opts.has("n"):
+		screen._picture.texture = load("res://assets/loading/%s.webp" % Loading.PICTURES[int(opts.n)])
+	add_child(screen)
+	screen.step(float(opts.get("share", "0.6")), opts.get("step", "forest"))
+	if opts.has("page"):
+		var front := CanvasLayer.new()
+		front.layer = 101
+		var menu := Menu.new()
+		add_child(front)
+		front.add_child(menu)
+		menu._waiting = opts.get("press", "")
+		menu.open(opts.page)
+	await get_tree().create_timer(1.5).timeout
+	await snap()
 
 
 ## A scene of its own:  scene file=title wait=2 page=new

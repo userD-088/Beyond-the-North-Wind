@@ -18,6 +18,11 @@ var _fire := ShaderMaterial.new()
 
 
 func _ready() -> void:
+	if Game.cover == null:
+		build()
+
+
+func build() -> void:
 	wood.shader = preload("res://shaders/wood.gdshader")
 	_fire.shader = preload("res://shaders/flame.gdshader")
 	var bank := func(x: float) -> float: return land.river_z(x) - land.river_half(x)
@@ -28,7 +33,9 @@ func _ready() -> void:
 			var p := Land.centre(Vector2i(x, y))
 			if p.distance_to(hall) < 25.0 and p.y > hall.y - 15.0 or p.distance_to(hall + Vector2(36, 2)) < 19.0 or p.x > 14.0 and p.y > land.river_z(p.x) and p.y < land.river_z(p.x) + 46.0:
 				land.trees[y * Land.N + x] = Land.Plant.NONE
-	add_child(Scenery.new(land))
+	var scenery := Scenery.new(land)
+	await scenery.lay()
+	add_child(scenery)
 	add_child(light)
 	add_child(crowd)
 	add_child(Ear.new(land, light))

@@ -8,12 +8,15 @@ var failed := 0
 
 func _ready() -> void:
 	var only := OS.get_cmdline_user_args()
-	for test: Callable in [texts_test, files_test, figures_test, land_test, plan_test, advice_test, chains_test, annex_test, build_test, roads_test, people_test, books_test, routes_test, great_test, realm_test, court_test, abroad_test, war_test, trial_test, visit_test, omens_test, trek_test, years_test, save_test, cozy_test, battle_test, battle_trace, grow]:
-		if only.is_empty() and test != grow or not only.is_empty() and only[0] == test.get_method():
-			var t := Time.get_ticks_msec()
-			print("\n== ", test.get_method())
-			test.call()
-			print("   %d ms" % (Time.get_ticks_msec() - t))
+	var tests: Array = get_script().get_script_method_list().map(func(m: Dictionary) -> String: return m.name).filter(func(m: String) -> bool: return m.ends_with("_test"))
+	for test: String in tests if only.is_empty() else [only[0]]:
+		print("\n== ", test)
+		if not has_method(test):
+			check(false, "there is such a test")
+			continue
+		var t := Time.get_ticks_msec()
+		call(test)
+		print("   %d ms" % (Time.get_ticks_msec() - t))
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -73,6 +76,9 @@ func texts_test() -> void:
 		list.sort()
 		return list
 	check(de.keys().filter(func(k: String) -> bool: return blanks.call(de[k]) != blanks.call(en.get(k, "")) or de[k].strip_edges() == "").is_empty(), "the blanks to fill in match")
+	var mark := RegEx.create_from_string("\\[(\\w+)\\]")
+	var marks := func(text: String) -> Array: return mark.search_all(text).map(func(m: RegExMatch) -> String: return m.get_string(1))
+	check(de.keys().all(func(k: String) -> bool: return marks.call(de[k]) == marks.call(en.get(k, "")) and marks.call(de[k]).all(func(a: String) -> bool: return a in Keys.USUAL)), "and so do the keys they speak of")
 	# texts named in the code as they are, and those put together from a list
 	var code := ""
 	for folder: String in ["src", "src/sim", "src/ui", "src/world"]:
@@ -131,6 +137,15 @@ func texts_test() -> void:
 		want.call("mood.need." + need, [""])
 	for part: String in ["crowd", "places", "feast", "realm", "court"]:
 		want.call("mood." + part, [""])
+	for group: String in Keys.GROUPS:
+		want.call("keys." + group, [""])
+		for action: String in Keys.GROUPS[group]:
+			want.call(Keys.text(action), [""])
+	want.call("", de.keys().filter(func(k: String) -> bool: return k.begins_with("keyname.")))
+	want.call("loading.", ["land", "ground", "river", "forest", "stones", "houses"])
+	want.call("menu.", ["mood", "bench"])
+	for i in Loading.HINTS:
+		want.call("hint.%d" % (i + 1), [""])
 	for age: int in Ages.WHEN:
 		want.call("age.%d" % age, ["", ".d", ".new"])
 	want.call("age.0", [""])

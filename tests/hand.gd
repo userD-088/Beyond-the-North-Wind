@@ -35,6 +35,8 @@ func check(ok: bool, what: String) -> void:
 func frames(n := 3) -> void:
 	for i in n:
 		await get_tree().process_frame
+	while Game.cover:       # nobody can do anything before the loading screen is gone
+		await get_tree().process_frame
 
 
 func move(to: Vector2) -> void:
@@ -78,13 +80,17 @@ func drag(a: Vector2, b: Vector2, button := MOUSE_BUTTON_LEFT) -> void:
 
 func key(code: Key, ctrl := false) -> void:
 	for down: bool in [true, false]:
-		var e := InputEventKey.new()
-		e.keycode = code
-		e.physical_keycode = code
-		e.pressed = down
-		e.ctrl_pressed = ctrl
-		Input.parse_input_event(e)
+		hold_down(code, down, ctrl)
 		await frames(2)
+
+
+func hold_down(code: Key, down: bool, ctrl := false) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	e.ctrl_pressed = ctrl
+	Input.parse_input_event(e)
 
 
 ## Finds a button by what it says, or else by its tooltip, and clicks its middle.
@@ -362,9 +368,40 @@ func menus() -> void:
 	await button("Gemütlich", play.menu)
 	check(play.village.cozy, "so does the difficulty")
 	await button("Fordernd", play.menu)
+	# the keys: pause goes to P, and when names want P too, the two swap
+	await button(tr("menu.controls"), play.menu)
+	await button(Game.key_name("pause"), play.menu)
+	await key(KEY_P)
+	check(Keys.code("pause") == KEY_P and play.menu.page == "controls" and tr("speed.pause") == "Pause (P)", "a key can be laid somewhere else, and the texts know it")
+	await button(Game.key_name("names"), play.menu)
+	await key(KEY_P)
+	check(Keys.code("names") == KEY_P and Keys.code("pause") == KEY_N, "two that want the same key swap places")
+	await button(Game.key_name("hold"), play.menu)
+	await key(KEY_3)
+	check(Keys.code("hold") == KEY_H and play.menu._told == tr("keys.taken"), "the keys of the warbands stay where they are")
+	await key(KEY_ESCAPE)
+	check(play.menu.page == "controls" and play.menu._waiting == "", "Esc gives up waiting")
+	await key(KEY_ESCAPE)
 	await key(KEY_ESCAPE)
 	await key(KEY_ESCAPE)
 	check(play.menu == null, "Esc leads back to the village")
+	play.paused = false
+	await key(KEY_SPACE)
+	check(not play.paused, "the old key does nothing any more")
+	await key(KEY_N)
+	check(play.paused, "and the new one works")
+	var far := play.eye.far
+	hold_down(KEY_PAGEDOWN, true)
+	await frames(20)
+	hold_down(KEY_PAGEDOWN, false)
+	check(play.eye.far > far, "a key held down moves the camera away")
+	await key(KEY_ESCAPE)
+	await button(tr("menu.settings"), play.menu)
+	await button(tr("menu.controls"), play.menu)
+	await button(tr("keys.usual"), play.menu)
+	check(Game.settings.keys.is_empty() and tr("speed.pause") == "Pause (Leertaste)", "one button brings the usual keys back")
+	for i in 3:
+		await key(KEY_ESCAPE)
 	play.village.stock.wood = 1
 	await key(KEY_F9)
 	await frames(6)
@@ -890,12 +927,15 @@ func testing() -> void:
 	print("== mood test and stress test")
 	Game.open_title()
 	await frames(5)
-	check(await button(tr("menu.mood")), "the title leads to the mood test")
+	check(get_tree().root.find_children("*", "Button", true, false).all(func(b: Button) -> bool: return b.text not in [tr("menu.mood"), tr("menu.bench")]), "nobody sees the tests on the title")
+	await button(tr("menu.settings"))
+	check(await button(tr("menu.mood")), "the settings lead to the mood test")
 	await frames(5)
 	check(await button("mood.winter") and get_tree().current_scene.goal > 17.0, "winter comes at the push of a button")
 	await button("menu.back")
 	await frames(5)
-	check(await button(tr("menu.bench")), "the title leads to the stress test")
+	await button(tr("menu.settings"))
+	check(await button(tr("menu.bench")), "the settings lead to the stress test")
 	await frames(5)
 	var bench: Node = get_tree().current_scene
 	check(await button("bench.start"), "there is a button to start it")
