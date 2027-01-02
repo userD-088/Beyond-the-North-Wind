@@ -211,6 +211,14 @@ func river_half(x: float) -> float:
 	return _stream.y + 1.5 * sin(x * 0.034 + _bend.z)
 
 
+## Nobody swims: a place in the river or beyond it becomes one on the bank where somebody stands, unless there is ice.
+func this_side(from: Vector2, to: Vector2) -> Vector2:
+	if frozen:
+		return to
+	var edge := river_half(to.x) * 1.15 + 3.0
+	return Vector2(to.x, maxf(to.y, river_z(to.x) + edge) if from.y > river_z(from.x) else minf(to.y, river_z(to.x) - edge))
+
+
 ## Metres from the bank of the river, negative in the water.
 func _river(x: float, z: float) -> float:
 	var slope := (river_z(x + 1.0) - river_z(x - 1.0)) * 0.5

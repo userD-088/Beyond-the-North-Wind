@@ -20,6 +20,7 @@ const HOME := 1.6        # how much longer people stand fast behind their own st
 const BUCKET := 4.0      # metres; everybody is sorted into squares of this size, so nobody has to look at the whole field
 const WIDE := 258        # squares per side
 const STONE := 36.0      # metres a second, for what an engine throws
+const WING := 12         # horses side by side on each wing, the others stand behind them
 const CROWD := 60        # above this they go along with each other; a small band breaks in at several places, a shared way makes it too strong
 
 enum Order { FREE, MOVE, ATTACK, HOLD, RETREAT, FLEE }
@@ -266,7 +267,9 @@ func break_off() -> void:
 
 func order_move(who: Array[Fighter], spots: PackedVector2Array, look := Vector2.ZERO, brace := false) -> void:
 	captain = false
-	var free := Array(spots)
+	if who.is_empty():
+		return
+	var free := Array(_reachable(land.riders if _storm else land.walkers, who[0].pos, spots))
 	for f in who:
 		if f.order == Order.FLEE or free.is_empty():
 			continue
@@ -278,6 +281,21 @@ func order_move(who: Array[Fighter], spots: PackedVector2Array, look := Vector2.
 		f.look = look
 		f.brace = brace
 		f.order = Order.MOVE
+
+
+## Places nobody gets to, in open water or on top of a cliff, become the end of the way towards them. To look for a way that is not
+## there takes a hundred times longer than to find one, and everybody would look again every few seconds.
+func _reachable(grid: AStarGrid2D, from: Vector2, spots: PackedVector2Array) -> PackedVector2Array:
+	var ends := {}       # square of sixteen metres -> where the way there ends, INF if it gets there
+	for i in spots.size():
+		spots[i] = land.this_side(from, spots[i])
+		var square := Vector2i((spots[i] / 16.0).floor())
+		if not ends.has(square):
+			var way := land.way(grid, from, spots[i])
+			ends[square] = Vector2.INF if way.is_empty() or way[-1] == Land.centre(land.open_cell(grid, Land.cell(spots[i]))) else way[-1]
+		if ends[square] != Vector2.INF:
+			spots[i] = ends[square] + Vector2.from_angle(i * 2.4) * 0.8 * sqrt(i % 24)
+	return spots
 
 
 func order_attack(who: Array[Fighter], foe: Fighter) -> void:
@@ -313,7 +331,7 @@ static func line(a: Vector2, b: Vector2, heads: int, space := 1.2) -> PackedVect
 		var rank := int(i / float(per_rank))
 		var in_rank := mini(per_rank, heads - rank * per_rank)
 		var step := maxf(space, a.distance_to(b) / maxf(per_rank - 1, 1)) if per_rank > 1 else space
-		spots.append((a + b) * 0.5 + along * step * (i % per_rank - (in_rank - 1) * 0.5) - along.orthogonal() * rank * 1.0)
+		spots.append((a + b) * 0.5 + along * step * (i % per_rank - (in_rank - 1) * 0.5) - along.orthogonal() * rank * maxf(1.0, space - 0.4))
 	return spots
 
 
@@ -337,8 +355,8 @@ func order_line(who: Array[Fighter], a: Vector2, b: Vector2, look: Vector2, brac
 	order_move(bows, line(a + back, b + back, bows.size(), 1.4), look, brace)
 	var left: Array[Fighter] = horses.slice(0, horses.size() / 2)
 	var right: Array[Fighter] = horses.slice(horses.size() / 2)
-	order_move(left, line(a - along * (4.0 + left.size() * 2.2), a - along * 4.0, left.size(), 2.2), look, false)
-	order_move(right, line(b + along * 4.0, b + along * (4.0 + right.size() * 2.2), right.size(), 2.2), look, false)
+	order_move(left, line(a - along * (4.0 + mini(left.size(), WING) * 2.2), a - along * 4.0, left.size(), 2.2), look, false)
+	order_move(right, line(b + along * 4.0, b + along * (4.0 + mini(right.size(), WING) * 2.2), right.size(), 2.2), look, false)
 
 
 ## The helper of the cosy mode: stand where the foes' way is narrowest and there is room for a line.
@@ -718,7 +736,7 @@ func _command_foes() -> void:
 		var siege := _foes.any(func(f: Fighter) -> bool: return f.unit.has("hack"))
 		if least < float(Data.rules.siege.metres if siege else Data.units.gather_metres):
 			_enter("camp" if siege else "gather")
-			var spots := cluster(first.pos, _foes.size(), 2.6)
+			var spots := _reachable(land.riders, first.pos, cluster(first.pos, _foes.size(), 2.6))
 			for i in _foes.size():
 				_foes[i].goal = spots[i]
 	elif phase == "camp":

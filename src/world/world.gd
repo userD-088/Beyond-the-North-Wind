@@ -958,7 +958,7 @@ func _on_crashed(at: Vector2) -> void:
 
 ## A tongue of fire leaps from the pipe to whoever stands before it.
 func _spout(from: Vector3, to: Vector3) -> void:
-	Sound.at(self, "fire", from)
+	Sound.at(self, "blaze", from)
 	for i in 7:
 		var flame := MeshInstance3D.new()
 		flame.mesh = Models.flame()

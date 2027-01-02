@@ -1656,6 +1656,19 @@ func siege_test() -> void:
 	o.battle.strength = {"foes": 40, "men": 1}
 	o.battle._judge(STEP)
 	check(o.battle.phase == "flee" and not thrower.up(), "and it stays behind when they run")
+	# an order to a place nobody can reach takes people as far as there is a way, and a large troop of horses has room on the wings
+	var n := Village.new(5)
+	var horses: Array[Battle.Fighter] = []
+	for i in 80:
+		horses.append(n.battle.enlist("horseman", Vector2(i % 10, 10.0 + int(i / 10.0) * 2.0)))
+	var strays := func() -> int: return horses.filter(func(h: Battle.Fighter) -> bool:
+		var way := n.land.way(n.land.walkers, h.pos, h.goal)
+		return way.is_empty() or way[-1].distance_to(h.goal) > 3.0).size()
+	for where: Vector2 in [Vector2(0, n.land.river_z(0.0) - 60.0), Vector2(0, n.land.river_z(0.0)), n.land.hill]:
+		n.battle.order_move(horses, Battle.cluster(where, 80))
+		check(strays.call() == 0, "eighty horses are sent to %s and get %s" % [where, horses[0].goal])
+	n.battle.order_line(horses, Vector2(-4, 30), Vector2(4, 30), Vector2.DOWN)
+	check(horses.all(func(h: Battle.Fighter) -> bool: return absf(h.goal.x) < 36.0) and strays.call() == 0, "eighty horses stand on two wings in ranks")
 	# a bolt goes through a shield, an arrow does not
 	var hits := {}
 	for kind: String in ["archer", "crossbow"]:

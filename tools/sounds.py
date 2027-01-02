@@ -485,6 +485,11 @@ def clash():
     return room(x, 0.6, 0.12, 3000, wide=False)
 
 
+def blaze():
+    """Liquid fire leaves the pipe: a breath that turns into a roar."""
+    return room(burst(1.5, 0.40, 60, 900, 0.07) + 0.35 * burst(1.5, 0.16, 900, 5000, 0.02), 0.9, 0.25, 1800, wide=False)
+
+
 def arrow():
     s = 0.55
     t = clock(s)
@@ -555,7 +560,7 @@ def signs():
 
 # --- writing them out --------------------------------------------------------
 
-ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans, ancient, signs, stonesong, bells, tocsin)}
+ALL = {f.__name__: f for f in (wind, river, fire, birds, crickets, hooves, chop, hammer, anvil, creak, crash, click, no, build, order, horn, gusli, drum, ice, thaw, owl, wolves, hit, clash, arrow, falls, roar, hum, star, swans, ancient, signs, stonesong, bells, tocsin, blaze)}
 
 
 def save(name, x):
