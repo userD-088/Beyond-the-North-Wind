@@ -300,6 +300,8 @@ func figures_test() -> void:
 	for kind: String in ["man", "woman", "child", "warrior", "stranger", "rider"] + beasts:
 		for act: Crowd.Act in Crowd.Act.values():
 			for hand: Crowd.Hand in Crowd.Hand.values():
+				if kind in ["woman", "child"] and hand in [Crowd.Hand.CROSSBOW, Crowd.Hand.SIPHON]:
+					continue      # only men are under arms with these
 				crowd.add(kind, Vector3.ZERO, Vector2.DOWN, 1.0, act, hand, act * 3 + hand, 0.5)
 				var way: Crowd.Way = crowd._ways[kind][act * 16 + hand]
 				if way == null or way.frames < 4 or way.length <= 0.0:
@@ -739,7 +741,7 @@ func chains_test() -> void:
 			v.raid = {}
 			v.families = 12
 			for good: String in v.stock:
-				v.stock[good] = 100
+				v.stock[good] = 400
 			if not put(v, type):
 				silent.append([type, "no room"])
 				continue

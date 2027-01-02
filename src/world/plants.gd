@@ -296,8 +296,8 @@ static func small(what: String) -> ArrayMesh:
 		s.heart = Vector3(0, -1.2, 0)
 		s.crown = Vector3.ONE
 		match what:
-			"rye", "barley", "flax", "cabbage", "fireweed", "wheat", "woad", "madder":
-				var look: Array = {"rye": [1.35, "rye", "ryegreen", 0.95], "barley": [0.98, "rye", "ryegreen", 1.15], "wheat": [1.12, "rye", "ryegreen", 1.1], "woad": [0.95, "butter", "dock", 1.0], "madder": [0.70, "berry", "berry", 1.3], "flax": [0.80, "bluet", "bluet", 0.9], "cabbage": [0.52, "dock", "dock", 1.2], "fireweed": [1.25, "fireweed0", "fireweed1", 1.0]}[what]
+			"rye", "barley", "flax", "cabbage", "cucumber", "fireweed", "wheat", "woad", "madder":
+				var look: Array = {"rye": [1.35, "rye", "ryegreen", 0.95], "barley": [0.98, "rye", "ryegreen", 1.15], "wheat": [1.12, "rye", "ryegreen", 1.1], "woad": [0.95, "butter", "dock", 1.0], "madder": [0.70, "berry", "berry", 1.3], "flax": [0.80, "bluet", "bluet", 0.9], "cabbage": [0.52, "dock", "dock", 1.2], "cucumber": [0.46, "butter", "dock", 2.3], "fireweed": [1.25, "fireweed0", "fireweed1", 1.0]}[what]
 				for i in 3:
 					var a := i * PI / 3 + 0.2
 					s.spray(Vector3(0, -0.05, 0), Vector3.UP, Vector3(cos(a), 0, sin(a)), look[0], look[1], Color(1.18, 1.0, 0.72) if what == "wheat" else Color.WHITE, Stuff.CROP, look[2], 0.0, 0.0, look[3])
