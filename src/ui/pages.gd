@@ -140,7 +140,12 @@ func open(what: String) -> void:
 		c.queue_free()
 	var alone := page in ALONE
 	if not alone:
-		_inside.add_child(_tabs())
+		var tabs := _tabs()
+		_inside.add_child(tabs)
+		if tabs.get_combined_minimum_size().x > get_viewport_rect().size.x - 52.0 - _frame.get_theme_stylebox("panel").get_minimum_size().x:
+			for b in tabs.get_children():      # with the largest type there is no room for pictures beside the words
+				if b is Button:
+					b.icon = null
 	var body: Control = call("_" + what)
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_inside.add_child(body)
@@ -288,7 +293,12 @@ func _people() -> Control:
 
 
 static func _chart(title: String, colors: Dictionary, plot: Control, wide := 1.0) -> Control:
-	var card := _card(Look.column([Look.row([Look.label(title, 20, Look.RUST, true), _gap(), Charts.legend(colors)], 10), plot], 4), true)
+	var head := HFlowContainer.new()        # what the colours mean goes into a line of its own where the card is narrow
+	var what := Look.label(title, 20, Look.RUST, true)
+	what.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	head.add_child(what)
+	head.add_child(Charts.legend(colors))
+	var card := _card(Look.column([head, plot], 4), true)
 	card.size_flags_stretch_ratio = wide
 	return card
 
@@ -451,9 +461,11 @@ func _learn() -> Control:
 		legend.add_child(Look.label(tr("tree." + e[1]), 16))
 	legend.add_child(_wide(Look.note(tr("tree.how"), 0, 16, Look.FADED)))
 	(legend.get_child(-1) as Label).horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	var left := Look.column([masters, frame, legend], 8)
+	var left := Look.column([frame, legend], 8)
 	left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	return Look.row([left, _scroll_narrow(_invention_details())], 16)
+	var below := Look.row([left, _scroll_narrow(_invention_details())], 16)
+	below.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	return Look.column([masters, below], 10)
 
 
 func _invention_details() -> Control:
@@ -462,8 +474,9 @@ func _invention_details() -> Control:
 	box.add_theme_constant_override("separation", 10)
 	if _chosen == "" or not Data.inventions.has(_chosen):
 		box.add_child(Look.note(tr("learn.choose"), 330, 19, Look.FADED))
-		box.add_child(Look.label(tr("learn.now"), 19, Look.RUST, true))
 		var now := Data.inventions.keys().filter(func(id: String) -> bool: return realm.why_not_learn(id) == "" and realm.master_on(id) < 0)
+		if not now.is_empty():
+			box.add_child(Look.label(tr("learn.now"), 19, Look.RUST, true))
 		now.sort_custom(func(a: String, b: String) -> bool: return realm.minutes_left(a) < realm.minutes_left(b))
 		for id: String in now:
 			var b := Look.button("%s, %s" % [tr("inv." + id), Game.say("learn.minutes", {"n": realm.minutes_left(id)})], func() -> void:

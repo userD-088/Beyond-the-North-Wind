@@ -82,7 +82,7 @@ func _prepare() -> void:
 	var lie := ImageTexture.create_from_image(_lie)
 	_holes = Image.create(Land.N, Land.N, false, Image.FORMAT_R8)
 	water.shader = preload("res://shaders/river.gdshader")
-	water.render_priority = -1      # or flames and smoke before the river would be painted over
+	water.render_priority = -1      # plants first, because of their soft edges, then the river, then flames and smoke: or the later would paint over the nearer
 	water.set_shader_parameter("elk", preload("res://assets/elk.png"))
 	water.set_shader_parameter("holes", ImageTexture.create_from_image(_holes))
 	water.set_shader_parameter("map", map)
@@ -91,6 +91,8 @@ func _prepare() -> void:
 	_middle.shader = plants.shader
 	_distant.shader = preload("res://shaders/far_tree.gdshader")
 	_stone.shader = preload("res://shaders/wood.gdshader")
+	for material: ShaderMaterial in [plants, _middle, _distant] + _tufts:
+		material.render_priority = -2
 	for material: ShaderMaterial in [ground] + _tufts:
 		if material != ground:
 			material.shader = preload("res://shaders/meadow.gdshader")
@@ -577,6 +579,7 @@ func _bushes() -> ShaderMaterial:
 	if not has_meta("bushes"):
 		var m := ShaderMaterial.new()
 		m.shader = plants.shader
+		m.render_priority = plants.render_priority
 		set_meta("bushes", m)
 	return get_meta("bushes")
 

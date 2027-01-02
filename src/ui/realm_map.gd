@@ -71,8 +71,10 @@ func _draw() -> void:
 		var on := a.lerp(b, 1.0 - maxf(p.left, 0.0) / p.whole)
 		draw_circle(on, 17.0, Color(0.96, 0.90, 0.76, 0.95))
 		_picture(ON_THE_ROAD.get(p.kind, "sled"), on, 28.0)
-	for id: String in _spots():
-		_spot(id)
+	for ours: bool in [false, true]:        # the names of our towns lie on top
+		for id: String in _spots():
+			if (realm.town(id) != null) == ours:
+				_spot(id)
 
 
 ## A route of ours with what it carries, each way on its own side of the line.

@@ -84,7 +84,7 @@ func _process(dt: float) -> void:
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey or e is InputEventMouseButton and _time + _at > 1.0:
 		get_viewport().set_input_as_handled()
-		if e.pressed and not e.is_echo() and Game.cover == null and (e is InputEventMouseButton or e.keycode in [KEY_ESCAPE, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]):
+		if e.pressed and not e.is_echo() and Game.cover == null and (e.button_index in [MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT] if e is InputEventMouseButton else e.keycode in [KEY_ESCAPE, KEY_SPACE, KEY_ENTER, KEY_KP_ENTER]):
 			_leave()
 
 
@@ -129,6 +129,10 @@ func _hand_over() -> void:
 	for shot in shots:       # whatever should have happened by now has happened
 		if shot.has("run"):
 			shot.run.call(1.0)
+	var stop: Control = _black.get_parent()
+	for c: Control in [stop] + stop.get_children():      # the picture still comes up, but the hand may go on
+		c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	set_process_input(false)
 	play.film = null
 	play.world.show_at = -1.0
 	play.eye.set_process(true)
@@ -194,7 +198,7 @@ static func _shore(play: Play) -> Array[Dictionary]:
 	var water := func(x: float, z: float, up: float) -> Vector3: return Vector3(hill.x + x, up, land.river_z(hill.x + x) + z)
 	return [
 		{"tune": "ancient", "s": 7.5, "eye": [water.call(-52.0, -6.0, 2.2), water.call(-20.0, 8.0, 7.0)], "look": [Vector3(hill.x, 4.0, hill.y), Vector3(hill.x, 9.0, hill.y)], "minutes": [dawn, dawn + 0.15], "say": "film.shore.0"},
-		{"s": 7.0, "eye": [p.call(9.5, f + 0.5, 1.2), p.call(7.4, f + 3.6, 1.9)], "look": [p.call(2.7, f - 3.5, 1.75)], "minutes": [dawn + 0.15, dawn + 0.35], "say": "film.shore.1"},
+		{"s": 7.0, "eye": [p.call(8.2, f + 2.6, 3.6), p.call(5.6, f + 1.4, 3.0)], "look": [p.call(2.7, f - 3.5, 1.6), p.call(2.7, f - 3.5, 1.9)], "minutes": [dawn + 0.15, dawn + 0.35], "say": "film.shore.1"},
 		{"s": 9.0, "eye": [p.call(1.0, f + 2.0, 3.0), p.call(3.0, f - 16.0, 19.0), p.call(-8.5, 13.0, 7.0)], "look": [p.call(0.0, f - 14.0, 3.0), p.call(0.0, 8.0, 3.0), p.call(0.0, 0.0, 2.2)],
 			"minutes": [dawn + 0.35, dawn + 0.75], "title": "place.shore", "say": "film.shore.2"}]
 

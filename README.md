@@ -1,10 +1,10 @@
 # Jenseits des Nordwindes
 
-**Ein Reich in Hyperborea.** Aufbauspiel mit selbst gelenkten Schlachten, Version 0.3: *Das Fürstentum*. Deutsch und Englisch, für Windows.
+**Ein Reich in Hyperborea.** Aufbauspiel mit selbst gelenkten Schlachten, Version 0.3.2: *Das Fürstentum*. Deutsch und Englisch, für Windows.
 
 ![Titelbild: Elche ziehen Holz über das Eis zur Großen Halle](docs/titel.jpg)
 
-Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wird über viele Jahre eine Stammesburg mit Wall, Versammlung und Großer Halle, und aus der Stammesburg ein Fürstentum mit Holzburg, Hof und Verwaltern, mit Städten bis ans Meer und Schiffen, die zu den Griechen fahren. Ein Jahr dauert zwanzig Minuten, und jeder Winter will überstanden werden. Wer das Fürstentum gleich sehen will, findet unter „Neues Dorf“ ein gewachsenes Reich zum Ausprobieren.
+Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wird über viele Jahre eine Stammesburg mit Wall, Versammlung und Großer Halle, und aus der Stammesburg ein Fürstentum mit Holzburg, Hof und Verwaltern, mit Städten bis ans Meer und Schiffen, die zu den Griechen fahren. Ein Jahr dauert zwanzig Minuten, und jeder Winter will überstanden werden. Man beginnt am leeren Ufer oder in einem kleinen Dorf, das schon steht. Wer das Fürstentum gleich sehen will, findet unter „Neues Dorf“ ein gewachsenes Reich zum Ausprobieren.
 
 | | |
 |---|---|
@@ -13,15 +13,15 @@ Fünf Familien tragen ihre Glut einen Fluss hinauf. Aus dem ersten Blockhaus wir
 | ![Nachtwache vor dem singenden Stein](docs/nachtwache.jpg) | ![Mit Netzen im Moor](docs/drache.jpg) |
 | ![Vierhundert gegen vierhundert auf dem Eis, aus der Belastungsprobe](docs/schlacht.jpg) | ![Der Hof mit seinen Fraktionen und Ämtern](docs/hof.jpg) |
 
-- **Bauen:** 80 Gebäude, darunter fünf Großbauten, die in sichtbaren Abschnitten wachsen. Die meisten Häuser lassen sich erweitern: 22 Anbauten vom Seitenflügel bis zum Erkerturm, dazu Giebeltiere, Farben und eigene Namen.
-- **Wirtschaft:** 81 Waren in geschlossenen Ketten, vom Flachs bis zum gefärbten Tuch und vom Sumpferz bis zum Panzerhemd. Eine Ware erscheint erst, wenn der passende Betrieb steht.
-- **Volk:** vier Stände mit eigener Stimmung, eine Versammlung, die über Gesetze abstimmt, vier Feste im Jahr und sechs alte Götter.
+- **Bauen:** 83 Gebäude, darunter fünf Großbauten, die in sichtbaren Abschnitten wachsen. Straßen, Felder und Gärten zieht man selbst in jeder Größe, Palisaden mit Toren schließen an Türme an. Die meisten Häuser lassen sich erweitern: 22 Anbauten vom Seitenflügel bis zum Erkerturm, dazu Giebeltiere, Farben und eigene Namen.
+- **Wirtschaft:** 81 Waren in geschlossenen Ketten, vom Flachs bis zum gefärbten Tuch und vom Sumpferz bis zum Panzerhemd. Eine Ware erscheint erst, wenn der passende Betrieb steht. Eine Ansicht stellt Verbrauch und Erzeugung gegenüber, und Handelswege tragen zwischen den eigenen Städten, was die eine zu viel und die andere zu wenig hat.
+- **Volk:** Familien mit Namen, Alter, Ehen und Kindern, dazu Alterspyramide, Geburten und Sterbefälle. Vier Stände mit eigener Stimmung, eine Versammlung, die über Gesetze abstimmt, vier Feste im Jahr und sechs alte Götter.
 - **Hof:** fünf Ämter, Fraktionen mit eigenen Wünschen und Verwalter, die andere Städte selbst weiterbauen.
-- **Wissen:** 154 Erfindungen für Meister, die daran arbeiten.
-- **Reich:** eine Karte mit 22 Bauplätzen, die alle anders aussehen, acht Nachbarvölker und sechs Stämme, mit denen man handelt, streitet oder Hochzeit feiert. Vier alte Orte warten darauf, dass jemand hingeht.
+- **Wissen:** 154 Erfindungen in einem Baum, den Meister Ast für Ast erschließen, und eine Seite, die zeigt, in welchem Zeitalter man steht.
+- **Reich:** eine Karte mit 22 Bauplätzen, die alle anders aussehen, acht Nachbarvölker und sechs Stämme, mit denen man handelt, streitet oder Hochzeit feiert. Vier alte Orte warten darauf, dass jemand hingeht; wer sie entdeckt, sieht einen kurzen Film.
 - **Heer:** Speerträger, Bogenschützen, Schwertleute, Panzerreiter und Rammböcke. Gekämpft wird am Wall, auf dem Eis, gegen Schiffe, auf offenem Feld und vor den Burgen anderer.
 
-Dazu gehören ein **Stimmungstest** (Sommerabend und Winternacht) und eine **Belastungsprobe** mit 500 Häusern und 800 Figuren, die die Bilder pro Sekunde misst.
+Auf dem Titelbild stehen unter „Einstellungen“ ganz unten ein **Stimmungstest** (Sommerabend und Winternacht) und eine **Belastungsprobe** mit 500 Häusern und 800 Figuren, die die Bilder pro Sekunde misst.
 
 ## Spielen
 
@@ -30,7 +30,8 @@ Das fertige Spiel ist ein Ordner ohne Installation: entpacken, `Jenseits des Nor
 | Eingabe | Wirkung |
 |---|---|
 | W A S D, Mausrad, Q und E | Kamera bewegen, näher und ferner, drehen |
-| F1 bis F4, F6 | Erfindungen, Versammlung, Nachbarn, Reichskarte, Hof |
+| F1 bis F4 | Erfindungen, Versammlung, Nachbarn, Reichskarte |
+| F6 bis F8, F10, F11 | Hof, Zeitalter, Bevölkerung, Vorräte, Götter |
 | Linksklick, Rahmen ziehen | Gebäude oder Kämpfer auswählen |
 | Rechtsklick | hingehen oder angreifen |
 | rechte Maustaste ziehen | Reihe aufstellen |
@@ -38,9 +39,10 @@ Das fertige Spiel ist ein Ordner ohne Installation: entpacken, `Jenseits des Nor
 | F, H, R | Formation, Halten, Zurück |
 | Strg und Zahl, später die Zahl | Trupp merken und wieder auswählen |
 | Leertaste, Tab | Pause, doppelte Geschwindigkeit |
+| N | Namen über den Gebäuden |
 | F5, F9 | schnell speichern, laden |
 
-Alles Weitere steht im Spiel unter „Steuerung“. Gesichert wird außerdem zu Beginn jeder Jahreszeit.
+Alle Tasten lassen sich in den Einstellungen unter „Steuerung und Tasten“ umlegen. Gesichert wird außerdem zu Beginn jeder Jahreszeit.
 
 ## Zahlen und Texte ändern
 

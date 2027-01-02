@@ -24,8 +24,20 @@ float scene_z(vec2 uv, mat4 inv) {
 	return v.z / v.w;
 }
 
+// Plants are painted only after this picture of the screen was taken, and it is black where they stand. So the water thinks up its woods:
+// dark between the trunks, light in the crowns, in the colours of the season.
+vec3 woods(vec3 p) {
+	float tree = textureLod(noise_tex, p.xz * 0.045, 0.0).r * 0.55 + textureLod(noise_tex, vec2(p.x + p.z, p.y) * 0.11, 0.0).r * 0.45;
+	float leafy = smoothstep(0.42, 0.60, tree);
+	vec3 c = mix(linear(vec3(0.34, 0.39, 0.20)), linear(vec3(0.50, 0.57, 0.20)), leafy);
+	c = mix(c, linear(vec3(0.74, 0.50, 0.15)), autumn_amount * leafy);
+	c = mix(c, linear(vec3(0.30, 0.26, 0.24)), (1.0 - leaf_amount) * leafy);
+	c = mix(c, vec3(0.60, 0.68, 0.80), 0.5 * snow_amount);
+	return c * mix(0.18, 1.0, smoothstep(0.5, 7.0, p.y + (tree - 0.5) * 6.0)) * (sky_low * 0.55 + dot(sky_low, vec3(0.33)) * 0.45);
+}
+
 // Follows the mirrored ray over what is already on the screen: banks, trees, houses, people.
-vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv) {
+vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv, mat4 to_world) {
 	float stride = 0.6;
 	vec3 p = from;
 	vec4 passed = vec4(0.0);          // the last thing beyond the water the ray went behind: woods have no holes one could see the sky through
@@ -49,6 +61,9 @@ vec4 mirror(vec3 from, vec3 dir, mat4 proj, mat4 inv) {
 			uv = e.xy / e.w * 0.5 + 0.5;
 			vec2 edge = smoothstep(vec2(0.0), vec2(0.06), uv) * smoothstep(vec2(1.0), vec2(0.94), uv);
 			vec4 found = vec4(textureLod(screen, uv, 0.0).rgb, edge.x * edge.y);
+			if (found.r + found.g + found.b < 1e-5) {
+				found.rgb = woods((to_world * vec4(b, 1.0)).xyz);
+			}
 			if (scene_z(uv, inv) - b.z < 0.7 + stride * 0.15) {      // else the ray only passed behind something
 				return found;
 			}
@@ -122,7 +137,7 @@ void fragment() {
 	if (awake > 0) {
 		sky += elk_stars(shadow, vec2(0.62, 0.52), awake, pixel) * ice * star_amount * sleeps * smoothstep(64.0, 34.0, eye_reach);
 	}
-	vec4 hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX, INV_PROJECTION_MATRIX);
+	vec4 hit = mirror(VERTEX, (VIEW_MATRIX * vec4(r, 0.0)).xyz, PROJECTION_MATRIX, INV_PROJECTION_MATRIX, INV_VIEW_MATRIX);
 	vec3 image = mix(sky, hit.rgb, hit.a) * mix(1.0, mix(0.78, 1.16, smoothstep(0.32, 0.66, n1 * 0.55 + n2 * 0.45)), 1.0 - ice);     // lanes of wind
 	float fresnel = 0.04 + 0.96 * pow(1.0 - clamp(dot(n, -look), 0.0, 1.0), 5.0);
 	float shine = mix(mix(0.07, 1.0, fresnel), mix(0.55, 1.0, fresnel), ice) * (1.0 - drifts) * (1.0 - foam);

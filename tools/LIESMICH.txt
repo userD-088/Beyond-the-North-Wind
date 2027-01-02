@@ -1,5 +1,5 @@
 JENSEITS DES NORDWINDES
-Ein Reich in Hyperborea  -  Version 0.3: Das Fürstentum
+Ein Reich in Hyperborea  -  Version 0.3.2: Das Fürstentum
 
 (English below)
 
@@ -17,22 +17,41 @@ Augenblick dauern. Ruckelt es, hilft im Menü unter Einstellungen die Grafik
 "Mittel" oder "Niedrig" oder "Schärfe anpassen, damit es flüssig bleibt".
 
 
-Zuerst ausprobieren
--------------------
-Belastungsprobe: Sie baut 500 Häuser und 800 Figuren auf und misst eine halbe
-Minute lang die Bilder pro Sekunde. "Ergebnis kopieren" legt die Zahlen in die
-Zwischenablage.
-
-Stimmungstest: Sommerabend und Winternacht zum Umschalten.
-
-
 Spielen
 -------
-Fünf Familien, 60 Holz, 40 Brote und ein Fluss. Ein Jahr dauert zwanzig Minuten.
-Verloren hat, wem das letzte Herdfeuer ausgeht. Der Rat der Alten oben links sagt,
-was als Nächstes hilft; ein Klick darauf öffnet die passende Tafel. F1 bis F4
-zeigen Erfindungen, Versammlung, Nachbarn und Reichskarte, F6 den Hof. Alle Tasten
-stehen im Menü unter Steuerung.
+Ihr beginnt am leeren Ufer mit fünf Familien, 60 Holz und 40 Broten, oder in einem
+kleinen Dorf, das schon steht. Ein Jahr dauert zwanzig Minuten. Verloren hat, wem
+das letzte Herdfeuer ausgeht. Der Rat der Alten oben links sagt, was als Nächstes
+hilft; ein Klick darauf öffnet die passende Tafel. F1 bis F4 zeigen Erfindungen,
+Versammlung, Nachbarn und Reichskarte, F6 den Hof, F7 die Zeitalter, F8 die
+Bevölkerung, F10 Vorräte mit Verbrauch und Erzeugung. Alle Tasten stehen in den
+Einstellungen unter "Steuerung und Tasten" und lassen sich dort umlegen.
+
+
+Wie schnell läuft es?
+---------------------
+Auf dem Titelbild unter Einstellungen, ganz unten: Die Belastungsprobe baut 500
+Häuser und 800 Figuren auf und misst eine Dreiviertelminute lang die Bilder je
+Sekunde. "Ergebnis kopieren" legt die Zahlen in die Zwischenablage. Daneben steht
+der Stimmungstest mit Sommerabend und Winternacht.
+
+
+Neu in 0.3.2
+------------
+Die Karte ist viermal so groß, der Fluss breiter, und die Kamera geht weiter weg
+und tiefer hinunter. Die Jahreszeiten wechseln jetzt in jedem Jahr.
+Bauen: Straßen und Bohlenwege zieht ihr selbst. Felder und Gärten zieht ihr auf
+die Größe, die ihr braucht; sie kosten kein Holz, nur Arbeit. Palisaden haben Tore
+und schließen an Türme an. Über den Gebäuden stehen ihre Namen (Taste N).
+Volk: Jede Familie hat Namen, Alter, Ehen, Kinder und Verwandte. F8 zeigt
+Alterspyramide, Geburten, Sterbefälle und Lebenserwartung.
+Wissen und Waren: ein Baum für die Erfindungen, eine Seite für die Zeitalter, eine
+Ansicht für Verbrauch gegen Erzeugung und feste Handelswege zwischen euren Städten.
+Anfang: eigener Dorfname, wählbares Tal, mit oder ohne kleines Dorf.
+Alte Orte: Wer sie zum ersten Mal betritt, sieht einen kurzen Film mit eigener
+Musik. Zum Goldenen Berg führt jetzt ein Fackelzug.
+Dazu ein Ladebildschirm, frei belegbare Tasten, ein Fluss, in dem sich der Wald
+spiegelt, und eine rote Spur, die den Weg der Reiter genauer zeigt als bisher.
 
 
 Neu in 0.3.1
@@ -86,7 +105,7 @@ Spielstände aus Version 0.2 laufen weiter. Die aus Version 0.1 passen nicht meh
 --------------------------------------------------------------------------------
 
 BEYOND THE NORTH WIND
-A Realm in Hyperborea  -  version 0.3: The Principality
+A Realm in Hyperborea  -  version 0.3.2: The Principality
 
 1. Unpack the whole ZIP file.
 2. Double-click "Jenseits des Nordwindes.exe". Nothing gets installed.
@@ -100,6 +119,16 @@ graphics to "Medium" or "Low" there, or let the game lower the sharpness when ne
 The folders "data" and "lang" hold all numbers and texts as plain text files. Edit
 them, save, restart the game. If a file is missing or broken, the game uses the
 built-in one. Saves from version 0.2 go on, those from version 0.1 no longer fit.
+
+New in 0.3.2: a map four times as large, a wider river and a camera that goes further
+out and lower down. Roads, fields and gardens are drawn by hand in any size, palisades
+have gates and join on to towers, and buildings show their names (key N). Every family
+has names, ages, marriages and children, with real population figures on F8. There is a
+tree for the inventions, a page for the ages, a view of use against production, and
+trade routes between your own towns. You can name your village, choose its valley and
+begin with or without a small village. The old places open with a short film, all keys
+can be changed in the settings, and the seasons now turn in every year. The benchmark
+is on the title screen under Settings, at the very bottom.
 
 New in 0.3.1: in winter the traders come over the ice with sleds and need no landing,
 only dry stalks show through the snow, and a battered gate is still battered after

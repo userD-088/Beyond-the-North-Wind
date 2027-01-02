@@ -166,7 +166,7 @@ static func sun(k: Kit, at: Vector3, r: float) -> void:
 static func dragon_body(k: Kit, _v: int) -> void:
 	k.crook = 0.0
 	k.tube([Vector3(2.9, 0.12, -5.2), Vector3(2.5, 0.20, -4.6), Vector3(1.6, 0.34, -3.9), Vector3(0.75, 0.55, -3.1), Vector3(0.25, 0.82, -2.2), Vector3(0.05, 1.05, -1.3), Vector3(0, 1.18, -0.3), Vector3(0, 1.22, 0.7), Vector3(0, 1.20, 1.5), Vector3(0, 1.12, 2.0)] as Array[Vector3],
-		[0.05, 0.14, 0.27, 0.45, 0.72, 0.98, 1.12, 1.10, 0.92, 0.55] as Array[float], HIDE, Kit.Stuff.SCALE, 16, BELLY)
+		[0.0, 0.14, 0.27, 0.45, 0.72, 0.98, 1.12, 1.10, 0.92, 0.55] as Array[float], HIDE, Kit.Stuff.SCALE, 16, BELLY)
 	for i in 13:       # a crest of horn from the shoulders to the tail
 		var t := i / 12.0
 		var at := Vector3(0, 2.28, 0.9).lerp(Vector3(0.25, 1.50, -2.2), minf(t * 1.6, 1.0)).lerp(Vector3(2.2, 0.55, -4.3), clampf(t * 2.2 - 1.2, 0.0, 1.0))
@@ -203,9 +203,9 @@ static func dragon_neck(k: Kit, v: int) -> void:
 			k.carve(PackedVector2Array([Vector2(-0.10, -0.16), Vector2(0.18, -0.10), Vector2(0.40, 0.16), Vector2(0.14, 0.14)]), 0.05, Color(0.16, 0.36, 0.33), 0.0, Kit.Stuff.FUR, true))
 	k.inside(Transform3D(Basis(Y, lean * 0.55) * Basis(X, 0.12), line[5]), func() -> void:
 		# upper jaw and skull, a broad snout like that of a pike
-		k.tube([Vector3(0, 0.0, -0.44), Vector3(0, 0.02, -0.36), Vector3(0, 0.05, -0.20), Vector3(0, 0.10, 0.02), Vector3(0, 0.12, 0.28), Vector3(0, 0.06, 0.62), Vector3(0, 0.03, 0.96), Vector3(0, 0.02, 1.12)] as Array[Vector3], [0.02, 0.19, 0.29, 0.33, 0.31, 0.21, 0.18, 0.05] as Array[float], HIDE, Kit.Stuff.SCALE, 12)
+		k.tube([Vector3(0, 0.0, -0.44), Vector3(0, 0.02, -0.36), Vector3(0, 0.05, -0.20), Vector3(0, 0.10, 0.02), Vector3(0, 0.12, 0.28), Vector3(0, 0.06, 0.62), Vector3(0, 0.03, 0.96), Vector3(0, 0.02, 1.07), Vector3(0, 0.02, 1.12)] as Array[Vector3], [0.02, 0.19, 0.29, 0.33, 0.31, 0.21, 0.18, 0.12, 0.0] as Array[float], HIDE, Kit.Stuff.SCALE, 12)
 		k.inside(Transform3D(Basis(X, 0.34), Vector3(0, -0.14, 0.10)), func() -> void:       # the lower one hangs a little open
-			k.tube([Vector3(0, 0, -0.18), Vector3(0, 0, -0.10), Vector3(0, -0.02, 0.25), Vector3(0, 0.0, 0.62), Vector3(0, 0.02, 0.92)] as Array[Vector3], [0.02, 0.20, 0.17, 0.13, 0.04] as Array[float], BELLY, Kit.Stuff.SCALE, 10)
+			k.tube([Vector3(0, 0, -0.18), Vector3(0, 0, -0.10), Vector3(0, -0.02, 0.25), Vector3(0, 0.0, 0.62), Vector3(0, 0.02, 0.89), Vector3(0, 0.02, 0.92)] as Array[Vector3], [0.02, 0.20, 0.17, 0.13, 0.06, 0.0] as Array[float], BELLY, Kit.Stuff.SCALE, 10)
 			k.box(Vector3(0, 0.12, 0.45), Vector3(0.16, 0.03, 0.62), Color(0.55, 0.16, 0.14), Kit.Stuff.CLAY)
 			for s: float in [-1.0, 1.0]:
 				for i in 4:
@@ -214,7 +214,7 @@ static func dragon_neck(k: Kit, v: int) -> void:
 			k.blob(Vector3(s * 0.205, 0.30, 0.26), Vector3(0.17, 0.17, 0.20), HIDE * 0.8, Kit.Stuff.SCALE, 0.0, 5, 8)
 			k.blob(Vector3(s * 0.262, 0.305, 0.30), Vector3(0.10, 0.11, 0.12), Color(0.95, 0.62, 0.12), Kit.Stuff.CLAY, 0.0, 5, 8)
 			k.blob(Vector3(s * 0.300, 0.305, 0.325), Vector3(0.05, 0.09, 0.05), Color(0.03, 0.02, 0.02), Kit.Stuff.IRON, 0.0, 4, 6)
-			k.blob(Vector3(s * 0.09, 0.19, 0.98), Vector3(0.08, 0.06, 0.09), Color(0.08, 0.07, 0.05), Kit.Stuff.IRON, 0.0, 3, 6)
+			k.blob(Vector3(s * 0.085, 0.155, 0.99), Vector3(0.07, 0.05, 0.08), Color(0.08, 0.07, 0.05), Kit.Stuff.IRON, 0.0, 3, 6)
 			k.tube([Vector3(s * 0.16, 0.34, -0.02), Vector3(s * 0.30, 0.55, -0.20), Vector3(s * 0.36, 0.78, -0.46), Vector3(s * 0.30, 0.98, -0.72)] as Array[Vector3], [0.085, 0.07, 0.045, 0.008] as Array[float], Color(0.62, 0.54, 0.40), Kit.Stuff.LOG, 7)
 			for i in 3:       # fringes behind the jaw
 				k.inside(Transform3D(Basis(Y, s * (1.9 - i * 0.12)) * Basis(Z, -0.5 + i * 0.45), Vector3(s * 0.24, 0.02 + i * 0.09, -0.08)), func() -> void:

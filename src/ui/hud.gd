@@ -690,7 +690,10 @@ func _fit() -> void:
 		_chips[good].hide()
 	var left := _war.size.x + 28.0 if _war.visible else 14.0
 	var right := _root.size.x - (_site.size.x + 28.0 if _site.visible else 14.0)
-	_roomy = right - left > 1260.0
+	if _roomy != (right - left > 1260.0):
+		_roomy = not _roomy
+		for i in TABS.size():
+			(_tabs.get_child(i) as Button).text = tr("tab." + TABS.keys()[i]) if _roomy else ""
 	var wide := _flow.get_children().reduce(func(sum: float, c: Control) -> float: return sum + c.custom_minimum_size.x + 6.0, -6.0) as float
 	_flow.custom_minimum_size.x = maxf(minf(wide, right - left - 42.0), _tabs.get_combined_minimum_size().x)
 	_bar.size = Vector2.ZERO

@@ -496,8 +496,13 @@ func grow() -> void:
 		Showcase.extend(t)
 		for good: String in ["wood", "planks", "clay"]:      # so that the player can begin with something at once
 			t.stock[good] = maxi(t.stock[good], t.room(good) / 3)
-	r.found.erase("dragon_swamp")      # the hunt is left to the player
-	r.known.erase("dragon_taming")
+	for t: Village in r.towns.slice(1):      # its towns help each other out
+		var way := r.open_route(v.plot, t.plot)
+		for good: String in ["wood", "fish", "bread", "rye", "iron", "clothes", "salt"]:
+			r.set_load(way, v.plot if v.stock[good] > t.stock[good] else t.plot, good, 15)
+	for place: Array in [["dragon_swamp", "dragon_taming"], ["golden_mountain", "eternal_fire"], ["stone_head", "stone_song"]]:      # these are left to the player
+		r.found.erase(place[0])
+		r.known.erase(place[1])
 	print("   year %d, %s, %d families, deeds %s, bound %d" % [v.year() + 1, v.over, v.families, r.deeds.keys(), r.abroad.bound()])
 	var saves := Game.saves
 	Game.saves = ""

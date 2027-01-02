@@ -116,7 +116,8 @@ class Layers extends Plot:
 			var at := first + i
 			if at % per_year == 0 and at / per_year % every == 0:
 				draw_line(Vector2(_x(i), area.end.y), Vector2(_x(i), area.end.y + 5), Color(HAIR, 0.55), 1.0)
-				_text(Vector2(_x(i) + 5, area.end.y + 18), Game.say("chart.year", {"n": at / per_year + 1}))
+				if _x(i) < area.end.x - 50.0:
+					_text(Vector2(_x(i) + 5, area.end.y + 18), Game.say("chart.year", {"n": at / per_year + 1}))
 		if _count() > 1:
 			var under := PackedVector2Array()
 			for i in _count():

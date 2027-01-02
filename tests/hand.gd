@@ -10,17 +10,20 @@ var _mask := 0
 
 func _ready() -> void:
 	get_window().size = Vector2i(1920, 1080)
-	Game.settings.language = "de"
-	Game.settings.cozy = false
+	Game.settings.merge({"language": "de", "cozy": false, "size": 1.0, "names": true, "advice": true, "edge": false, "keys": {}}, true)      # whatever is set on this computer
+	Game.name_keys()
 	Game.apply()
-	for file in DirAccess.get_files_at(Game.saves):
-		DirAccess.remove_absolute(Game.saves + file)
+	Game.saves += "%d/" % OS.get_process_id()      # several hands may play at the same time
+	DirAccess.make_dir_recursive_absolute(Game.saves)
 	await frames()
 	get_tree().current_scene = null      # the game may change scenes, the hand stays
 	var only := OS.get_cmdline_user_args().slice(1)      # some of them by name, or all
 	for part: String in ["building", "fencing", "shaping", "moving", "looking", "menus", "pages", "counting", "extending", "ruling", "sizes", "fighting", "visiting", "travelling", "ending", "testing"]:
 		if only.is_empty() or part in only:
 			await call(part)
+	for file in DirAccess.get_files_at(Game.saves):
+		DirAccess.remove_absolute(Game.saves + file)
+	DirAccess.remove_absolute(Game.saves)
 	print("\n", "ALL GOOD" if failed == 0 else "%d FAILED" % failed)
 	get_tree().quit(1 if failed else 0)
 
@@ -107,13 +110,15 @@ func hold_down(code: Key, down: bool, ctrl := false) -> void:
 
 ## Finds a button by what it says, or else by its tooltip, and clicks its middle.
 func button(text: String, inside: Node = null) -> bool:
-	var all := (inside if inside else get_tree().root).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled)
 	var written := func(b: Button) -> bool: return b.find_children("*", "Label", true, false).any(func(l: Label) -> bool: return l.text == text)
-	for says: Callable in [func(b: Button) -> bool: return b.text.begins_with(text), func(b: Button) -> bool: return b.get_tooltip().begins_with(text), written]:
-		var found := all.filter(says)
-		if not found.is_empty():
-			await click((found[0] as Button).get_global_rect().get_center())
-			return true
+	for i in 10:           # the surface looks five times a second what there is to do
+		var all := (inside if inside else get_tree().root).find_children("*", "Button", true, false).filter(func(b: Button) -> bool: return b.is_visible_in_tree() and not b.disabled)
+		for says: Callable in [func(b: Button) -> bool: return b.text.begins_with(text), func(b: Button) -> bool: return b.get_tooltip().begins_with(text), written]:
+			var found := all.filter(says)
+			if not found.is_empty():
+				await click((found[0] as Button).get_global_rect().get_center())
+				return true
+		await get_tree().create_timer(0.05).timeout
 	check(false, "there is a button \"%s\"" % text)
 	return false
 
@@ -652,6 +657,19 @@ func ruling() -> void:
 
 
 ## Even with the largest type nothing leaves the screen and no panel covers another, in both languages.
+## Which parts of the surface reach over the edge, or over each other.
+func crowded(hud: Hud, parts: Dictionary) -> Array:
+	var bad := []
+	for a: String in parts:
+		var box: Rect2 = parts[a].get_global_rect()
+		if not hud._root.get_global_rect().grow(0.5).encloses(box):
+			bad.append(a)
+		for b: String in parts:
+			if a < b and box.intersects(parts[b].get_global_rect()):
+				bad.append(a + " over " + b)
+	return bad
+
+
 func sizes() -> void:
 	print("== the largest type")
 	var r := grown()
@@ -675,35 +693,36 @@ func sizes() -> void:
 			await frames(4)
 			hud.refresh()
 			await frames(4)
-			var parts := {"top": hud._line.get_parent(), "advice": hud._advice, "work": hud._work, "war": hud._war, "site": hud._site, "bar": hud._bar}
-			var bad := []
-			for a: String in parts:
-				var box: Rect2 = parts[a].get_global_rect()
-				if not hud._root.get_global_rect().grow(0.5).encloses(box):
-					bad.append(a)
-				for b: String in parts:
-					if a < b and box.intersects(parts[b].get_global_rect()):
-						bad.append(a + " over " + b)
+			var bad := crowded(hud, {"top": hud._line.get_parent(), "advice": hud._advice, "work": hud._work, "war": hud._war, "site": hud._site, "bar": hud._bar})
 			play.open_menu()
 			for page: String in ["main", "settings", "controls", "save", "load_page", "sure", "new"]:
 				play.menu.open(page)
 				await frames(2)
 				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
 					bad.append(page)
-			for page: String in Hud.PAGES.keys() + ["age", "year"]:
-				play.open_page(page)
-				await frames(2)
-				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
-					bad.append("page " + page)
-			for side: Array in [["stores", "_flowing"], ["people", "_numbers"]]:
-				play.open_page(side[0])
-				play.menu.set(side[1], true)
-				play.menu.open(side[0])
-				await frames(2)
-				if not hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
-					bad.append("page " + side[0] + side[1])
 			play.close_menu()
 			check(bad.is_empty(), "%d x %d, %s %s" % [screen.x, screen.y, code, bad])
+	await begin(Game.load_game(Menu.GROWN))      # nowhere are the pages as full as in a grown principality
+	play.realm.masters[0] = "stone_song"
+	play.pick(play.village.sites.filter(func(s: Dictionary) -> bool: return s.type == "house")[0])
+	for screen: Vector2i in [Vector2i(1920, 1080), Vector2i(1280, 800), Vector2i(2560, 1080)]:
+		get_window().size = screen
+		for code: String in Game.LANGUAGES:
+			Game.settings.language = code
+			Game.apply()
+			play.hud.refresh()
+			await frames(4)
+			var bad := crowded(play.hud, {"top": play.hud._line.get_parent(), "advice": play.hud._advice, "site": play.hud._site, "bar": play.hud._bar})
+			for side: Array in Hud.PAGES.keys().map(func(page: String) -> Array: return [page, ""]) + [["age", ""], ["year", ""], ["stores", "_flowing"], ["people", "_numbers"]]:
+				play.open_page(side[0])
+				if side[1] != "":
+					play.menu.set(side[1], true)
+					play.menu.open(side[0])
+				await frames(2)
+				if not play.hud._root.get_global_rect().encloses(play.menu._frame.get_child(0).get_global_rect()):
+					bad.append(side[0] + side[1])
+			play.close_menu()
+			check(bad.is_empty(), "pages %d x %d, %s %s" % [screen.x, screen.y, code, bad])
 	get_window().size = Vector2i(1920, 1080)
 	Game.settings.size = 1.0
 	Game.settings.language = "de"
@@ -784,6 +803,8 @@ func visiting() -> void:
 	var then := v.time
 	await frames(10)
 	check(v.time == then and play.film._time > 0.0, "nothing else goes on meanwhile")
+	await click(Vector2(600, 400), MOUSE_BUTTON_WHEEL_UP)
+	check(not play.film._gone, "and the wheel of the mouse does not end it")
 	await past_film()
 	check(play.hud.visible and v.quest == "shore" and play.tool == Play.Tool.CHOP, "the map leads to the foot of the hill, axe in hand")
 	play.eye.go(v.foot_of_hill().lerp(v.land.hill, 0.25), 90.0)
